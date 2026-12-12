@@ -47,12 +47,12 @@ const view = (props: Partial<BrandingProps> = {}, role: PartnerRole = 'partner-o
 }
 
 describe('Branding', () => {
-  it('shows the look with the three colour themes, and the preview in the partner’s own variables only', async () => {
+  it('shows the look with every colour theme, and the preview in the partner’s own variables only', async () => {
     const html = await view()
     const text = textOf(html)
     expect(text).toContain(words.look.productName)
     for (const preset of brandPresets) expect(text).toContain(words.look.presets[preset.key])
-    expect(html.match(/<input type="radio"[^>]*name="brand-preset"/g)).toHaveLength(3)
+    expect(html.match(/<input type="radio"[^>]*name="brand-preset"/g)).toHaveLength(brandPresets.length)
     expect(html).not.toMatch(/type="color"/)
     expect(text).toContain(words.preview.frame)
     expect(html).toContain(`aria-label="${words.preview.deviceLabel}"`)

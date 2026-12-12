@@ -2329,6 +2329,7 @@
       "colours": "Colours",
       "coloursHint": "The primary colour paints the header and side bar; the accent is the buttons and highlights.",
       "presets": {
+        "midnightViolet": "Midnight Ink and Violet",
         "sapling": "Dark Blue and Yellow Sapling",
         "desertSun": "Dark Blue and Desert Sun",
         "aqua": "Deep Aqua and Aqua Blue"
