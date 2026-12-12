@@ -87,7 +87,8 @@ describe('Branding', () => {
 
   it('marks the picked theme, previews it, and offers Publish with how many stores it affects', async () => {
     const original = draftOf(northstarBranding['partner-owner'])
-    const [, desertSun] = brandPresets
+    const desertSun = brandPresets.find((preset) => preset.key === 'desertSun')
+    if (!desertSun) throw new Error('desertSun preset missing')
     const draft = { ...original, look: { ...original.look, primary: desertSun.primary, accent: desertSun.accent.toLowerCase() } }
     expect(presetOf(draft.look.primary, draft.look.accent)?.key).toBe('desertSun')
     expect(isDirty(draft, original)).toBe(true)
