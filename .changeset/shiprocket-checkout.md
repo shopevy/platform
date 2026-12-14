@@ -6,4 +6,4 @@ Shiprocket Checkout ("Fastrr") beside a store's own checkout. `useFastrr()` says
 
 Fastrr's webhook places the order a few seconds after the shopper lands on `/order/{id}/`, so `useOrder()` gains `awaitingOrder`: for a page reached from Fastrr (its `oid` parameter, or this tab having opened it for that cart) a missing order is asked again every 2.5 s for up to 90 s while `status` stays `loading`; the starting themes show "Confirming your order…" meanwhile (`order.confirming`, `order.confirmingLead`). A store's own theme needs no change: it shows its loading state while it waits.
 
-The store CSP takes `fastrr` among `payments`, adding Fastrr's live and test hosts (`checkout-ui.shiprocket.com`, `customcheckoutfastrr.netlify.app`) to `script-src`, `style-src` and `frame-src`.
+The store CSP takes `fastrr` among `payments`, adding Fastrr's host (`checkout-ui.shiprocket.com`; live only, no test host) to `script-src`, `style-src` and `frame-src`.
