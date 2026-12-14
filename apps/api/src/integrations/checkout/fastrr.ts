@@ -36,12 +36,25 @@ const call = async <S extends z.ZodType>(fetchImpl: typeof fetch, account: Fastr
   return parsed.data
 }
 
+/** Decimal rupees to paise by their digits, never float arithmetic; a third decimal rounds half up. */
+const paiseOf = (text: string): bigint => {
+  const [whole = '0', fraction = ''] = text.replace(/^-/, '').split('.')
+  const minor = BigInt(whole) * 100n + BigInt((fraction + '00').slice(0, 2)) + ((fraction[2] ?? '0') >= '5' ? 1n : 0n)
+  return text.startsWith('-') ? -minor : minor
+}
+
 /** Rupees as Fastrr sends them (a number or a numeric string) to paise; an amount it leaves out is none. */
 const paise = z
-  .union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/)])
+  .union([z.number().transform(String), z.string()])
+  .pipe(z.string().regex(/^-?\d+(\.\d+)?$/))
   .nullish()
-  .transform((v) => BigInt(Math.round(Number(v ?? 0) * 100)))
-const rupees = (minor: bigint) => Number(minor) / 100
+  .transform((v) => (v ? paiseOf(v) : 0n))
+
+// Written from the bigint's digits: the number Fastrr receives is that exact decimal, with no arithmetic on it.
+const rupees = (minor: bigint): number => {
+  const size = minor < 0n ? -minor : minor
+  return Number(`${minor < 0n ? '-' : ''}${size / 100n}.${String(size % 100n).padStart(2, '0')}`)
+}
 
 const text = z.string().trim().max(500).nullish()
 const addressSchema = z

@@ -460,15 +460,17 @@ before the first live store.
   `cart_discount`, the cart id in `custom_attributes.df_cart_id` and `redirect_url` = the store's `/order/{id}/`. Fastrr's
   own coupons don't apply on top of a `cart_discount`. The storefront or the app then loads Fastrr's script
   (`checkout-ui.shiprocket.com`) and calls `HeadlessCheckout.addToCart` with the token, which lasts about 25 minutes.
-  Carts Fastrr can't carry use the store's own checkout: tax added on top of prices, a gift card, or an offer on delivery.
+  Carts Fastrr can't carry use the store's own checkout: a currency other than rupees, tax added on top of prices, a gift
+  card, an offer on delivery, or a customisation extra. Rupees cross as their digits, never float arithmetic.
 - **Its order** places ours. Fastrr's webhook is set in its dashboard to `hooks.<host>/checkout/fastrr/<store id>` and is
-  **unsigned**, so the hook takes only `order_id`, and only for a checkout that store opened. A queued job (`fastrr.order`)
+  **unsigned**, so the hook takes only `order_id`, and only for a checkout that store opened, queued at most twice per order
+  (before and once Fastrr says `SUCCESS`, whatever status the body claims). A queued job (`fastrr.order`)
   then reads the order back with `POST /api/v1/custom-platform-order/details`, and places the frozen cart once Fastrr says
   `SUCCESS`. It uses Fastrr's contact, addresses, delivery and cash-on-delivery charges, its own discounts and its total. Cash on delivery
   becomes a `cod` order. Prepaid becomes a paid `fastrr` order, refunded in the merchant's own dashboards as cash on
   delivery is. A Fastrr order whose items aren't the frozen cart's, or whose cart was placed meanwhile, is not placed: it
-  is logged (`fastrr.order_refused`) for the merchant to handle in Fastrr. A total that differs from ours is placed and
-  logged (`payment.amount_mismatch`).
+  is logged (`fastrr.order_refused`) for the merchant to handle in Fastrr. A total that differs from ours, by a paisa
+  or more, is placed and logged (`payment.amount_mismatch`).
 - **Not done yet**: Fastrr's catalog sync (it can read a store's products and collections for its own pages), and a sweep
   for orders whose webhook never came.
 

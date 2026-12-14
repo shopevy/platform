@@ -40,10 +40,10 @@ export const handleFastrrHook = async (request: Request, hook: { storeId: string
     logEvent({ event: 'fastrr_webhook', api: 'hooks', storeId: hook.storeId, code: 'invalid' })
     return new Response(null, { status: 400 })
   }
-  // One read per order and status it reports, so a later status isn't taken for a repeat of an earlier one.
-  const status = (body.data.status ?? '').replace(/[^A-Za-z_]/g, '').slice(0, 20) || 'none'
+  // At most two reads per order, as the unsigned body is anyone's: one before it's paid, one once Fastrr says SUCCESS.
+  const stage = body.data.status?.toUpperCase() === 'SUCCESS' ? 'success' : 'pending'
   await withSystemScope(deps.sql, (tx) =>
-    insertOutbox(tx, { kind: fastrrOrderKind, idempotencyKey: `${checkout.fastrr_order_id}:${status}`, payload: { fastrrOrderId: checkout.fastrr_order_id }, partnerId: checkout.partner_id, storeId: hook.storeId }),
+    insertOutbox(tx, { kind: fastrrOrderKind, idempotencyKey: `${checkout.fastrr_order_id}:${stage}`, payload: { fastrrOrderId: checkout.fastrr_order_id }, partnerId: checkout.partner_id, storeId: hook.storeId }),
   )
   logEvent({ event: 'fastrr_webhook', api: 'hooks', partnerId: checkout.partner_id, storeId: hook.storeId, code: 'received' })
   return Response.json({ received: true })

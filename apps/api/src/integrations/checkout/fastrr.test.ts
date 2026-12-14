@@ -90,6 +90,14 @@ describe('Fastrr', () => {
     })
   })
 
+  it('reads rupees into paise by their digits, where float arithmetic would lose a paisa', async () => {
+    const answer = (amounts: Record<string, unknown>) =>
+      stub(() => Response.json({ ok: true, result: { order_id: 'abc123', status: 'SUCCESS', payment_type: 'CASH_ON_DELIVERY', cart_data: { items: [] }, ...amounts } })).fetchImpl
+    const read = (amounts: Record<string, unknown>) => fastrr({ fetchImpl: answer(amounts), now }).order(account, 'abc123')
+    // 1.005 * 100 is 100.49999… in floating point, so Math.round gave 100.
+    expect(await read({ subtotal_price: 1.005, shipping_charges: '0.29', cod_charges: '1234567.89', total_amount_payable: 0.57 })).toMatchObject({ subtotal: 101n, shipping: 29n, codCharges: 123456789n, total: 57n })
+  })
+
   it('takes 511 as refused keys and a 5xx or no answer as Fastrr being down', async () => {
     await expect(fastrr({ fetchImpl: stub(() => new Response(null, { status: 511 })).fetchImpl, now }).verify(account)).rejects.toBeInstanceOf(PaymentRefused)
     await expect(fastrr({ fetchImpl: stub(() => new Response(null, { status: 502 })).fetchImpl, now }).verify(account)).rejects.toBeInstanceOf(PaymentUnavailable)

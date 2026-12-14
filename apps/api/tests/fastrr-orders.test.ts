@@ -14,7 +14,7 @@ import { connectFastrrDirectly, fakeFastrr, fastrrOrderFor, fastrrWiring } from 
 import { seedTenants, type Tenants } from './support/fixtures'
 
 // Fastrr's order places ours (THIRD-PARTY-ACCESS §3.3): its unsigned webhook only names an order this store opened, which
-// is queued once per status; the deliverer reads the order back over Fastrr's signed API and places the frozen cart once,
+// is queued at most twice, before and once paid; the deliverer reads the order back over Fastrr's signed API and places the frozen cart once,
 // cash on delivery or paid, or refuses it for the merchant when the items or the cart no longer match.
 
 let db: TestDatabase
@@ -136,11 +136,12 @@ describe('Fastrr’s order webhook', () => {
     expect(await queued(surat.fastrrOrderId)).toEqual([{ store_id: stores.surat, partner_id: t.partnerA, payload: { fastrrOrderId: surat.fastrrOrderId } }])
   })
 
-  it('queues one read per order and status: the same status again queues nothing more, a new status does', async () => {
+  it('queues at most two reads per order, before and once it is paid, whatever statuses the unsigned body claims', async () => {
     const opened = await open()
-    expect(await notify('jaipur', opened.fastrrOrderId, 'PENDING')).toBe(200)
+    for (const status of ['PENDING', 'INITIATED', 'made_up_status', null]) expect(await notify('jaipur', opened.fastrrOrderId, status)).toBe(200)
+    expect(await queued(opened.fastrrOrderId)).toHaveLength(1)
     expect(await notify('jaipur', opened.fastrrOrderId, 'SUCCESS')).toBe(200)
-    expect(await notify('jaipur', opened.fastrrOrderId, 'SUCCESS')).toBe(200)
+    expect(await notify('jaipur', opened.fastrrOrderId, 'success')).toBe(200)
     expect(await queued(opened.fastrrOrderId)).toHaveLength(2)
     expect(await queued(opened.fastrrOrderId)).toContainEqual({ store_id: stores.jaipur, partner_id: t.partnerA, payload: { fastrrOrderId: opened.fastrrOrderId } })
     // The webhook alone places nothing: the read back does.
@@ -262,7 +263,7 @@ describe('Placing the order Fastrr took', () => {
     expect((await paymentsOf(opened.cartId)).map((p) => p.provider)).toEqual(['cod'])
   })
 
-  it('places an order whose total differs from ours by more than a rupee, and logs the difference', async () => {
+  it('places an order whose total differs from ours, and logs the difference', async () => {
     const opened = await open()
     const expected = fastrrOrderFor(opened.started).total
     answer(opened, { total: expected + 2500n })
@@ -271,13 +272,13 @@ describe('Placing the order Fastrr took', () => {
     expect(await logged(opened.cartId, 'payment.amount_mismatch')).toEqual([{ actor_kind: 'provider', actor_id: 'fastrr', reason: `INR ${expected + 2500n}`, result: 'failed' }])
   })
 
-  it('logs nothing for a difference of a rupee or less, Fastrr’s own rounding', async () => {
+  it('logs even a single paisa less than ours, so an underpayment is never left unrecorded', async () => {
     const opened = await open()
     const expected = fastrrOrderFor(opened.started).total
-    answer(opened, { total: expected - 50n })
+    answer(opened, { total: expected - 1n })
     await deliver(opened.fastrrOrderId)
-    expect(await orderOf(opened.cartId)).toMatchObject({ state: 'placed', total: String(expected - 50n) })
-    expect(await logged(opened.cartId, 'payment.amount_mismatch')).toEqual([])
+    expect(await orderOf(opened.cartId)).toMatchObject({ state: 'placed', total: String(expected - 1n) })
+    expect(await logged(opened.cartId, 'payment.amount_mismatch')).toEqual([{ actor_kind: 'provider', actor_id: 'fastrr', reason: `INR ${expected - 1n}`, result: 'failed' }])
   })
 
   it('gives up on an order no checkout of the store’s opened, and on a payload it can’t read', async () => {

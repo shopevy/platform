@@ -184,6 +184,8 @@ export const startFastrr = async (
   if (deps.mode === 'test') return { ok: false, reason: 'NOT_CONNECTED' }
   const cart = await createCartService({ ...deps, allowNewCart: async () => false }).cart()
   if (!cart || cart.lines.length === 0) return { ok: false, reason: 'NOT_FOUND' }
+  // Fastrr takes rupees only: a cart in another market's currency uses the store's own checkout.
+  if (cart.currency !== 'INR') return { ok: false, reason: 'METHOD_UNAVAILABLE' }
   if (cart.lines.some((l) => l.problem !== null && l.problem !== undefined)) return { ok: false, reason: 'NOT_READY' }
   if (cart.needsAgeConfirmation && !input.ageConfirmed) return { ok: false, reason: 'AGE_CONFIRMATION_REQUIRED' }
   const lineDiscount = cart.lines.reduce((s, l) => s + (l.discount?.amount ?? 0n), 0n)
@@ -358,8 +360,8 @@ export const placeFromFastrr = async (deps: FastrrPlaceDeps, storeId: string, fa
     const target = orderTarget(number)
     const customerId = checkout.customer_id
     await activity.record(tx, { ...providerEntry(checkout, checkoutAudit.placed, target, live ? 'fastrr' : 'test'), category: 'write', actorKind: customerId ? 'customer' : 'anonymous', actorId: customerId, actorLabel: null, customerId })
-    // Fastrr speaks rupees: up to a rupee either way is its rounding, not a different charge.
-    if (expected - order.total > 100n || order.total - expected > 100n) await activity.record(tx, providerEntry(checkout, fastrrAudit.amountMismatch, target, `${frozen.currency} ${order.total}`, 'failed'))
+    // Placed as Fastrr charged it (#2012 Decided), and any difference from our price, by a paisa or more, is logged.
+    if (expected !== order.total) await activity.record(tx, providerEntry(checkout, fastrrAudit.amountMismatch, target, `${frozen.currency} ${order.total}`, 'failed'))
     if (short) await activity.record(tx, providerEntry(checkout, fastrrAudit.oversold, target, null))
     if (live && !customerId) await ensureGuestCustomer(tx, { storeId, email: order.email ?? frozen.email, phone: order.phone ?? frozen.phone, name: shippingAddress?.name ?? null, now: at })
     if (live) await recoverCarts(tx, { storeId, orderId: checkout.order_id, customerId, email: order.email ?? frozen.email, now: at })

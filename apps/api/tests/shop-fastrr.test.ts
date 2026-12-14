@@ -38,10 +38,12 @@ afterAll(async () => {
   await db?.drop()
 })
 
+// A market priced in another currency, for the test that Fastrr is rupees only.
+let shopperCurrency: string | null = null
 const shop = async (source: string, cart: string | null = null, preview = false) => {
   const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), host, 'shop.example')
   if (found.kind !== 'found') throw new Error('no store')
-  const contextValue: ShopContext = { sql: db.sql, shopper: { ...found.shopper, preview }, origin: `https://${host}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: null }, couriers: null, payments: fastrrWiring(fake), secrets, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
+  const contextValue: ShopContext = { sql: db.sql, shopper: { ...found.shopper, preview, ...(shopperCurrency ? { currency: shopperCurrency } : {}) }, origin: `https://${host}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: null }, couriers: null, payments: fastrrWiring(fake), secrets, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
   const result = await graphql({ schema: shopSchema as GraphQLSchema, source, contextValue })
   return { data: result.data as Record<string, unknown> | null | undefined, code: result.errors?.[0]?.extensions['code'] as string | undefined }
 }
@@ -122,6 +124,19 @@ describe('Opening Fastrr for a cart', () => {
     await db.sql`update "order" set gift_card_id = ${card?.id ?? ''} where id = ${id}`
     const before = fake.calls.start.length
     expect((await start(token)).code).toBe('METHOD_UNAVAILABLE')
+    expect(fake.calls.start).toHaveLength(before)
+    expect((await checkouts()).some((c) => c.order_id === id)).toBe(false)
+  })
+
+  it('refuses a cart in any currency but rupees, which is all Fastrr takes, and opens nothing', async () => {
+    const { token, id } = await cartWith(1)
+    const before = fake.calls.start.length
+    shopperCurrency = 'USD'
+    try {
+      expect((await start(token)).code).toBe('METHOD_UNAVAILABLE')
+    } finally {
+      shopperCurrency = null
+    }
     expect(fake.calls.start).toHaveLength(before)
     expect((await checkouts()).some((c) => c.order_id === id)).toBe(false)
   })
