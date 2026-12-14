@@ -4257,6 +4257,42 @@
       "disconnectBody": "Shoppers stop seeing it at checkout, and its keys are removed. Orders already paid aren’t affected.",
       "turnedOff": "{name} turned off",
       "disconnected": "{name} disconnected",
+      "fastrr": {
+        "title": "Shiprocket Checkout",
+        "sub": "Shiprocket Checkout’s own one-page checkout, beside yours. Shoppers who pick it pay there, and their orders come back here.",
+        "desc": "Prepaid and cash on delivery, on your own Shiprocket Checkout account.",
+        "status": {
+          "live": "Connected",
+          "off": "Not connected"
+        },
+        "keyHint": "Key ending ••••{hint}",
+        "webhook": "Paste this address into Shiprocket Checkout’s webhook settings, so its orders reach your store:",
+        "copy": "Copy",
+        "copyName": "Copy the webhook address",
+        "copied": "Webhook address copied",
+        "copyFailed": "Couldn’t copy. Select the address and copy it yourself.",
+        "keysBody": "Paste the live API key and secret key from your Shiprocket Checkout dashboard. Shiprocket Checkout has no test mode, so orders through it are real, and it isn’t offered on your store’s preview. It checks the keys first, and they’re saved and never shown again.",
+        "fields": {
+          "apiKey": "API key",
+          "secretKey": "Secret key"
+        },
+        "disconnectBody": "Shoppers stop seeing Shiprocket Checkout, and its keys are removed. Orders already placed aren’t affected; any still open in Shiprocket Checkout are handled in its dashboard.",
+        "loading": "Reading your Shiprocket Checkout connection…",
+        "error": "Your Shiprocket Checkout connection couldn’t be read.",
+        "retry": "Try again",
+        "denied": "Only the store’s Owner can see and connect Shiprocket Checkout.",
+        "refused": {
+          "NOT_AVAILABLE": "Connecting Shiprocket Checkout isn’t set up here yet. Ask your platform’s support.",
+          "INVALID_KEYS": "Those keys aren’t in the shape Shiprocket Checkout gives them. Copy them again from its dashboard.",
+          "KEYS_REFUSED": "Shiprocket Checkout didn’t accept those keys. Check them in its dashboard and try again.",
+          "PROVIDER_UNAVAILABLE": "We couldn’t reach Shiprocket Checkout to check those keys. Try again in a minute.",
+          "SUPPORT_SESSION": "A support session can’t connect or disconnect payments. Someone in the store does it from their own account.",
+          "NOT_FOUND": "Shiprocket Checkout is already disconnected. Reload to see your ways to pay.",
+          "READ_ONLY": "This store is read-only.",
+          "other": "That didn’t save. Check your connection and try again."
+        },
+        "connected": "Shiprocket Checkout connected — shoppers can check out with it now"
+      },
       "refused": {
         "METHOD_UNAVAILABLE": "That way to pay isn’t available here. A bank transfer needs your bank details.",
         "NOT_FOUND": "That is no longer here. Reload to see your ways to pay.",
@@ -5371,6 +5407,7 @@
       "phonepe": "PhonePe",
       "cod": "Cash on delivery",
       "bank_transfer": "Bank transfer",
+      "fastrr": "Shiprocket Checkout",
       "other": "Online payment"
     },
     "history": {
@@ -7846,6 +7883,7 @@
       "payment.amount_mismatch": "received a payment for order {target} that didn’t match its total",
       "order.paid_twice": "received a second payment for order {target}",
       "payment_method.connect_started": "started connecting a payment method",
+      "fastrr.order_refused": "couldn’t place Shiprocket Checkout order {target}: the cart had changed or was already ordered, so handle it in Shiprocket Checkout’s dashboard",
       "content_page.saved": "saved page {target}",
       "blog_post.saved": "saved blog post {target}",
       "customer.edited": "edited a customer",

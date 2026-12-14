@@ -1,10 +1,11 @@
 import { ConfirmDialog, EmptyState, type ConfirmDialogProps } from '@dripfunnel/shared/ui'
 import { useEffect, useId, useState } from 'react'
-import { connectKeys, connectStripe, disconnectGateway, turnOnMethod, type Gateway, type PaymentMode } from '../../api/payments'
+import { connectKeys, connectStripe, disconnectGateway, turnOnMethod, type FastrrConnection, type Gateway, type PaymentMode } from '../../api/payments'
 import { fill, locale, messages } from '../../messages'
 import { isHttps } from '@dripfunnel/shared/format'
 import { productName } from '../common/productName'
 import { refusalIn } from '../common/refusal'
+import { FastrrCard } from './FastrrCard'
 import { stripeOutcome, type StripeBack } from './stripeBack'
 
 const words = messages.settings.payments
@@ -66,6 +67,10 @@ export interface PaymentsTabProps {
   gateways: readonly Gateway[]
   country: string | null
   canEdit: boolean
+  /** `payments.configure`, which the Shiprocket Checkout card reads with. */
+  canConfigure: boolean
+  /** Shiprocket Checkout's read, for India stores only; null hides its card. */
+  fastrr: (() => Promise<FastrrConnection | null>) | null
   /** Stripe's answer on the way back, until the tab has acted on it. */
   back: StripeBack | null
   onBackSeen: () => void
@@ -74,7 +79,7 @@ export interface PaymentsTabProps {
 }
 
 /** Payment setup (SetOps "payments"): the region's gateways, Stripe by OAuth and the rest by their keys, and the ways paid later. */
-export const PaymentsTab = ({ gateways, country, canEdit, back, onBackSeen, onChanged }: PaymentsTabProps) => {
+export const PaymentsTab = ({ gateways, country, canEdit, canConfigure, fastrr, back, onBackSeen, onChanged }: PaymentsTabProps) => {
   const id = useId()
   const [ask, setAsk] = useState<Ask | null>(null)
   const [keys, setKeys] = useState<KeysForm | null>(null)
@@ -251,6 +256,7 @@ export const PaymentsTab = ({ gateways, country, canEdit, back, onBackSeen, onCh
           <span className="df-set-help">{fill(words.gatewaysNote, { country: countryName })}</span>
         </section>
       )}
+      {fastrr && <FastrrCard read={fastrr} canConfigure={canConfigure} canEdit={canEdit} onChanged={onChanged} />}
       {others.length > 0 && (
         <section className="df-set-card" aria-labelledby={`${id}-other`}>
           <h2 id={`${id}-other`}>{words.otherTitle}</h2>

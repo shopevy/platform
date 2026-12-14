@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { clsx } from 'clsx'
-import { AddressFields, AgeConfirmation, Checkbox, Choices, CodeField, Form, Link, OrderSummary, PaymentElement, PhoneField, PlaceOrder, Price, SubmitButton, TextField, addressDraft, useAccount, useCart, useCheckout, useStorefront, type AddressField, type CheckoutStepId, type DeliveryOption, type FieldProblem } from '@shopevy/storefront-core/theme'
+import { AddressFields, AgeConfirmation, Checkbox, Choices, CodeField, FastrrButton, Form, Link, OrderSummary, PaymentElement, PhoneField, PlaceOrder, Price, SubmitButton, TextField, addressDraft, useAccount, useCart, useCheckout, useStorefront, type AddressField, type CheckoutStepId, type DeliveryOption, type FieldProblem } from '@shopevy/storefront-core/theme'
 import { Notice } from '../Notice'
 import { PaymentMethod } from '../PaymentMethod'
 import { Retry } from './Retry'
@@ -227,6 +227,7 @@ export const CheckoutView = () => {
           {refusal(c.error)}
         </p>
       ) : null}
+      <FastrrButton className={shop.secondary} errorClassName={styles.error} />
       <div className={styles.layout}>
         <ol className={styles.steps}>
           {c.steps.map((s) => (

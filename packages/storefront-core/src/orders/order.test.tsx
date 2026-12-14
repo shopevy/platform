@@ -212,3 +212,59 @@ describe('useOrder', () => {
     expect(page().order?.tracking).toBeNull()
   })
 })
+
+describe('useOrder after Shiprocket Checkout', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    sessionStorage.clear()
+  })
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+  it('waits for the order Fastrr’s webhook places, asking again, and shows it once it is there', async () => {
+    vi.useFakeTimers()
+    let placed = false
+    const asked = shopAnswering(() => ({ data: { confirmPayment: placed ? orderOf({ id: 'c1' }) : null } }))
+    await show('/order/c1/?oid=SR123&ost=SUCCESS')
+    expect(page()).toMatchObject({ status: 'loading', awaitingOrder: true })
+    const first = asked.length
+    await wait(2_500)
+    expect(asked.length).toBeGreaterThan(first)
+    expect(page().status).toBe('loading')
+    placed = true
+    await wait(2_500)
+    expect(page()).toMatchObject({ status: 'ready', awaitingOrder: false })
+    expect(page().order?.id).toBe('c1')
+  })
+
+  it('knows Fastrr by the mark its button left for that cart, and gives up after 90 s', async () => {
+    vi.useFakeTimers()
+    sessionStorage.setItem('df-fastrr:c2', '1')
+    shopAnswering(() => ({ data: { confirmPayment: null } }))
+    await show('/order/c2/')
+    expect(page().awaitingOrder).toBe(true)
+    await wait(91_000)
+    await wait(2_500)
+    expect(page()).toMatchObject({ status: 'missing', awaitingOrder: false })
+  })
+
+  it('shows a failed read as an error at once, and waits only through NOT_FOUND', async () => {
+    vi.useFakeTimers()
+    let code = 'NOT_FOUND'
+    const asked = shopAnswering(() => ({ errors: [{ message: 'no', extensions: { code } }] }))
+    await show('/order/c4/?oid=SR124')
+    expect(page()).toMatchObject({ status: 'loading', awaitingOrder: true })
+    code = 'INTERNAL'
+    await wait(2_500)
+    expect(page()).toMatchObject({ status: 'error', awaitingOrder: false })
+    const after = asked.length
+    await wait(5_000)
+    expect(asked).toHaveLength(after)
+  })
+
+  it('says a missing order is missing at once for any other visit', async () => {
+    const asked = shopAnswering(() => ({ data: { confirmPayment: null } }))
+    await show('/order/c3/')
+    expect(page()).toMatchObject({ status: 'missing', awaitingOrder: false })
+    expect(asked).toHaveLength(1)
+  })
+})

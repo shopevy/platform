@@ -27,6 +27,7 @@ jest.mock('react-native-cashfree-pg-sdk', () => {
   }
 })
 jest.mock('react-native-phonepe-pg', () => ({ __esModule: true, default: { init: jest.fn(async () => true), startTransaction: jest.fn(async () => ({ status: 'SUCCESS' })) } }))
+jest.mock('react-native-webview', () => ({ WebView: () => null }))
 
 const mockReplace = jest.fn()
 const mockBack = jest.fn()
@@ -71,13 +72,14 @@ const payments = [
   { provider: 'bank_transfer', kind: 'bank_transfer', instructions: 'A/C 123, IFSC ABCD0001' },
 ]
 
-type Setup = { account?: object; options?: object[]; payments?: object[]; place?: () => unknown; checkoutRefusal?: ApiError; country?: string; cart?: object; businessRefusal?: ApiError }
+type Setup = { account?: object; options?: object[]; payments?: object[]; place?: () => unknown; checkoutRefusal?: ApiError; country?: string; cart?: object; businessRefusal?: ApiError; fastrr?: object | null }
 
-const shopFor = ({ account = signedInAs, options = [own, pickup], payments: ways = payments, place, checkoutRefusal, country = 'US', cart = cartRead(), businessRefusal }: Setup = {}) => {
+const shopFor = ({ account = signedInAs, options = [own, pickup], payments: ways = payments, place, checkoutRefusal, country = 'US', cart = cartRead(), businessRefusal, fastrr = null }: Setup = {}) => {
   const chosen = options.find((o) => (o as { id: string }).id === 'own_delivery') ?? options[0]
   return fakeShop(({ query, variables }) => {
     if (query.startsWith('{ cart')) return { cart }
     if (query.startsWith('{ account')) return account
+    if (query.startsWith('{ fastrrCheckout')) return { fastrrCheckout: fastrr }
     if (query.startsWith('{ paymentOptions')) return { paymentOptions: ways }
     if (query.includes('setCartContact')) return { setCartContact: { cart: afterContact, cartToken: null } }
     if (query.includes('setCartBusiness')) {
@@ -584,5 +586,19 @@ describe('after the order is placed', () => {
     await toReview(screen)
     await press(screen, t('checkout.review.place'))
     expect(hasText(screen, t('push.title'))).toBe(false)
+  })
+})
+
+describe('Shiprocket Checkout beside the store’s own', () => {
+  it('is offered above the steps when the store has connected it, and the steps stay', async () => {
+    const screen = await render(<CheckoutScreen />, shopFor({ fastrr: { mode: 'test', scriptUrl: 'https://fastrr.test/headless.js', stylesUrl: 'https://fastrr.test/headless.css' } }))
+    expect(hasText(screen, t('checkout.fastrr.action'))).toBe(true)
+    expect(hasText(screen, t('checkout.contact.title'))).toBe(true)
+  })
+
+  it('is not offered when the store has not', async () => {
+    const screen = await render(<CheckoutScreen />, shopFor())
+    expect(hasText(screen, t('checkout.fastrr.action'))).toBe(false)
+    expect(hasText(screen, t('checkout.contact.title'))).toBe(true)
   })
 })

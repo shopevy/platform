@@ -14,6 +14,9 @@ export const orderStatus = (order: Order, supplier: boolean): OrderStatus =>
 /** Cash on delivery and a transfer reach the store by hand, so only they are marked paid (`markOrderPaid`). */
 export const paidByHand = (method: string | null): boolean => method === 'cod' || method === 'bank_transfer'
 
+/** A Shiprocket Checkout order's money goes back in its own dashboard, so a refund here only records it, as by hand. */
+export const refundedByHand = (method: string | null): boolean => paidByHand(method) || method === 'fastrr'
+
 export const methodText = (method: string | null): string => (method && method in words.methods ? words.methods[method as keyof typeof words.methods] : words.methods.other)
 
 /**

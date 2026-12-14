@@ -1,5 +1,5 @@
 import type { Gateway } from '../../../api/settingsPayments'
-import { actionsFor, keysComplete, keysOf, standingOf } from './gatewayView'
+import { actionsFor, fastrrActions, keysComplete, keysOf, standingOf } from './gatewayView'
 
 const gateway = (over: Partial<Gateway> = {}): Gateway => ({ provider: 'razorpay', label: 'Razorpay', kind: 'gateway', live: false, bankDetails: null, connectable: true, connections: [], ...over })
 const live = { mode: 'live' as const, live: true, webhookUrl: null }
@@ -17,6 +17,11 @@ describe('a way to pay', () => {
     expect(actionsFor(gateway())).toEqual(['connect'])
     expect(actionsFor(gateway({ live: true, connections: [live] }))).toEqual(['changeKeys', 'disconnect'])
     expect(actionsFor(gateway({ provider: 'stripe', label: 'Stripe', live: true, connections: [live] }))).toEqual(['disconnect'])
+  })
+
+  it('offers Shiprocket Checkout connect, then change keys and disconnect once connected', () => {
+    expect(fastrrActions(null)).toEqual(['connect'])
+    expect(fastrrActions({ keyHint: '7c2e', connectedAt: '2026-11-02T08:15:00Z', webhookUrl: '' })).toEqual(['changeKeys', 'disconnect'])
   })
 
   it('offers set up for cash on delivery and a bank transfer, and change details only for the bank transfer once on', () => {

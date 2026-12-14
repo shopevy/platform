@@ -600,6 +600,14 @@ describe('returns and refunds', () => {
     expect(api.refund).toHaveBeenCalledWith({ orderId: 'o1', returnId: null, lines: [], extra: '25000', reason: 'goodwill', restock: false, override: false })
   })
 
+  it('names a Shiprocket Checkout order’s payment, and records its refund as given back there', async () => {
+    await show(owner, { ...shipped, paymentMethod: 'fastrr' })
+    expect(within(screen.getByRole('region', { name: words.totals.title })).getByText('Shiprocket Checkout')).toBeTruthy()
+    fireEvent.click(button(words.actions.refund))
+    const form = within(screen.getByRole('region', { name: refundWords.title }))
+    expect(form.getByText(/You give the money back yourself \(Shiprocket Checkout\)/)).toBeTruthy()
+  })
+
   it('refunds a supplier’s items only as an override, saying it’s recorded against them', async () => {
     api.refund.mockResolvedValue(['f9'])
     await show(owner, shipped)

@@ -30,6 +30,7 @@ type Mutation {
   setShippingOption(option: String!): ShopCartChange
   signIn(email: String!, password: String!): ShopSession
   signOut: Boolean
+  startFastrrCheckout(ageConfirmed: Boolean, app: Boolean): ShopFastrrStart
   unregisterPushDevice(orderId: ID, token: String!): Boolean
   unsubscribe(token: String!): Boolean
   updateAccount(name: String): Boolean
@@ -54,6 +55,7 @@ type Query {
   contentPage(slug: String!): ShopContentPage
   contentPages(after: String, before: String, first: Int, inMenu: Boolean): ShopContentPagePage
   customisationQuote(answers: [ShopAnswerInput!]!, quantity: Int!, versionId: ID!): ShopCustomisationQuote
+  fastrrCheckout: ShopFastrr
   giftCardBalance(number: String!): ShopGiftCardBalance
   health: String
   menu: [ShopMenuItem!]
@@ -411,6 +413,15 @@ type ShopFacetValue {
 type ShopFaq {
   answer: String
   question: String
+}
+
+type ShopFastrr {
+  scriptUrl: String
+  stylesUrl: String
+}
+
+type ShopFastrrStart {
+  token: String
 }
 
 type ShopFilterTag {

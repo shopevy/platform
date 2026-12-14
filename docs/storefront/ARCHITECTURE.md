@@ -340,6 +340,12 @@ order). The prototype draws both (`designs/DF Storefront Prototype`: 14 days in 
   payment element and Place order. The runtime renders the checkout route inside `CheckoutBoundary` with it as the
   baseline; a live checkout page renders afresh in the browser rather than hydrating, since the server's HTML is the
   theme's checkout for a visit without JavaScript.
+- **Shiprocket Checkout** (`checkout/fastrr.tsx`; THIRD-PARTY-ACCESS §3.1): `useFastrr()` and `<FastrrButton>`, a plain core
+  component, not sealed, which the baseline checkout and the starting themes' cart and checkout place. It shows only when
+  the Shop API's `fastrrCheckout` answers, loads Fastrr's script only when pressed and never in the studio frame, and opens
+  Fastrr's window with `startFastrrCheckout`'s token. Fastrr then sends the shopper to `/order/{id}/` before its webhook
+  has placed the order, so `OrderPage.awaitingOrder` asks again every 2.5 s for up to 90 s on a page reached from Fastrr
+  (its `oid` parameter, or the marker set as it opened) before saying the order is missing.
 - **A preview checks out as a guest**: core's runtime sends no session token on the preview host or in the studio frame
   (`guestShopState`), only the cart's.
 - **Signing in** (`account/account.ts`, #313 part 6): **`useSignIn`** signs a shopper in by email and password (`signIn`) or
@@ -1021,7 +1027,8 @@ their own cards.
   above, with `frame-ancestors` (next item), `base-uri 'none'` and `object-src 'none'`; an origin
   is https with no path. `goog#html` is listed only when the store uses GA4 or GTM. Each provider's
   hosts are in `platform/csp`; #313's adapters load each payment SDK from its listed script host
-  (`js.stripe.com`, `checkout.razorpay.com`, `sdk.cashfree.com`, `www.paypal.com`; PhonePe loads none), and the other
+  (`js.stripe.com`, `checkout.razorpay.com`, `sdk.cashfree.com`, `www.paypal.com`; PhonePe loads none; Shiprocket Checkout's
+  script, stylesheet and frame from `checkout-ui.shiprocket.com`, with a `style` key for its stylesheet), and the other
   payment hosts stay *proposed* until a live payment is tried. `installTrustedTypes({ analyticsHosts, paymentHosts,
   buildOrigins })` creates `df-core` and `default` once, before any script loads; core's analytics and payment adapters set
   their scripts through `df-core`, and Stripe.js's own loader meets `default` (#313).

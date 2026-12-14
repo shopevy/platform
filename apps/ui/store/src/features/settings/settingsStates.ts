@@ -5,7 +5,7 @@ import type { Rider, RiderPlan } from '../../api/riders'
 import type { InstalledApp } from '../../api/apps'
 import type { CustomerAccounts } from '../../api/customerAccounts'
 import type { ApiKey, ApiKeyChoices, WebhookDelivery, WebhookEndpoint } from '../../api/developers'
-import type { Gateway } from '../../api/payments'
+import type { FastrrConnection, Gateway } from '../../api/payments'
 import type { ShippingSettings } from '../../api/shipping'
 import type { Place } from '../../api/stock'
 import type { StoreInfo, StoreLocale } from '../../api/settings'
@@ -101,6 +101,7 @@ export interface SettingsReads {
   markets: () => Promise<Market[]>
   catalogue: () => Promise<ProductBasics>
   gateways: () => Promise<Gateway[]>
+  fastrr: () => Promise<FastrrConnection | null>
   shipping: () => Promise<ShippingSettings>
   customerAccounts: () => Promise<CustomerAccounts>
   apiKeys: () => Promise<ApiKey[]>
@@ -273,6 +274,7 @@ export const sampleReads: SettingsReads = {
   invoice: async () => ({ taxPerLine: true, emailWithDispatch: true, footer: null, legalName: 'Kesari Threads Pvt Ltd' }),
   markets: async () => sampleMarkets,
   gateways: async () => sampleGateways,
+  fastrr: async () => (harness ? { keyHint: '7c2e', connectedAt: '2026-11-02T08:15:00Z', webhookUrl: 'https://hooks.dripfunnel.ai/fastrr/3f2a9c' } : null),
   shipping: async () => sampleShipping,
   customerAccounts: async () => ({ mode: 'both', customers: 1284, withEmail: 812, withPhone: 686, phoneOnly: 214 }),
   apiKeys: async () => sampleKeys,

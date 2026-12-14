@@ -8,6 +8,7 @@ import { logEvent } from '#core/log'
 import type { Money } from '#core/money'
 import { pageOf, pageWindow, type Page, type PageRequest } from '#core/paging'
 import { isCardProvider, PaymentNeedsPhone, PaymentRefused, PaymentUnavailable, type AppPayment, type CardProvider, type OAuthConnect, type PaymentGateways, type PaymentMode, type PaymentStart } from '#core/payments'
+import type { FastrrApi } from '#core/fastrr'
 import type { TenantContext } from '#core/tenancy'
 import { serialise, withScope, withSystemScope, type ScopedSql } from '#db/scoped/index'
 import {
@@ -33,9 +34,10 @@ import { queueStoreEvent } from '#db/scoped/storeEvents'
 import { recoverCarts } from '#engine/modules/cartReminders/index'
 import { claimCode, claimUse, insertUsage, selectShopperUses } from '#db/scoped/promotions'
 import { failPendingPayments, selectGatewayAccount, selectLatestPayment } from '#db/scoped/payments'
-import { createCartService, snapshotOf, type CartDeps, type CartView, type CheckoutProblem } from '#engine/modules/cart/index'
+import { createCartService, type CartDeps, type CartView, type CheckoutProblem } from '#engine/modules/cart/index'
 import { ensureGuestCustomer } from '#engine/modules/customers/index'
 import { deliverOrder } from '#engine/modules/deliveries/index'
+import { snapshotLinesOf } from './snapshot'
 import { lockUsableGiftCard, redeemGiftCard, setCartGiftCard } from '#db/scoped/giftCards'
 import type { StripeTaxDeps } from '#engine/modules/tax/index'
 import { closeLatestAttempt, settleOrder, type SettleDeps } from './payments'
@@ -46,6 +48,7 @@ import { cardPaymentMs, isManual, kindOf, openAccount, paymentProviders, provide
 
 export { applyOutcome, closeLatestAttempt, handleMerchantStripeEvent, paymentAudit, releaseUnpaidOrders, settleFromWebhook, settleOrder, settlePayment, type KeyedWebhookOutcome, type MerchantEventOutcome, type SettleDeps, type Settled } from './payments'
 export { cardPaymentMs, isManual, isPaymentProvider, openAccount, paymentProviders, providersFor, transferDaysMs, type PaymentProvider } from './providers'
+export { snapshotLinesOf } from './snapshot'
 export { createPaymentSetup, finishConnectMs, paymentSetupAudit, type ConnectInput, type PaymentSetupDeps, type PaymentSetupView } from './setup'
 export type { ShopOrderRow, ShopOrderSummaryRow } from '#db/scoped/orders'
 
@@ -56,6 +59,8 @@ export interface PaymentWiring {
   stripeTax: (mode: PaymentMode) => StripeTaxDeps['calculate'] | null
   /** A store's own webhook address for a provider account on the hooks host. */
   webhookUrl: (provider: string, accountId: string) => string
+  /** Shiprocket Checkout's calls (THIRD-PARTY-ACCESS §3.1), and the store's address for its order webhook. */
+  fastrr?: { api: FastrrApi; webhookUrl: (storeId: string) => string } | null
 }
 
 /** Placing an order a gift card pays for in full (Shop API `placeOrder(provider: "gift_card")`). */
@@ -224,35 +229,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
       if (!held) throw new Refused('OUT_OF_STOCK')
       heldAt.set(l.lineId ?? v.id, held.warehouseId)
     }
-    const lines: SnapshotLine[] = []
-    for (const l of cart.lines) {
-      const v = versions.get(l.versionId)
-      if (!v || !l.item || !l.unitPrice || !l.lineTotal) throw new Refused('NOT_READY')
-      const reservedWarehouseId = heldAt.get(l.lineId ?? v.id) ?? null
-      const tax = cart.tax?.lines.find((t) => t.id === (l.lineId ?? l.versionId))
-      lines.push({
-        versionId: v.id,
-        productId: v.product_id,
-        sellerId: v.seller_id,
-        name: l.item.product.name,
-        versionName: l.item.versionLabel,
-        sku: l.item.version.sku,
-        hsCode: v.hs_code,
-        taxClassId: l.item.taxClassId,
-        taxRateBps: tax?.rateBps ?? null,
-        quantity: l.quantity,
-        unitAmount: l.unitPrice.amount,
-        discountAmount: l.discount?.amount ?? 0n,
-        taxAmount: tax?.amount ?? 0n,
-        lineTotalAmount: l.lineTotal.amount - (l.discount?.amount ?? 0n),
-        weightGrams: v.weight_grams,
-        reservedWarehouseId,
-        gift: l.gift,
-        answers: l.answers.length > 0 ? snapshotOf(l.answers) : null,
-        unitExtrasAmount: l.unitExtras,
-        lineExtrasAmount: l.lineExtras,
-      })
-    }
+    const lines = snapshotLinesOf(cart, versions, heldAt)
+    if (!lines) throw new Refused('NOT_READY')
     return lines
   }
 
