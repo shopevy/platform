@@ -1,5 +1,6 @@
 import type postgres from 'postgres'
 import type { ActivityEntry } from '#auth/activity'
+import { PaymentRefused, PaymentUnavailable } from '#core/payments'
 import { withSystemScope } from '#db/scoped/index'
 import { insertOutboxMany } from '#db/scoped/outbox'
 import { forgetProviderSubscription, selectPlanProvider, selectStoresOnProvider } from '#db/scoped/planProviders'
@@ -7,7 +8,7 @@ import type { BillingProvider } from '#db/scoped/razorpayBilling'
 import { selectBillingSubscription, type BillingSubscriptionRow } from '#db/scoped/storeBilling'
 import { StripeRefused, StripeUnavailable } from '#integrations/stripe/index'
 import { queueSideEffect } from '#saas/outbox/index'
-import { cancelSubscription, type PlanBillingDeps } from './razorpay'
+import { openGateway, type PlanBillingDeps } from './razorpay'
 import { onPartnerStripe, openStripeGateway } from './stripe'
 
 // A partner moving a currency to the other provider (SAAS §7.6): each store there still on the old one has that
@@ -29,27 +30,43 @@ export const queueProviderMoves = (sql: postgres.Sql, partnerId: string, currenc
     return rows.length
   })
 
-/** Thrown for a provider that didn't answer: the relay tries the move again later. */
+/** Thrown while the old subscription can't be shown to be ending: the relay tries the move again later. */
 class ProviderMoveRetry extends Error {}
 
-/** Ends the subscription where it runs now; nothing to end when its keys are gone or the provider has no such subscription. */
+const razorpayEnded = new Set(['cancelled', 'completed', 'expired'])
+const stripeEnded = new Set(['canceled', 'incomplete_expired'])
+
+/** Ends the subscription where it runs now. Only a subscription shown to be ending counts: anything else retries, never forgets a live one. */
 const endAtProvider = async (deps: PlanBillingDeps, sub: BillingSubscriptionRow, from: BillingProvider): Promise<void> => {
   if (from === 'razorpay') {
     if (!sub.razorpay_subscription_id || !sub.razorpay_mode) return
-    const cancelled = await cancelSubscription(deps, sub.partner_id, sub.razorpay_subscription_id, sub.razorpay_mode)
-    if (!cancelled.ok && cancelled.reason === 'PROVIDER_UNAVAILABLE') throw new ProviderMoveRetry('razorpay unavailable')
+    const gateway = await openGateway(deps, sub.partner_id, sub.razorpay_mode)
+    if (!gateway) throw new ProviderMoveRetry('razorpay keys unavailable')
+    const id = sub.razorpay_subscription_id
+    try {
+      await deps.api.cancelAtCycleEnd(gateway.keys, id)
+    } catch (error) {
+      if (error instanceof PaymentUnavailable) throw new ProviderMoveRetry('razorpay unavailable')
+      if (!(error instanceof PaymentRefused)) throw error
+      const current = await deps.api.subscription(gateway.keys, id).catch(() => null)
+      if (!current || !razorpayEnded.has(current.status)) throw new ProviderMoveRetry('razorpay refused the cancel')
+    }
     return
   }
   if (!onPartnerStripe(sub)) return
   const gateway = await openStripeGateway(deps, sub.partner_id, sub.stripe_mode)
-  if (!gateway) return
+  if (!gateway) throw new ProviderMoveRetry('stripe keys unavailable')
+  const id = sub.stripe_subscription_id
   try {
-    const current = await gateway.api.subscription(sub.stripe_subscription_id)
+    const current = await gateway.api.subscription(id)
+    if (stripeEnded.has(current.status)) return
     if (current.schedule) await gateway.api.releaseSchedule(current.schedule)
     await gateway.api.cancelAtPeriodEnd(current.id, `provider-move:${sub.store_id}:${sub.billing_revision}`)
   } catch (error) {
     if (error instanceof StripeUnavailable) throw new ProviderMoveRetry('stripe unavailable')
     if (!(error instanceof StripeRefused)) throw error
+    const current = await gateway.api.subscription(id).catch(() => null)
+    if (!current || !(stripeEnded.has(current.status) || current.cancel_at_period_end)) throw new ProviderMoveRetry(`stripe refused: ${error.code}`)
   }
 }
 

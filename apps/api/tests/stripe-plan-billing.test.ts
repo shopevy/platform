@@ -8,8 +8,9 @@ import type { PartnerRole } from '#auth/partnerPermissions'
 import { secretBox, type SecretBox } from '#auth/secretBox'
 import { resolveStoreStanding, storeHeader } from '#auth/storeCaller'
 import { createUserSession, storeCookieName } from '#auth/storeSession'
+import { PaymentRefused, PaymentUnavailable } from '#core/payments'
 import { withSystemScope } from '#db/scoped/index'
-import { razorpayBilling } from '#integrations/payments/index'
+import { razorpayBilling, type RazorpayBilling, type RazorpaySubscription } from '#integrations/payments/index'
 import { signPayload, stripePlanBilling, StripeRefused, type StripeCheckoutSession, type StripeInvoice, type StripePlanApi, type StripePlanBilling, type StripeSubscription } from '#integrations/stripe/index'
 import { activityLog } from '#saas/activity/index'
 import { createPartnerPlanProvidersService, createPartnerStripeService } from '#saas/billing/index'
@@ -49,6 +50,7 @@ const st = {
   /** A restricted key without Subscriptions read: Stripe refuses it, though the subscription is on its account. */
   noSubscriptionRead: false,
   declineChange: false,
+  refuseCancel: false,
   /** Objects the key of another account can't read. */
   account: new Map<string, string>(),
 }
@@ -139,6 +141,7 @@ const fakeFor: StripePlanBilling = (secretKey) => {
     },
     cancelAtPeriodEnd: async (id) => {
       st.calls.push(`cancel_at_period_end:${id}`)
+      if (st.refuseCancel) throw new StripeRefused('invalid_request_error')
       const s = st.subs.get(id)
       if (!s) throw new StripeRefused('resource_missing')
       s.cancel_at_period_end = true
@@ -245,7 +248,37 @@ const q = {
   invoices: '{ invoices { nodes { id kind status amount { amount currency } } } }',
   close: 'mutation { cancelStore { cancelAt } }',
 }
-const deps = () => ({ sql: db.sql, api: razorpayBilling(), stripe: fakeFor, secrets, activity: activityLog, now: () => clock })
+// The partner's Razorpay, as far as a provider move reads and cancels it.
+const rzKeys = { keyId: 'rzp_test_AbCdEf123456', keySecret: 'secret_test_value', webhookSecret: 'hook_secret_value' }
+const rz = { subs: new Map<string, RazorpaySubscription>(), calls: [] as string[], cancel: 'ok' as 'ok' | 'unavailable' | 'refused' }
+const razorpayFake: RazorpayBilling = {
+  ...razorpayBilling({ fetchImpl: () => Promise.reject(new Error('test: no network')) }),
+  subscription: async (_k, id) => {
+    const s = rz.subs.get(id)
+    if (!s) throw new PaymentRefused('answered 404')
+    return { ...s }
+  },
+  cancelAtCycleEnd: async (_k, id) => {
+    rz.calls.push(`cancel_at_cycle_end:${id}`)
+    if (rz.cancel === 'unavailable') throw new PaymentUnavailable('answered 503')
+    const s = rz.subs.get(id)
+    if (!s || rz.cancel === 'refused') throw new PaymentRefused('answered 400')
+    return { ...s }
+  },
+}
+const connectRazorpay = async (partnerId: string) =>
+  db.sql`insert into partner_credential (partner_id, kind, provider, name, key_enc, key_prefix, settings, status, created_by)
+    values (${partnerId}, 'billing', 'razorpay', 'Razorpay test', ${await secrets.seal(JSON.stringify(rzKeys))}, 'rzp_test_••••3456', '{"mode":"test"}', 'ok', 'Maya')`
+/** A running Razorpay subscription on the store, in the currency its subscription row already has. */
+const onRazorpay = async (storeId: string) => {
+  const id = `sub_T${String((n += 1)).padStart(6, '0')}`
+  rz.subs.set(id, { id, status: 'active', plan_id: 'plan_T000001', customer_id: null, current_start: null, current_end: null, start_at: null, paid_count: 1, notes: { df_store_id: storeId } })
+  await db.sql`update store_subscription set status = 'active', razorpay_subscription_id = ${id}, razorpay_mode = 'test' where store_id = ${storeId}`
+  return id
+}
+const razorpayOf = async (storeId: string) =>
+  (await db.sql<{ razorpay_subscription_id: string | null; plan_id: string }[]>`select razorpay_subscription_id, plan_id from store_subscription where store_id = ${storeId}`)[0]
+const deps = () => ({ sql: db.sql, api: razorpayFake, stripe: fakeFor, secrets, activity: activityLog, now: () => clock })
 
 const sessionOf = (url: string) => [...st.sessions.values()].find((s) => s.url === url)?.id ?? ''
 /** The Owner picks a plan, pays on Stripe's page and comes back: the store is on it, with its subscription. */
@@ -284,7 +317,9 @@ afterAll(async () => {
 
 beforeEach(async () => {
   clock = new Date('2026-11-10T00:00:00Z')
-  Object.assign(st, { sessions: new Map(), subs: new Map(), invoices: new Map(), calls: [], refuseKeys: false, noSubscriptionRead: false, declineChange: false, account: new Map() })
+  Object.assign(st, { sessions: new Map(), subs: new Map(), invoices: new Map(), calls: [], refuseKeys: false, noSubscriptionRead: false, declineChange: false, refuseCancel: false, account: new Map() })
+  Object.assign(rz, { subs: new Map(), calls: [], cancel: 'ok' })
+  await db.sql`delete from outbox where kind in ('plan.provider_switch', 'plan.provider_move')`
   await db.sql`delete from outbox where kind = ${planFollowKind}`
   await db.sql`delete from invoice`
   await db.sql`delete from billing_event`
@@ -400,6 +435,61 @@ describe('which provider bills a store', () => {
     expect(await moveToChosenProvider(deps(), t.storeA1)).toBe('none')
     expect((await store(q.payments, 'owner')).data?.['planPayments']).toMatchObject({ provider: 'razorpay', subscribed: false })
     await db.sql`delete from outbox where kind in ('plan.provider_switch', 'plan.provider_move', 'email')`
+  })
+
+  it('moves each Razorpay store of the partner to Stripe, forgetting a subscription only once Razorpay shows it ending, and no other partner’s', async () => {
+    const [start, end] = [new Date('2026-11-01T00:00:00Z'), new Date('2026-12-01T00:00:00Z')]
+    await connect(t.partnerA)
+    await connectRazorpay(t.partnerA)
+    await connectRazorpay(t.partnerB)
+    await subscribe(t.storeA1, t.partnerA, plans.inr, 'active', 99_900, start, end, 'INR')
+    await subscribe(t.storeA2, t.partnerA, plans.inr, 'active', 99_900, start, end, 'INR')
+    await subscribe(t.storeB1, t.partnerB, plans.other, 'active', 1_900, start, end, 'INR')
+    const [a1, a2, b1] = [await onRazorpay(t.storeA1), await onRazorpay(t.storeA2), await onRazorpay(t.storeB1)]
+    expect((await setProvider(t.partnerA, 'INR', 'stripe')).data?.setPlanProvider.ok).toBe(true)
+    const [queued] = await db.sql<{ payload: { at: string } }[]>`select payload from outbox where partner_id = ${t.partnerA} and kind = 'plan.provider_switch'`
+    expect(await queueProviderMoves(db.sql, t.partnerA, 'INR', queued?.payload.at ?? '')).toBe(2)
+    const moves = await db.sql<{ store_id: string }[]>`select store_id from outbox where kind = 'plan.provider_move'`
+    expect(moves.map((m) => m.store_id).sort()).toEqual([t.storeA1, t.storeA2].sort())
+
+    // Razorpay down, or refusing the cancel of a subscription still live: the move retries and the store keeps it.
+    rz.cancel = 'unavailable'
+    await expect(moveToChosenProvider(deps(), t.storeA1)).rejects.toThrow('razorpay unavailable')
+    rz.cancel = 'refused'
+    await expect(moveToChosenProvider(deps(), t.storeA1)).rejects.toThrow('razorpay refused the cancel')
+    expect((await razorpayOf(t.storeA1))?.razorpay_subscription_id).toBe(a1)
+    // A refusal for a subscription Razorpay shows cancelled is the move done.
+    const ended = rz.subs.get(a1)
+    if (ended) ended.status = 'cancelled'
+    expect(await moveToChosenProvider(deps(), t.storeA1)).toBe('moved')
+    rz.cancel = 'ok'
+    expect(await moveToChosenProvider(deps(), t.storeA2)).toBe('moved')
+    expect(rz.calls).toContain(`cancel_at_cycle_end:${a2}`)
+    for (const storeId of [t.storeA1, t.storeA2]) expect(await razorpayOf(storeId)).toEqual({ razorpay_subscription_id: null, plan_id: plans.inr })
+    expect(await db.sql`select 1 from activity_log where store_id = ${t.storeA2} and action = 'billing.provider_moved'`).toHaveLength(1)
+    // The other partner's store in the same currency is untouched.
+    expect((await razorpayOf(t.storeB1))?.razorpay_subscription_id).toBe(b1)
+    expect(rz.calls.some((c) => c.endsWith(b1))).toBe(false)
+    expect(await moveToChosenProvider(deps(), t.storeB1)).toBe('none')
+    expect((await store(q.payments, 'trialOwner')).data?.['planPayments']).toMatchObject({ provider: 'stripe', subscribed: false })
+  })
+
+  it('keeps a subscription it can’t show ending: a refused Stripe cancel, or the old provider’s keys disconnected', async () => {
+    await connect(t.partnerA)
+    await connectRazorpay(t.partnerA)
+    const subscriptionId = await subscribeVia('owner', plans.growth)
+    expect((await setProvider(t.partnerA, 'USD', 'razorpay')).data?.setPlanProvider.ok).toBe(true)
+    st.refuseCancel = true
+    await expect(moveToChosenProvider(deps(), t.storeA1)).rejects.toThrow('stripe refused')
+    expect(await subRow(t.storeA1)).toMatchObject({ stripe_subscription_id: subscriptionId, stripe_mode: 'test' })
+    expect((await store(q.change, 'owner', { p: plans.big, w: 'NOW' })).code).toBe('CHANGE_IN_PROGRESS')
+
+    await subscribe(t.storeA2, t.partnerA, plans.inr, 'active', 99_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-12-01T00:00:00Z'), 'INR')
+    const running = await onRazorpay(t.storeA2)
+    expect((await setProvider(t.partnerA, 'INR', 'stripe')).data?.setPlanProvider.ok).toBe(true)
+    await db.sql`delete from partner_credential where partner_id = ${t.partnerA} and provider = 'razorpay'`
+    await expect(moveToChosenProvider(deps(), t.storeA2)).rejects.toThrow('razorpay keys unavailable')
+    expect((await razorpayOf(t.storeA2))?.razorpay_subscription_id).toBe(running)
   })
 })
 

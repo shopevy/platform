@@ -841,9 +841,14 @@ console › Billing › How merchants pay, so INR can go through Stripe too. A c
   `plan.provider_move` per store in the currency with a running subscription on the provider no longer chosen. Each move
   cancels that subscription at its period's end (Razorpay's cancel at cycle end, Stripe's `cancel_at_period_end`, a
   scheduled change released first), with nothing refunded, then forgets it on the store (§7.4's and §7.5's `razorpay_*` or
-  `stripe_*` cleared) and emails the Owners (`plan-provider-moved`). A provider that doesn't answer is retried by the relay;
-  keys that are gone, or a subscription the provider no longer has, leave nothing to cancel. Logged as
-  `billing.provider_moved` by the job.
+  `stripe_*` cleared) and emails the Owners (`plan-provider-moved`). Only a subscription the provider shows ending (its
+  cancel accepted, or read back as ended or set to cancel) is forgotten: a provider that doesn't answer, a refused cancel
+  on a subscription still live, or the old provider's keys disconnected meanwhile leave it on the store, and the relay
+  retries the move. A move the relay gives up on leaves the store on its old subscription, still refused
+  `CHANGE_IN_PROGRESS` until the currency is switched back to that provider, then over again once its keys work. Logged
+  as `billing.provider_moved` by the job.
+- **Disconnecting a provider** a currency goes through is not refused: as in §7.4 and §7.5, its stores are then billed by
+  hand (`BILLED_BY_PARTNER` on a new payment) until it is connected again or the currency is switched.
 - **The store keeps its plan to the period's end**, then is billed by hand as any store without a subscription (§7.4). Its
   Owner pays again through the new provider as a first payment, from that day. Until its move has run, the store's plan
   changes and payments are refused `CHANGE_IN_PROGRESS`, so it is never paying on both.
