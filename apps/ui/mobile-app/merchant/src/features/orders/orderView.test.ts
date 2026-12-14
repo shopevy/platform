@@ -24,6 +24,7 @@ describe('how the list words an order', () => {
 
   it('names how an order was paid, and a courier', () => {
     expect(methodText('cod')).toBe('Cash on delivery')
+    expect(methodText('fastrr')).toBe('Shiprocket Checkout')
     expect(methodText('anything_else')).toBe('Online payment')
     expect(methodText(null)).toBe('Online payment')
     expect(courierName('shiprocket')).toBe('Shiprocket')

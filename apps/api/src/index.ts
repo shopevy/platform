@@ -141,8 +141,12 @@ import { stripePayments, type StripeKeys } from '#integrations/stripe/payments'
 import { stripeTax } from '#integrations/stripe/tax'
 import { handleStripeConnectCallback, stripeConnectCallbackPath } from '#hooks/stripeConnect'
 import { courierHookOf, handleCourierHook } from '#hooks/couriers'
+import { fastrrHookOf, handleFastrrHook } from '#hooks/fastrr'
+import { fastrrOrderDeliverer } from '#jobs/queues/deliverers/fastrrOrder'
+import { fastrrOrderKind } from '#engine/modules/fastrr/index'
 import { handlePaymentHook, paymentHookOf } from '#hooks/payments'
 import { keyedGateways, razorpayBilling } from '#integrations/payments/index'
+import { fastrr } from '#integrations/checkout/fastrr'
 import { handleRazorpayBillingHook, razorpayBillingHookOf } from '#hooks/razorpayBilling'
 import { handleStripePlanHook, stripePlanHookOf } from '#hooks/stripePlanBilling'
 import { deleteExpiredCarts } from '#db/scoped/cart'
@@ -404,6 +408,7 @@ const deliverersFor = (sql: postgres.Sql, config: Config, assets: R2Bucket | nul
     [offerKind]: deliveryOfferDeliverer(sql, activityLog),
     [etaKind]: deliveryEtaDeliverer(sql, routesFor(config)),
     [courierTrackKind]: courierTrackDeliverer(sql, couriersOf(sql, config, secrets), activityLog),
+    ...(secrets ? { [fastrrOrderKind]: fastrrOrderDeliverer({ sql, activity: activityLog, secrets, api: fastrr(), now: () => new Date() }) } : {}),
     [orderUpdateKind]: orderNotifyDeliverer(sql, undefined, assets),
     'import.catalog': catalogImportDeliverer(sql, shopConnectOf(shopifyFor(config)), secrets),
     'import.photos': importPhotosDeliverer(sql, assets, lookup, { localPhotos: config.DNS_LOCAL === '1' }),
@@ -613,6 +618,7 @@ const paymentsFor = (config: Config): PaymentWiring => {
     stripeConnect: config.STRIPE_CONNECT_CLIENT_ID && main ? stripeConnect({ clientId: config.STRIPE_CONNECT_CLIENT_ID, secretKey: main, redirectUri: `https://${config.HOOKS_HOST}${stripeConnectCallbackPath}` }) : null,
     stripeTax: (mode) => taxes[mode]?.calculate ?? null,
     webhookUrl: (provider, accountId) => `https://${config.HOOKS_HOST}/payments/${provider}/${accountId}`,
+    fastrr: { api: fastrr(), webhookUrl: (storeId) => `https://${config.HOOKS_HOST}/checkout/fastrr/${storeId}` },
   }
   paymentsBuilt = { key, wiring }
   return wiring
@@ -881,6 +887,13 @@ const handleHooks = async (request: Request, url: URL, config: Config, env: Env,
     if (!limiter) return misconfigured('SHOP_RATE_LIMITER')
     const allow = async (key: string) => (await limiter.limit({ key })).success
     return withConnection(config.HYPERDRIVE, ctx, (sql) => handleStripePlanHook(request, stripePlanHook, { sql, api: razorpayBilling(), stripe: stripePlanBilling(), secrets, activity: activityLog, now: () => new Date() }, allow))
+  }
+  const fastrrHook = fastrrHookOf(url.pathname)
+  if (fastrrHook) {
+    if (!config.HYPERDRIVE) return new Response(null, { status: 503 })
+    const limiter = env.SHOP_RATE_LIMITER
+    if (!limiter) return misconfigured('SHOP_RATE_LIMITER')
+    return withConnection(config.HYPERDRIVE, ctx, (sql) => handleFastrrHook(request, fastrrHook, { sql }, async (key) => (await limiter.limit({ key })).success))
   }
   const courierHook = courierHookOf(url.pathname)
   if (courierHook) {

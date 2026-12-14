@@ -2096,7 +2096,26 @@
       "offBody": "Shoppers stop seeing it at checkout. Orders already paid aren’t affected.",
       "disconnectBody": "Shoppers stop seeing it at checkout, and its keys are removed. Orders already paid aren’t affected.",
       "turnedOff": "{name} turned off",
-      "disconnected": "{name} disconnected"
+      "disconnected": "{name} disconnected",
+      "fastrr": {
+        "title": "Shiprocket Checkout",
+        "sub": "Shiprocket Checkout’s own one-page checkout, beside yours. Shoppers who pick it pay there, and their orders come back here.",
+        "desc": "Prepaid and cash on delivery, on your own Shiprocket Checkout account.",
+        "status": {
+          "live": "Connected",
+          "off": "Not connected"
+        },
+        "keyHint": "Key ending ••••{hint}",
+        "webhook": "Paste this address into Shiprocket Checkout’s webhook settings, so its orders reach your store:",
+        "keysBody": "Paste the live API key and secret key from your Shiprocket Checkout dashboard. Shiprocket Checkout has no test mode, so orders through it are real, and it isn’t offered on your store’s preview. It checks the keys first, and they’re saved and never shown again.",
+        "fields": {
+          "apiKey": "API key",
+          "secretKey": "Secret key"
+        },
+        "disconnectBody": "Shoppers stop seeing Shiprocket Checkout, and its keys are removed. Orders already placed aren’t affected; any still open in Shiprocket Checkout are handled in its dashboard.",
+        "error": "Your Shiprocket Checkout connection couldn’t be read.",
+        "connected": "Shiprocket Checkout connected — shoppers can check out with it now"
+      }
     },
     "shipping": {
       "chargeTitle": "What the shopper pays for delivery",
@@ -3369,6 +3388,7 @@
       "phonepe": "PhonePe",
       "cod": "Cash on delivery",
       "bank_transfer": "Bank transfer",
+      "fastrr": "Shiprocket Checkout",
       "other": "Online payment"
     },
     "couriers": {

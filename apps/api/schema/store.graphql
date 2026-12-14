@@ -874,6 +874,12 @@ input FacetValueInput {
   name: String!
 }
 
+type FastrrConnection {
+  connectedAt: String
+  keyHint: String
+  webhookUrl: String
+}
+
 type GiftCardDetails {
   expiryMonths: Int
   shortestMonths: Int
@@ -1202,6 +1208,7 @@ type Mutation {
   confirmStripePlanPayment(sessionId: String!): PlanPaymentConfirmed
   connectCourier(channelId: String, email: String, password: String, provider: String!, webhookToken: String): String
   connectDomain(host: String!): StorefrontDomain
+  connectFastrr(apiKey: String!, secretKey: String!): Boolean
   connectGateway(bankDetails: String, keys: PaymentGatewayKeysInput, mode: PaymentMode, provider: String!): Boolean
   connectShopify(shop: String!): String
   connectStoreAiAccount(key: String!, provider: String!): Boolean
@@ -1228,6 +1235,7 @@ type Mutation {
   denySupportWrite(sessionId: ID!): Boolean
   discardDraft: Boolean
   disconnectCourier(provider: String!): String
+  disconnectFastrr: Boolean
   disconnectGateway(provider: String!): Boolean
   disconnectShopify: Boolean
   dismissPlanNotice: Boolean
@@ -2534,6 +2542,7 @@ type Query {
   designText(locale: String!, page: String!): [DesignText!]
   downloadInvoice(id: ID!): String
   facets(after: String, before: String, first: Int): FacetPage
+  fastrrConnection: FastrrConnection
   gateways: [PaymentGateway!]
   giftCards(after: String, before: String, first: Int, productId: ID!): IssuedGiftCardPage
   hasCustomisation: Boolean

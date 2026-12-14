@@ -443,6 +443,35 @@ vendor. **Decided 2026-10-02: not in the platform for now.** A per-store supplie
 records refund overrides and the merchant settles outside (PLATFORM-PROMPT §5.4 Payments);
 connected accounts come with a later card, if ever.
 
+**Shiprocket Checkout (fastrr), beside the store's own checkout** *(built 2026-12-14; India only)*. A one-click checkout
+the merchant has with Shiprocket: Fastrr's own window takes the shopper's OTP sign-in, address, delivery, cash-on-delivery
+risk check and payment, through the merchant's gateway inside Fastrr. It is optional per store and never replaces the
+store's own checkout. Shiprocket publishes no developer documentation for it. The contract below is read from a working
+custom-platform integration and Shiprocket's support pages, and **must be checked against a merchant's keys** (live only)
+before the first live store.
+- **Credentials**: the merchant's Fastrr **API key** and **secret key**, pasted in Settings › Payment setup. Fastrr has
+  **no test mode**: the keys are always live, so it is never offered on a preview (storefront PREVIEW §5 step 6). They are
+  checked with one signed call (`POST /api/v1/custom-platform-order/details/list`; only 511, 401 or 403 refuses them, since
+  any other answer means the signature was accepted) and sealed under `CREDENTIALS_KEK` (`checkout_account`, DATA-MODEL
+  §7.6). Every call goes to `checkout-api.shiprocket.com` and sends `X-Api-Key` and `X-Api-HMAC-SHA256`, a base64 HMAC-SHA256 of the exact body
+  with the secret key. A wrong key or signature answers 511.
+- **Opening it** (Shop API `startFastrrCheckout`): the engine prices the cart and freezes it (`fastrr_checkout`). It then
+  asks `POST /api/v1/access-token/checkout` with the lines at our prices (rupees), our offers' line discount as one
+  `cart_discount`, the cart id in `custom_attributes.df_cart_id` and `redirect_url` = the store's `/order/{id}/`. Fastrr's
+  own coupons don't apply on top of a `cart_discount`. The storefront or the app then loads Fastrr's script
+  (`checkout-ui.shiprocket.com`) and calls `HeadlessCheckout.addToCart` with the token, which lasts about 25 minutes.
+  Carts Fastrr can't carry use the store's own checkout: tax added on top of prices, a gift card, or an offer on delivery.
+- **Its order** places ours. Fastrr's webhook is set in its dashboard to `hooks.<host>/checkout/fastrr/<store id>` and is
+  **unsigned**, so the hook takes only `order_id`, and only for a checkout that store opened. A queued job (`fastrr.order`)
+  then reads the order back with `POST /api/v1/custom-platform-order/details`, and places the frozen cart once Fastrr says
+  `SUCCESS`. It uses Fastrr's contact, addresses, delivery and cash-on-delivery charges, its own discounts and its total. Cash on delivery
+  becomes a `cod` order. Prepaid becomes a paid `fastrr` order, refunded in the merchant's own dashboards as cash on
+  delivery is. A Fastrr order whose items aren't the frozen cart's, or whose cart was placed meanwhile, is not placed: it
+  is logged (`fastrr.order_refused`) for the merchant to handle in Fastrr. A total that differs from ours is placed and
+  logged (`payment.amount_mismatch`).
+- **Not done yet**: Fastrr's catalog sync (it can read a store's products and collections for its own pages), and a sweep
+  for orders whose webhook never came.
+
 **A partner's own Razorpay, for its merchants' plans (#1744; SAAS §7.4).** Apart from the shoppers' providers above: the
 partner pastes its Key ID, key secret and webhook secret in Partner console › Billing, live and test, checked with
 Razorpay before they are sealed under `CREDENTIALS_KEK` (`partner_credential`, kind `billing`). Plans are billed through
@@ -451,7 +480,8 @@ Subscriptions › Settings. Its webhook is set in Razorpay to `hooks.<host>/razo
 events. Razorpay charges a Subscriptions add-on on top of its payment fee (its pages quote about 0.5–1%; the account's own
 rates decide), and UPI AutoPay works for a Subscriptions charge under ₹15,000 only.
 
-**A partner's own Stripe, for its merchants' plans in any currency but INR (#1943; SAAS §7.5).** The partner pastes a
+**A partner's own Stripe, for its merchants' plans in the currencies it takes through Stripe (#1943; SAAS §7.5, §7.6: by
+default every currency but INR).** The partner pastes a
 secret key, or a restricted key, and its webhook's signing secret in Partner console › Billing, live and test, checked with
 one read before they are sealed under `CREDENTIALS_KEK` (`partner_credential`, kind `billing`, provider `stripe`). A
 restricted key needs write on Customers, Products, Checkout Sessions, Subscriptions and Subscription schedules, and read on

@@ -7,6 +7,7 @@ export { useAvailableOffers, useCart, type AvailableOffer, type AvailableOffersP
 export { addressDraft, orderPath, useCheckout, type CheckoutPage, type CheckoutStepId, type ContactField, type PayPhase, type PaymentChoice } from '../checkout/checkout'
 export { type AddressDraft, type AddressField, type FieldProblem } from '../checkout/address'
 export { PlaceOrder } from '../checkout/place'
+export { FastrrButton, useFastrr, type FastrrCheckout } from '../checkout/fastrr'
 export { useOrder, useOrders, type Order, type OrderLine, type OrderPage, type OrderPayment, type OrderRow, type OrderShipment, type OrdersPage } from '../orders/order'
 export type { OrderTracking, TrackingState, TrackingStep } from '../orders/tracking'
 export { useBlog, useBlogPost, useContentPage, useProductCards, type BlogPost, type BlogPostView, type BlogView, type ContentBlock, type ContentPage, type ContentPageView } from '../content/content'

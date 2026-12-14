@@ -8,7 +8,7 @@ import { loadApps } from '../../api/apps'
 import { loadCustomerAccounts } from '../../api/customerAccounts'
 import { loadApiKeyChoices, loadApiKeys, loadDeliveries, loadWebhookEvents, loadWebhooks } from '../../api/developers'
 import { loadAllMarkets } from '../../api/markets'
-import { loadGateways } from '../../api/payments'
+import { loadFastrr, loadGateways } from '../../api/payments'
 import { loadShipping } from '../../api/shipping'
 import { loadPlaces } from '../../api/stock'
 import { loadProductBasics } from '../../api/productEditor'
@@ -57,7 +57,7 @@ interface Done {
 type Render = (done: Done, canEdit: boolean) => ReactNode
 type View = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; render: Render }
 
-const apiReads: SettingsReads = { storeInfo: loadStoreInfo, locale: loadLocale, people: loadPeople, suppliers: loadSuppliers, approval: loadApproval, tax: loadTax, invoice: loadInvoiceSettings, markets: loadAllMarkets, catalogue: loadProductBasics, gateways: loadGateways, shipping: loadShipping, customerAccounts: loadCustomerAccounts, apiKeys: loadApiKeys, apiKeyChoices: loadApiKeyChoices, webhooks: loadWebhooks, webhookEvents: loadWebhookEvents, deliveries: loadDeliveries, apps: loadApps, supportAccess: loadSupportAccess, activity: loadActivity, riders: loadRiders, riderPlan: loadRiderPlan, mobileApps: loadMobileApps, places: loadPlaces }
+const apiReads: SettingsReads = { storeInfo: loadStoreInfo, locale: loadLocale, people: loadPeople, suppliers: loadSuppliers, approval: loadApproval, tax: loadTax, invoice: loadInvoiceSettings, markets: loadAllMarkets, catalogue: loadProductBasics, gateways: loadGateways, fastrr: loadFastrr, shipping: loadShipping, customerAccounts: loadCustomerAccounts, apiKeys: loadApiKeys, apiKeyChoices: loadApiKeyChoices, webhooks: loadWebhooks, webhookEvents: loadWebhookEvents, deliveries: loadDeliveries, apps: loadApps, supportAccess: loadSupportAccess, activity: loadActivity, riders: loadRiders, riderPlan: loadRiderPlan, mobileApps: loadMobileApps, places: loadPlaces }
 
 /** What the Own delivery card checks against: the first page of riders and the locations. */
 const deliveryCurrency = async (reads: SettingsReads) => ((await reads.riderPlan()).ownDelivery ? (await reads.shipping()).currency : null)
@@ -69,7 +69,7 @@ const ownDeliveryOf = async (reads: SettingsReads) => {
 }
 
 /** Each tab's reads, and what it shows with them. */
-const loaders = (reads: SettingsReads, seat: { planName: string | null; owner: boolean; forced: string | null }): Record<SettingsTab, () => Promise<Render>> => ({
+const loaders = (reads: SettingsReads, seat: { planName: string | null; owner: boolean; configure: boolean; forced: string | null }): Record<SettingsTab, () => Promise<Render>> => ({
   store: async () => {
     const [info, locale] = await Promise.all([reads.storeInfo(), reads.locale()])
     if (!info || !locale) throw new Error('store info missing')
@@ -86,7 +86,9 @@ const loaders = (reads: SettingsReads, seat: { planName: string | null; owner: b
   },
   payments: async () => {
     const [gateways, info] = await Promise.all([reads.gateways(), reads.storeInfo()])
-    return (done, canEdit) => <PaymentsTab gateways={gateways} country={info?.country ?? null} canEdit={canEdit} back={done.stripe.back} onBackSeen={done.stripe.seen} onChanged={done.reload} />
+    // Shiprocket Checkout is offered to India stores only.
+    const fastrr = info?.country === 'IN' ? reads.fastrr : null
+    return (done, canEdit) => <PaymentsTab gateways={gateways} country={info?.country ?? null} canEdit={canEdit} canConfigure={seat.configure} fastrr={fastrr} back={done.stripe.back} onBackSeen={done.stripe.seen} onChanged={done.reload} />
   },
   // The form keeps its own draft over courier changes and uploads, so only a save's toast reaches the page.
   shipping: async () => {
@@ -162,6 +164,7 @@ export const SettingsPage = () => {
   const forced = useScreenState(settingsStates, harnessEnabled)
   const allowed = forced ? forced !== 'denied' : acting.permissions.includes('settings')
   const owner = acting.role === 'owner'
+  const configure = forced ? forced !== 'denied' : acting.permissions.includes('payments.configure')
   const readOnly = forced ? forced === 'readOnly' : (state?.readOnly ?? false)
   const [view, setView] = useState<View>({ kind: 'loading' })
   const [toast, setToast] = useState<string | null>(null)
@@ -203,12 +206,12 @@ export const SettingsPage = () => {
     if (forced === 'error') return setView({ kind: 'error' })
     if (!allowed) return
     setView({ kind: 'loading' })
-    void loaders({ ...(forced ? sampleReads : apiReads), riderPlan }, { planName, owner, forced })[tab]().then(
+    void loaders({ ...(forced ? sampleReads : apiReads), riderPlan }, { planName, owner, configure, forced })[tab]().then(
       (render) => ask === latest.current && setView({ kind: 'ready', render }),
       () => ask === latest.current && setView({ kind: 'error' }),
     )
     // The two values the loaders read, not the whole seat: a new `acting` object from the shell mustn't reload a tab.
-  }, [forced, allowed, tab, planName, owner, riderPlan])
+  }, [forced, allowed, tab, planName, owner, configure, riderPlan])
   useEffect(load, [load])
   // The one-time key leaves the address bar and the history at once; the tab finishes with the copy kept above.
   useEffect(() => {

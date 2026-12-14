@@ -12,6 +12,7 @@ import { Checkbox } from '../ui/headless/fields'
 import { AddressFields, Choices, Form, PhoneField, SubmitButton, TextField } from '../ui/headless/form'
 import { addressDraft, useCheckout, type CheckoutStepId, type ContactField } from './checkout'
 import type { AddressField, FieldProblem } from './address'
+import { FastrrButton } from './fastrr'
 import { PlaceOrder } from './place'
 
 // The baseline checkout (ARCHITECTURE §2.1 `checkout`, §3.3): core's own, in core's words and look, which a shopper gets for
@@ -46,6 +47,7 @@ const css = `
 .df-bc-change{background:transparent!important;color:#1f2933!important;border:0!important;text-decoration:underline;padding:0 4px!important}
 .df-bc :focus-visible{outline:2px solid #0b5cad;outline-offset:2px}
 .df-bc-side{padding:16px;border:1px solid #d9dee3;border-radius:10px;background:#fff}
+.df-bc-fastrr{margin-bottom:16px}
 @media (min-width:900px){.df-bc-grid{grid-template-columns:minmax(0,1fr) 360px}}
 `
 
@@ -205,6 +207,7 @@ export const BaselineCheckout = () => {
           {t(refusalWord(c.error))}
         </p>
       ) : null}
+      <FastrrButton className="df-bc-fastrr" errorClassName="df-bc-alert" />
       <div className="df-bc-grid">
         <ol className="df-bc-steps">
           {c.steps.map((s) => (

@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { StyleSheet, Text } from 'react-native'
-import { connectKeys, disconnectGateway, loadGateways, turnOnMethod, type Gateway, type PaymentMode } from '../../../api/settingsPayments'
+import { connectFastrr, connectKeys, disconnectFastrr, disconnectGateway, loadFastrr, loadGateways, turnOnMethod, type FastrrConnection, type Gateway, type PaymentMode } from '../../../api/settingsPayments'
 import { loadStoreInfo } from '../../../api/settingsStore'
 import type { ApiClient } from '@dripfunnel/mobile-shared/graphql'
 import { regionName } from '@dripfunnel/mobile-shared/format'
 import { locale, t, tryT } from '../../../messages'
 import { useTheme } from '@dripfunnel/mobile-shared/theme'
+import { Button } from '../../common/Button'
 import { SectionCard } from '../../common/SectionCard'
 import { TextField } from '../../common/TextField'
 import { TextArea } from '../../common/TextArea'
@@ -16,7 +17,7 @@ import { openPortal, paymentsPortalPath } from '../portalLink'
 import { RowCard } from '../RowCard'
 import { TabFrame } from '../TabFrame'
 import { useRefreshOnReturn } from '../useRefreshOnReturn'
-import { actionsFor, bankDetailsMax, isConnected, keyFields, keysComplete, keysOf, standingOf, type GatewayAction, type KeyName } from './gatewayView'
+import { actionsFor, bankDetailsMax, fastrrActions, isConnected, keyFields, keysComplete, keysOf, standingOf, type GatewayAction, type KeyName } from './gatewayView'
 
 // Settings › Payment setup (SetOps "payments"; FIRST-RELEASE (store) §15): the region's ways to pay. Stripe connects on the portal in the phone's browser and the
 // list is read again when the person comes back; the other card providers take their own named keys, never read back; cash on delivery and bank transfer are
@@ -27,18 +28,22 @@ export function PaymentsTab() {
       label={t('settings.tabs.payments')}
       load={async (client) => {
         const [gateways, info] = await Promise.all([loadGateways(client), loadStoreInfo(client).catch(() => null)])
-        return { gateways, country: info?.country ?? null }
+        // Shiprocket Checkout is India's only; a failed read shows on its own card, not over the whole tab.
+        const fastrr: FastrrRead = info?.country === 'IN' ? await loadFastrr(client).then((connection) => ({ connection }), () => 'failed' as const) : null
+        return { gateways, country: info?.country ?? null, fastrr }
       }}
     >
-      {({ data, client, canEdit, refresh }) => <PaymentsBody gateways={data.gateways} country={data.country} client={client} canEdit={canEdit} refresh={refresh} />}
+      {({ data, client, canEdit, refresh }) => <PaymentsBody gateways={data.gateways} country={data.country} fastrr={data.fastrr} client={client} canEdit={canEdit} refresh={refresh} />}
     </TabFrame>
   )
 }
 
-type Props = { gateways: readonly Gateway[]; country: string | null; client: ApiClient; canEdit: boolean; refresh: () => Promise<void> }
-type Sheet = { kind: 'stripe' } | { kind: 'keys' | 'bank' | 'cod' | 'off'; gateway: Gateway }
+/** Not offered (null), not read ('failed'), or the store's connection (null when not connected). */
+type FastrrRead = { connection: FastrrConnection | null } | 'failed' | null
+type Props = { gateways: readonly Gateway[]; country: string | null; fastrr: FastrrRead; client: ApiClient; canEdit: boolean; refresh: () => Promise<void> }
+type Sheet = { kind: 'stripe' | 'fastrrOff' } | { kind: 'keys' | 'bank' | 'cod' | 'off'; gateway: Gateway } | { kind: 'fastrrKeys'; connection: FastrrConnection | null }
 
-function PaymentsBody({ gateways, country, client, canEdit, refresh }: Props) {
+function PaymentsBody({ gateways, country, fastrr, client, canEdit, refresh }: Props) {
   const { colors } = useTheme()
   const feedback = useFeedback()
   const [sheet, setSheet] = useState<Sheet | null>(null)
@@ -103,6 +108,33 @@ function PaymentsBody({ gateways, country, client, canEdit, refresh }: Props) {
     )
   }
 
+  const fastrrName = t('settings.payments.fastrr.title')
+  const fastrrOpen = (connection: FastrrConnection | null, action: GatewayAction) => setSheet(action === 'disconnect' ? { kind: 'fastrrOff' } : { kind: 'fastrrKeys', connection })
+  const fastrrRow = (connection: FastrrConnection | null) => {
+    const actions = fastrrActions(connection)
+    const choose = () => {
+      if (!connection) return fastrrOpen(null, 'connect')
+      feedback.menu({ title: fastrrName, items: actions.map((action) => ({ key: action, label: t(`settings.payments.${action}`), danger: action === 'disconnect', onPress: () => fastrrOpen(connection, action) })) })
+    }
+    const sub = [
+      t('settings.payments.fastrr.desc'),
+      connection ? t('settings.payments.fastrr.keyHint', { hint: connection.keyHint }) : undefined,
+      connection?.webhookUrl ? `${t('settings.payments.fastrr.webhook')} ${connection.webhookUrl}` : undefined,
+    ]
+      .filter(Boolean)
+      .join('\n')
+    return (
+      <RowCard
+        title={fastrrName}
+        sub={sub}
+        status={t(`settings.payments.fastrr.status.${connection ? 'live' : 'off'}`)}
+        tone={connection ? 'ok' : 'off'}
+        onPress={canEdit ? choose : null}
+        accessibilityLabel={t(connection ? 'settings.payments.manageName' : 'settings.payments.connectName', { name: fastrrName })}
+      />
+    )
+  }
+
   const cards = gateways.filter((gateway) => gateway.kind === 'gateway')
   const others = gateways.filter((gateway) => gateway.kind === 'other')
   const countryName = country ? regionName(country, locale) : ''
@@ -113,6 +145,18 @@ function PaymentsBody({ gateways, country, client, canEdit, refresh }: Props) {
         <SectionCard title={t('settings.payments.gatewaysTitle')} sub={t('settings.payments.gatewaysSub')}>
           {cards.map(row)}
           <Text style={[styles.sub, { color: colors.muted }]}>{countryName ? t('settings.payments.gatewaysNote', { country: countryName }) : t('settings.payments.gatewaysNoteBare')}</Text>
+        </SectionCard>
+      ) : null}
+      {fastrr !== null ? (
+        <SectionCard title={fastrrName} sub={t('settings.payments.fastrr.sub')}>
+          {fastrr === 'failed' ? (
+            <>
+              <Text style={[styles.sub, { color: colors.muted }]}>{t('settings.payments.fastrr.error')}</Text>
+              <Button kind="secondary" label={t('common.tryAgain')} onPress={() => void refresh()} />
+            </>
+          ) : (
+            fastrrRow(fastrr.connection)
+          )}
         </SectionCard>
       ) : null}
       {others.length > 0 ? (
@@ -151,6 +195,22 @@ function PaymentsBody({ gateways, country, client, canEdit, refresh }: Props) {
         />
       ) : null}
       {sheet?.kind === 'off' ? <OffSheet gateway={sheet.gateway} client={client} onClose={close} onDone={refresh} /> : null}
+      {sheet?.kind === 'fastrrKeys' ? <FastrrKeysSheet connection={sheet.connection} client={client} onClose={close} onDone={refresh} /> : null}
+      {sheet?.kind === 'fastrrOff' ? (
+        <FormSheet
+          title={t('settings.payments.disconnectTitle', { name: fastrrName })}
+          body={t('settings.payments.fastrr.disconnectBody')}
+          confirm={t('settings.payments.disconnect')}
+          danger
+          context="settingsPayments"
+          onClose={close}
+          onSubmit={async () => {
+            await disconnectFastrr(client)
+            await refresh()
+            return t('settings.payments.disconnected', { name: fastrrName })
+          }}
+        />
+      ) : null}
     </>
   )
 }
@@ -227,6 +287,30 @@ function KeysSheet({ gateway, client, onClose, onDone }: DoneProps) {
       {fields.map((field) => (
         <TextField key={field.name} label={t(`settings.payments.fields.${field.name}`)} value={values[field.name] ?? ''} secret={field.secret} autoComplete="off" onChangeText={(value) => setValues({ ...values, [field.name]: value })} />
       ))}
+    </FormSheet>
+  )
+}
+
+function FastrrKeysSheet({ connection, client, onClose, onDone }: Omit<DoneProps, 'gateway'> & { connection: FastrrConnection | null }) {
+  const [apiKey, setApiKey] = useState('')
+  const [secretKey, setSecretKey] = useState('')
+  const name = t('settings.payments.fastrr.title')
+  return (
+    <FormSheet
+      title={t(connection ? 'settings.payments.changeKeysTitle' : 'settings.payments.connectTitle', { name })}
+      body={t('settings.payments.fastrr.keysBody')}
+      confirm={t('settings.payments.connect')}
+      context="settingsPayments"
+      onClose={onClose}
+      check={() => (apiKey.trim() !== '' && secretKey.trim() !== '' ? null : t('settings.payments.keysMissing'))}
+      onSubmit={async () => {
+        await connectFastrr(client, apiKey.trim(), secretKey.trim())
+        await onDone()
+        return t('settings.payments.fastrr.connected')
+      }}
+    >
+      <TextField label={t('settings.payments.fastrr.fields.apiKey')} value={apiKey} secret autoComplete="off" onChangeText={setApiKey} />
+      <TextField label={t('settings.payments.fastrr.fields.secretKey')} value={secretKey} secret autoComplete="off" onChangeText={setSecretKey} />
     </FormSheet>
   )
 }

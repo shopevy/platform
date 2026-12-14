@@ -12,6 +12,7 @@ import { isZero, moneySchema, type Money } from '../pricing/money'
 import { moneyFields } from '../products/summary'
 import { itemSlug } from '../collections/collections'
 import { useRepay, type PayPhase } from '../checkout/checkout'
+import { cameFromFastrr, forgetFastrr } from '../checkout/fastrr'
 import { deliveryFields, deliverySchema, trackingOf, type OrderTracking } from './tracking'
 
 // A shopper's placed order (storefront ARCHITECTURE §2.1 `orders`): the page `/order/{id}/` a shopper lands on after paying or
@@ -106,7 +107,12 @@ export type OrderPage = {
   payAgain: (() => void) | null
   /** Where that new attempt stands, as the sealed payment element shows it. */
   paying: PayPhase
+  /** Shiprocket Checkout's order is still being placed: `status` stays `loading` while it is asked again, for up to 90 s. */
+  awaitingOrder: boolean
 }
+
+const fastrrWaitMs = 90_000
+const fastrrPollMs = 2_500
 
 const manual = new Set(['cod', 'bank_transfer'])
 
@@ -257,11 +263,26 @@ export const useOrder = (): OrderPage => {
     const options = awaitingTransfer ? await client.query(instructionsQuery, optionsSchema).catch(() => null) : null
     return decode(found, options?.paymentOptions?.find((p) => p.provider === 'bank_transfer')?.instructions ?? null, when, day, t, step)
   })
-  const status = id === null || (loaded.status === 'ready' && !loaded.data) ? 'missing' : loaded.status === 'ready' ? 'ready' : loaded.status === 'error' ? 'error' : 'loading'
+  // Fastrr's webhook places the order after the shopper lands here (checkout/fastrr.tsx), so a missing one is asked again.
+  const [fastrr, setFastrr] = useState<{ id: string; since: number; gaveUp: boolean } | null>(null)
+  useEffect(() => setFastrr(id && cameFromFastrr(id) ? { id, since: Date.now(), gaveUp: false } : null), [id])
+  const absent = id !== null && (loaded.status === 'ready' ? !loaded.data : loaded.status === 'error')
+  const awaitingOrder = fastrr !== null && fastrr.id === id && !fastrr.gaveUp && (absent || loaded.status === 'loading')
+  useEffect(() => {
+    if (!fastrr || fastrr.gaveUp || !absent) return
+    if (Date.now() - fastrr.since >= fastrrWaitMs) return setFastrr({ ...fastrr, gaveUp: true })
+    const timer = setTimeout(loaded.retry, fastrrPollMs)
+    return () => clearTimeout(timer)
+    // `loaded.retry` is new each render; the answer's status is what moves the next ask.
+  }, [fastrr, absent, loaded.status])
+  useEffect(() => {
+    if (id && loaded.data) forgetFastrr(id)
+  }, [id, loaded.data])
+  const status = awaitingOrder ? 'loading' : id === null || (loaded.status === 'ready' && !loaded.data) ? 'missing' : loaded.status === 'ready' ? 'ready' : loaded.status === 'error' ? 'error' : 'loading'
   useHead({ title: loaded.data ? t('order.title', { number: loaded.data.number }) : null, hidden: true })
   const order = loaded.data ?? null
   const unpaidCard = order && !order.cancelled && order.payment === 'confirming' && order.method && !manual.has(order.method) ? { id: order.id, total: order.total, method: order.method } : null
   const repay = useRepay(unpaidCard, loaded.retry)
   const idle = repay.phase.kind === 'idle' || repay.phase.kind === 'failed'
-  return { status, code: loaded.code, order, retry: loaded.retry, payAgain: repay.again && idle ? () => void repay.again?.() : null, paying: repay.phase }
+  return { status, code: loaded.code, order, retry: loaded.retry, payAgain: repay.again && idle ? () => void repay.again?.() : null, paying: repay.phase, awaitingOrder }
 }

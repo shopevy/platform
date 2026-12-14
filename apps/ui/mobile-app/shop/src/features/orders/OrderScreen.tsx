@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useTheme } from '@dripfunnel/mobile-shared/theme'
 import { orderOperation, type Order } from '../../api/orders'
 import { t } from '../../messages'
@@ -8,35 +8,50 @@ import { addressLine, paymentName } from '../checkout/words'
 import { Button, Resource, ScreenHeader, StateMessage } from '../common/ui'
 import { useOperation } from '../common/useOperation'
 import { useRefreshOnFocus } from '../common/useRefreshOnFocus'
+import type { Clock } from '../checkout/payments/settle'
 import { trackingOf } from '../tracking/tracking'
 import { StatusPill } from './StatusPill'
 import { orderStatus, paymentOf } from './status'
 import { orderDay, stepTime, zoneOf } from './time'
+import { useConfirming } from './useConfirming'
 import { WithOrderAccess } from './WithOrderAccess'
 
 /** One order: its lines, totals, payment and delivery method, and for an own delivery where it stands, with the way to follow it live. */
-export function OrderScreen({ orderId }: { orderId: string }) {
+/** `confirming`: just paid through Shiprocket Checkout, so the order is read again until its webhook has placed it. */
+type Props = { orderId: string; confirming?: boolean; /** The wait's clock, which a test moves by hand. */ clock?: Clock }
+
+export function OrderScreen({ orderId, confirming = false, clock }: Props) {
   return (
     <WithOrderAccess orderId={orderId}>
-      <Order orderId={orderId} />
+      <Order orderId={orderId} confirming={confirming} clock={clock} />
     </WithOrderAccess>
   )
 }
 
-function Order({ orderId }: { orderId: string }) {
+function Order({ orderId, confirming, clock }: { orderId: string; confirming: boolean; clock: Clock | undefined }) {
   const router = useRouter()
   const { colors } = useTheme()
   const { state, retry, refresh } = useOperation(orderOperation(orderId))
   useRefreshOnFocus(refresh)
+  const missing = confirming && (state.status === 'loading' || (state.status === 'ready' && !state.data.order))
+  const waiting = useConfirming(missing, refresh, clock)
   return (
     <View style={[styles.screen, { backgroundColor: colors.page }]}>
       <ScreenHeader title={t('orders.title')} onBack={() => (router.canGoBack() ? router.back() : router.replace('/orders'))} />
       <ScrollView contentContainerStyle={styles.body}>
-        <Resource state={state} onRetry={retry} skeleton="detail">
-          {({ order, timeZone }) =>
-            order ? <Body order={order} zone={zoneOf(timeZone)} onTrack={() => router.push({ pathname: '/orders/[id]/track', params: { id: orderId } })} /> : <StateMessage title={t('orders.notFound.title')} body={t('orders.notFound.body')} />
-          }
-        </Resource>
+        {waiting ? (
+          <View accessibilityRole="progressbar" accessibilityLiveRegion="polite" style={styles.waiting}>
+            <ActivityIndicator color={colors.brand} />
+            <Text style={{ color: colors.heading, fontSize: 18, fontWeight: '800', textAlign: 'center' }}>{t('orders.confirming.title')}</Text>
+            <Text style={{ color: colors.textStrong, fontSize: 15, textAlign: 'center' }}>{t('orders.confirming.body')}</Text>
+          </View>
+        ) : (
+          <Resource state={state} onRetry={retry} skeleton="detail">
+            {({ order, timeZone }) =>
+              order ? <Body order={order} zone={zoneOf(timeZone)} onTrack={() => router.push({ pathname: '/orders/[id]/track', params: { id: orderId } })} /> : <StateMessage title={t('orders.notFound.title')} body={t('orders.notFound.body')} />
+            }
+          </Resource>
+        )}
       </ScrollView>
     </View>
   )
@@ -141,6 +156,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   body: { gap: 14, padding: 16, paddingBottom: 40 },
   title: { gap: 8 },
+  waiting: { alignItems: 'center', gap: 12, paddingVertical: 48 },
   card: { gap: 10, padding: 14, borderWidth: 1 },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   lineText: { flex: 1, gap: 1 },

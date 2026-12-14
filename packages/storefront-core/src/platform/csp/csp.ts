@@ -4,7 +4,7 @@ import { googleFontsCss, googleFontsFiles } from '../../guard/fonts.js'
 // The CSP of storefront ARCHITECTURE §3.5: built per store from hashes, never a nonce, written into the
 // build's manifest and sent as headers by the edge Worker (LIVE-SHOP §4 step 8, §5 step 5; PREVIEW §5 step 4).
 
-type Hosts = { script?: string[]; connect?: string[]; img?: string[]; frame?: string[]; form?: string[] }
+type Hosts = { script?: string[]; style?: string[]; connect?: string[]; img?: string[]; frame?: string[]; form?: string[] }
 
 const google: Hosts = {
   script: ['https://www.googletagmanager.com'],
@@ -14,13 +14,15 @@ const google: Hosts = {
 
 /** Each analytics provider's hosts (§2.1), allowed only for a store that set it up. */
 const analyticsProviders = ['ga4', 'gtm', 'meta'] as const
-const paymentProviders = ['stripe', 'razorpay', 'cashfree', 'paypal', 'phonepe'] as const
+const paymentProviders = ['stripe', 'razorpay', 'cashfree', 'paypal', 'phonepe', 'fastrr'] as const
 
 const analyticsHosts: Record<(typeof analyticsProviders)[number], Hosts> = {
   ga4: google,
   gtm: google,
   meta: { script: ['https://connect.facebook.net'], connect: ['https://connect.facebook.net', 'https://www.facebook.com'], img: ['https://www.facebook.com'] },
 }
+
+const fastrrHost = 'https://checkout-ui.shiprocket.com'
 
 /** Each payment provider's hosts *(proposed: #313 confirms them with each provider's adapter)*. */
 const paymentHosts: Record<(typeof paymentProviders)[number], Hosts> = {
@@ -29,6 +31,8 @@ const paymentHosts: Record<(typeof paymentProviders)[number], Hosts> = {
   cashfree: { script: ['https://sdk.cashfree.com'], connect: ['https://api.cashfree.com', 'https://sandbox.cashfree.com'], frame: ['https://api.cashfree.com', 'https://sandbox.cashfree.com'], form: ['https://api.cashfree.com', 'https://sandbox.cashfree.com'] },
   paypal: { script: ['https://www.paypal.com'], connect: ['https://www.paypal.com', 'https://www.sandbox.paypal.com'], frame: ['https://www.paypal.com', 'https://www.sandbox.paypal.com'], img: ['https://www.paypalobjects.com'] },
   phonepe: {},
+  // Shiprocket Checkout: its window is a frame from the host its script came from (checkout/fastrr.tsx).
+  fastrr: { script: [fastrrHost], style: [fastrrHost], frame: [fastrrHost] },
 }
 
 const loopback = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/
@@ -49,7 +53,7 @@ export const storeCspSchema = z.strictObject({
   /** The store's media and image resizing hosts. */
   mediaOrigins: z.array(origin).max(5),
   analytics: z.array(z.enum(analyticsProviders)).max(3),
-  payments: z.array(z.enum(paymentProviders)).max(5),
+  payments: z.array(z.enum(paymentProviders)).max(6),
   /** The store's portal, the only page that may frame its pages (the Overview, FIRST-RELEASE §14); absent, none may. */
   portalOrigin: origin.optional(),
   /** "Pin on map"'s frame on the hooks host (#814), framed only by the checkout and account pages; absent, no map. */
@@ -89,7 +93,7 @@ export const storeCsp = (input: StoreCsp, hashes: InlineHashes, page = '', fonts
     ['default-src', ["'none'"]],
     ['script-src', [...build, ...hashes.scripts, ...from('script')]],
     // Google's hosts only for a theme that lists a family, so no other store's shoppers reach Google (ARCHITECTURE §3.5).
-    ['style-src', [...build, ...hashes.styles, ...(fonts ? [googleFontsCss] : [])]],
+    ['style-src', [...build, ...hashes.styles, ...(fonts ? [googleFontsCss] : []), ...from('style')]],
     ['font-src', [...build, ...(fonts ? [googleFontsFiles] : [])]],
     // The asset host too: a theme's CSS url(media/…) names its image beside the stylesheet there (#1405).
     ['img-src', [...build, ...p.mediaOrigins, ...from('img')]],
