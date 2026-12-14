@@ -6,6 +6,7 @@ import { forbidden } from '../graphql/scope'
 import { actingCaller, tenantCaller, type StoreContext } from './access'
 import { pageInfoType, type StoreBuilder } from './builder'
 import { storePage } from './refusals'
+import { recomputeFor } from './structure'
 
 // Settings › Store info's languages and currencies, and Settings › Markets (CATALOG N, O; SetStore, SetMarkets):
 // the Owner writes (`settings`); the merchant side reads them for the product form's prices and languages.
@@ -45,6 +46,7 @@ export const marketsService = (ctx: StoreContext) => {
     facts: ctx.facts,
     now: ctx.now,
     allowance: (key) => allowanceFor(sql, caller.context, key, ctx.now()),
+    recomputeCollections: recomputeFor(caller),
   })
 }
 

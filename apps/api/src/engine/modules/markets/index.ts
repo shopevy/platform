@@ -25,6 +25,7 @@ import {
   updateMarket,
   type LocaleRow,
 } from '#db/scoped/markets'
+import { swapMainTexts } from '#db/scoped/mainLanguage'
 import { hasPlacedOrder, retireAddedCurrency, selectHeldPrices, setPricingCurrency, writeConvertedPrices } from '#db/scoped/mainCurrency'
 import { selectAllRates, selectRates, type RateRow } from '#db/scoped/rates'
 import { converterFor, convertHeldPrices, roundingFor } from './mainCurrency'
@@ -83,9 +84,11 @@ export interface MarketsDeps {
   now: () => Date
   /** The plan's limit, read before the locked count (saas/entitlements `allowanceFor`); it counts the main one. */
   allowance: (key: 'languages' | 'currencies') => Promise<number>
+  /** Recomputes the automatic collections after commit: a swapped name changes what "name contains" matches. */
+  recomputeCollections: (tx: ScopedSql) => Promise<unknown>
 }
 
-export const createMarketsService = ({ sql, context, actor, activity, facts, now, allowance }: MarketsDeps) => {
+export const createMarketsService = ({ sql, context, actor, activity, facts, now, allowance, recomputeCollections }: MarketsDeps) => {
   const { storeId } = context
   const inScope = <T>(work: (tx: ScopedSql) => Promise<T>) => withScope(sql, context, work)
 
@@ -128,7 +131,7 @@ export const createMarketsService = ({ sql, context, actor, activity, facts, now
 
   const locale = () => inScope((tx) => selectLocale(tx, storeId))
 
-  /** CATALOG N13–N14: a removed language keeps its text, hidden; the main one may change, the rest falling back. */
+  /** CATALOG N13–N14: a removed language keeps its text, hidden; a new main one swaps texts with the old (#2002). */
   const saveLanguages = async (languages: readonly string[], main: string): Promise<MarketsResult<true>> => {
     const cleaned = cleanLanguages(languages, main)
     if (typeof cleaned === 'string') return { ok: false, reason: cleaned }
@@ -142,6 +145,8 @@ export const createMarketsService = ({ sql, context, actor, activity, facts, now
       await writeLanguages(tx, storeId, cleaned.languages, cleaned.main)
       if (before.main_language !== cleaned.main) {
         await setMainLanguage(tx, cleaned.main)
+        await swapMainTexts(tx, storeId, before.main_language, cleaned.main, now())
+        await recomputeCollections(tx)
         await activity.record(tx, { ...entry(marketsAudit.mainLanguageChanged, { type: 'store', id: storeId, label: 'Main language' }, null), changes: [{ field: 'main_language', before: before.main_language, after: cleaned.main }] })
       }
       await moveMarketsOffRemoved(tx, storeId, { currency: before.pricing_currency, language: cleaned.main }, now())

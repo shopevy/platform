@@ -418,6 +418,49 @@ describe('languages', () => {
   })
 })
 
+describe('the main language (#2002)', () => {
+  const hindi = 'Hindi (India)'
+  const makeMain = () => card(w.languages).queryByRole('button', { name: fillWords(w.makeMainNamed, { name: hindi }) })
+
+  it('offers Make main on a saved language, asks first, says it’s switching, then reads the tab again', async () => {
+    let finish = () => {}
+    api.saveLanguages.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+    await show()
+    const l = card(w.languages)
+    pick(l, 'American English')
+    expect(l.queryByRole('button', { name: fillWords(w.makeMainNamed, { name: 'American English' }) })).toBeNull()
+    expect(l.queryByRole('button', { name: fillWords(w.makeMainNamed, { name: 'English (India)' }) })).toBeNull()
+    fireEvent.click(makeMain() as HTMLElement)
+    expect(dialog().getByText(fillWords(w.makeMainTitle, { name: hindi }))).toBeTruthy()
+    expect(dialog().getByText(fillWords(w.makeMainBody, { name: hindi, main: 'English (India)' }))).toBeTruthy()
+    fireEvent.click(dialog().getByRole('button', { name: w.makeMainConfirm }))
+    await settle()
+    // The saved languages only: one added but not saved yet isn't sent with it.
+    expect(api.saveLanguages).toHaveBeenCalledWith(['en-IN', 'hi-IN'], 'hi-IN')
+    expect(l.getByRole('status').textContent).toBe(w.switchingLanguage)
+    await act(async () => finish())
+    await settle()
+    await settle()
+    expect(api.loadLocale).toHaveBeenCalledTimes(2)
+    expect(screen.getByText(fillWords(w.madeMain, { name: hindi }))).toBeTruthy()
+  })
+
+  it('leaves the main language as it was and says why when the server refuses', async () => {
+    api.saveLanguages.mockRejectedValue(new ApiError('FORBIDDEN', 'no'))
+    await show()
+    fireEvent.click(makeMain() as HTMLElement)
+    fireEvent.click(dialog().getByRole('button', { name: w.makeMainConfirm }))
+    await settle()
+    expect(card(w.languages).getByRole('alert').textContent).toBe(w.refused.FORBIDDEN)
+    expect(card(w.languages).getByText(w.mainLanguage)).toBeTruthy()
+  })
+
+  it('has no Make main while the store is read-only (a Manager or Staff never sees the tab)', async () => {
+    await show(owner, true)
+    expect(makeMain()).toBeNull()
+  })
+})
+
 function pick(within: ReturnType<typeof card>, name: string) {
   const field = within.getByRole('combobox', { name: w.addLanguage })
   fireEvent.click(field)

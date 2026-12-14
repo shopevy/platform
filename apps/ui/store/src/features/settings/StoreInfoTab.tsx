@@ -92,7 +92,7 @@ export interface StoreInfoTabProps {
   locale: StoreLocale
   canEdit: boolean
   onSaved: (toast: string) => void
-  /** A new main currency changes every price on the tab, so the tab reads everything again. */
+  /** A new main currency or language changes what the tab shows, so the tab reads everything again. */
   onMainChanged: (toast: string) => void
 }
 
@@ -111,7 +111,7 @@ export const StoreInfoTab = ({ info, locale: loc, canEdit, onSaved, onMainChange
   const [languages, setLanguages] = useState<string[]>(savedLanguages)
   const pausedLanguages = useMemo(() => new Set(loc.languages.filter((l) => l.pausedByPlan).map((l) => l.code)), [loc.languages])
   const [progress, setProgress] = useState<Record<string, string>>({})
-  const [busy, setBusy] = useState<'info' | 'currencies' | 'languages' | 'logo' | null>(null)
+  const [busy, setBusy] = useState<'info' | 'currencies' | 'languages' | 'mainLanguage' | 'logo' | null>(null)
   const [failure, setFailure] = useState<{ card: 'info' | 'currencies' | 'languages'; text: string } | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [changingMain, setChangingMain] = useState<{ error: string | null } | null>(null)
@@ -251,6 +251,22 @@ export const StoreInfoTab = ({ info, locale: loc, canEdit, onSaved, onMainChange
       (error: unknown) => {
         setBusy(null)
         setChangingMain({ error: refusalText(error) })
+      },
+    )
+  }
+
+  /** #2002: the server swaps every text with the old main language; the old one stays an added language. */
+  const makeMain = (code: string) => {
+    setBusy('mainLanguage')
+    setFailure(null)
+    saveLanguages(savedLanguages, code).then(
+      () => {
+        setBusy(null)
+        onMainChanged(fill(words.madeMain, { name: languageName(code) }))
+      },
+      (error: unknown) => {
+        setBusy(null)
+        setFailure({ card: 'languages', text: refusalText(error) })
       },
     )
   }
@@ -451,12 +467,36 @@ export const StoreInfoTab = ({ info, locale: loc, canEdit, onSaved, onMainChange
             {failure.text}
           </p>
         )}
+        {busy === 'mainLanguage' && (
+          <p className="df-set-help" role="status">
+            {words.switchingLanguage}
+          </p>
+        )}
         <ul className="df-set-languages">
           {languages.map((code) => (
             <li key={code}>
               <strong>{languageName(code)}</strong>
               {pausedLanguages.has(code) && <span className="df-set-paused">{words.pausedByPlan}</span>}
               <span>{code === main ? words.mainLanguage : savedLanguages.includes(code) ? (progress[code] ?? words.progressLoading) : words.notYet}</span>
+              {canEdit && code !== main && savedLanguages.includes(code) && (
+                <button
+                  type="button"
+                  className="df-set-link"
+                  aria-label={fill(words.makeMainNamed, { name: languageName(code) })}
+                  disabled={busy !== null}
+                  onClick={() =>
+                    setAsk({
+                      title: fill(words.makeMainTitle, { name: languageName(code) }),
+                      target: languageName(code),
+                      consequence: fill(words.makeMainBody, { name: languageName(code), main: languageName(main) }),
+                      confirmLabel: words.makeMainConfirm,
+                      onConfirm: () => makeMain(code),
+                    })
+                  }
+                >
+                  {words.makeMain}
+                </button>
+              )}
               {canEdit && code !== main && (
                 <button
                   type="button"
