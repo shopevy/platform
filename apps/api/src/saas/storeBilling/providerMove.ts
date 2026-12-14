@@ -49,7 +49,9 @@ const endAtProvider = async (deps: PlanBillingDeps, sub: BillingSubscriptionRow,
       if (error instanceof PaymentUnavailable) throw new ProviderMoveRetry('razorpay unavailable')
       if (!(error instanceof PaymentRefused)) throw error
       const current = await deps.api.subscription(gateway.keys, id).catch(() => null)
-      if (!current || !razorpayEnded.has(current.status)) throw new ProviderMoveRetry('razorpay refused the cancel')
+      // Started but never paid: no period to keep, so it ends now rather than holding the store's move for good.
+      if (current?.status === 'created') await deps.api.cancelNow(gateway.keys, id).catch(() => Promise.reject(new ProviderMoveRetry('razorpay refused the cancel')))
+      else if (!current || !razorpayEnded.has(current.status)) throw new ProviderMoveRetry('razorpay refused the cancel')
     }
     return
   }

@@ -265,6 +265,13 @@ const razorpayFake: RazorpayBilling = {
     if (!s || rz.cancel === 'refused') throw new PaymentRefused('answered 400')
     return { ...s }
   },
+  cancelNow: async (_k, id) => {
+    rz.calls.push(`cancel_now:${id}`)
+    const s = rz.subs.get(id)
+    if (!s || rz.cancel === 'unavailable') throw new PaymentUnavailable('answered 503')
+    s.status = 'cancelled'
+    return { ...s }
+  },
 }
 const connectRazorpay = async (partnerId: string) =>
   db.sql`insert into partner_credential (partner_id, kind, provider, name, key_enc, key_prefix, settings, status, created_by)
@@ -462,9 +469,12 @@ describe('which provider bills a store', () => {
     const ended = rz.subs.get(a1)
     if (ended) ended.status = 'cancelled'
     expect(await moveToChosenProvider(deps(), t.storeA1)).toBe('moved')
-    rz.cancel = 'ok'
+    // One started but never paid has no period to keep: Razorpay refuses a cycle-end cancel, so it is cancelled now.
+    const unpaid = rz.subs.get(a2)
+    if (unpaid) unpaid.status = 'created'
     expect(await moveToChosenProvider(deps(), t.storeA2)).toBe('moved')
-    expect(rz.calls).toContain(`cancel_at_cycle_end:${a2}`)
+    expect(rz.calls).toContain(`cancel_now:${a2}`)
+    expect(rz.subs.get(a2)?.status).toBe('cancelled')
     for (const storeId of [t.storeA1, t.storeA2]) expect(await razorpayOf(storeId)).toEqual({ razorpay_subscription_id: null, plan_id: plans.inr })
     expect(await db.sql`select 1 from activity_log where store_id = ${t.storeA2} and action = 'billing.provider_moved'`).toHaveLength(1)
     // The other partner's store in the same currency is untouched.
