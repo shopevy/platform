@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql'
-import { billingAudit, razorpayAudit, stripeAudit, type PartnerBillingService } from '#saas/billing/index'
+import { billingAudit, planProvidersAudit, razorpayAudit, stripeAudit, type PartnerBillingService, type PartnerPlanProvidersService } from '#saas/billing/index'
 import { builder } from './builder'
 import { signedIn } from './fields'
 import { MoneyType } from './money'
@@ -229,6 +229,39 @@ builder.mutationFields((t) => ({
     resolve: (_, { mode, ...keys }, ctx) => signedIn(ctx.stripeBilling).connect(mode, keys),
   }),
   disconnectStripeBilling: t.field({ type: Result, args: { mode: t.arg.string({ required: true }) }, extensions: razorpayWrite(stripeAudit.disconnected), resolve: (_, { mode }, ctx) => signedIn(ctx.stripeBilling).disconnect(mode) }),
+}))
+
+// Billing › How merchants pay (SAAS §7.6): Razorpay or Stripe per currency; a switch moves the stores on the other one.
+type Providers = Awaited<ReturnType<PartnerPlanProvidersService['list']>>
+const ProviderCounts = builder.objectRef<Providers['currencies'][number]['stores']>('PlanProviderStores').implement({
+  fields: (t) => ({ razorpay: t.exposeInt('razorpay'), stripe: t.exposeInt('stripe') }),
+})
+const PlanProviderType = builder.objectRef<Providers['currencies'][number]>('PlanProvider').implement({
+  fields: (t) => ({
+    currency: t.exposeString('currency'),
+    provider: t.exposeString('provider'),
+    stores: t.field({ type: ProviderCounts, resolve: (p) => p.stores }),
+  }),
+})
+const PlanProvidersType = builder.objectRef<Providers>('PlanProviders').implement({
+  fields: (t) => ({
+    razorpayConnected: t.boolean({ resolve: (p) => p.connected.razorpay }),
+    stripeConnected: t.boolean({ resolve: (p) => p.connected.stripe }),
+    currencies: t.field({ type: [PlanProviderType], resolve: (p) => p.currencies }),
+  }),
+})
+
+builder.queryFields((t) => ({
+  planProviders: t.field({ type: PlanProvidersType, extensions: { access: billingRead }, resolve: (_, __, ctx) => signedIn(ctx.planProviders).list() }),
+}))
+
+builder.mutationFields((t) => ({
+  setPlanProvider: t.field({
+    type: Result,
+    args: { currency: t.arg.string({ required: true }), provider: t.arg.string({ required: true }) },
+    extensions: razorpayWrite(planProvidersAudit.set),
+    resolve: (_, args, ctx) => signedIn(ctx.planProviders).set(args),
+  }),
 }))
 
 builder.mutationFields((t) => ({

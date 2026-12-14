@@ -12,9 +12,9 @@ import { withSystemScope } from '#db/scoped/index'
 import { razorpayBilling } from '#integrations/payments/index'
 import { signPayload, stripePlanBilling, StripeRefused, type StripeCheckoutSession, type StripeInvoice, type StripePlanApi, type StripePlanBilling, type StripeSubscription } from '#integrations/stripe/index'
 import { activityLog } from '#saas/activity/index'
-import { createPartnerStripeService } from '#saas/billing/index'
+import { createPartnerPlanProvidersService, createPartnerStripeService } from '#saas/billing/index'
 import { handleStripePlanHook } from '#hooks/stripePlanBilling'
-import { followStoreSubscription, planFollowKind, queueSubscriptionFollows } from '#saas/storeBilling/index'
+import { followStoreSubscription, moveToChosenProvider, planFollowKind, queueProviderMoves, queueSubscriptionFollows } from '#saas/storeBilling/index'
 import { createTestDatabase, type TestDatabase } from './support/database'
 import { seedTenants, type Tenants } from './support/fixtures'
 
@@ -213,9 +213,13 @@ const callerOf = (partnerId: string, role: PartnerRole): PartnerCaller => ({
 })
 const platform = async <T>(source: string, caller: PartnerCaller, variables: Record<string, unknown> = {}) => {
   const stripeBilling = createPartnerStripeService({ sql: db.sql, caller, facts, activity: activityLog, secrets, stripe: fakeFor, hooksHost: 'hooks.example', now: () => clock })
-  const result = await graphql({ schema: platformSchema as GraphQLSchema, source, variableValues: variables, contextValue: { caller, stripeBilling } })
+  const planProviders = createPartnerPlanProvidersService({ sql: db.sql, caller, facts, activity: activityLog, now: () => clock })
+  const result = await graphql({ schema: platformSchema as GraphQLSchema, source, variableValues: variables, contextValue: { caller, stripeBilling, planProviders } })
   return { data: (result.data ?? null) as T | null, code: result.errors?.[0]?.extensions['code'] as string | undefined }
 }
+const listProviders = '{ planProviders { stripeConnected currencies { currency provider stores { razorpay stripe } } } }'
+const setProvider = (partnerId: string, currency: string, provider: string, role: PartnerRole = 'partner-finance') =>
+  platform<{ setPlanProvider: { ok: boolean; reason: string | null } }>('mutation P($c: String!, $p: String!) { setPlanProvider(currency: $c, provider: $p) { ok reason } }', callerOf(partnerId, role), { c: currency, p: provider })
 const connect = (partnerId: string, role: PartnerRole = 'partner-finance', k = keys, mode = 'test') =>
   platform<{ connectStripeBilling: { ok: boolean; reason: string | null } }>(
     'mutation C($m: String!, $s: String!, $w: String!) { connectStripeBilling(mode: $m, secretKey: $s, webhookSecret: $w) { ok reason } }',
@@ -285,7 +289,7 @@ beforeEach(async () => {
   await db.sql`delete from invoice`
   await db.sql`delete from billing_event`
   await db.sql`delete from partner_credential where kind = 'billing'`
-  await db.sql`update partner set billing_mode = 'own'`
+  await db.sql`update partner set billing_mode = 'own', plan_providers = '{}'`
   await subscribe(t.storeA1, t.partnerA, plans.growth, 'trial', 2_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'))
   await subscribe(t.storeA2, t.partnerA, plans.growth, 'trial', 2_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'))
   await subscribe(t.storeB1, t.partnerB, plans.other, 'trial', 1_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'))
@@ -347,7 +351,7 @@ describe('the partner’s Stripe account', () => {
 })
 
 describe('which provider bills a store', () => {
-  it('is Stripe for a plan in any currency but INR, and Razorpay for INR, whatever else is connected', async () => {
+  it('is Stripe for a plan in any currency but INR, and Razorpay for INR, until the partner chooses otherwise', async () => {
     expect((await store(q.payments, 'owner')).data?.['planPayments']).toEqual({ available: false, provider: 'stripe', mode: null, subscribed: false })
     expect((await store(q.start, 'owner', { p: plans.growth })).code).toBe('BILLED_BY_PARTNER')
     await connect(t.partnerA)
@@ -357,6 +361,45 @@ describe('which provider bills a store', () => {
     await subscribe(t.storeA1, t.partnerA, plans.inr, 'trial', 99_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'), 'INR')
     expect((await store(q.payments, 'owner')).data?.['planPayments']).toEqual({ available: false, provider: 'razorpay', mode: null, subscribed: false })
     expect((await store(q.start, 'owner', { p: plans.inr })).code).toBe('BILLED_BY_PARTNER')
+  })
+
+  it('is the provider the partner chose for the currency (SAAS §7.6), set only by Owner and Finance, only to a connected one, and logged', async () => {
+    await connect(t.partnerA)
+    expect((await setProvider(t.partnerA, 'USD', 'razorpay')).data?.setPlanProvider.reason).toBe('NOT_CONNECTED')
+    expect((await setProvider(t.partnerA, 'EUR', 'stripe')).data?.setPlanProvider.reason).toBe('NOT_FOUND')
+    for (const role of ['partner-admin', 'partner-read-only', 'partner-support'] as const) expect((await setProvider(t.partnerA, 'INR', 'stripe', role)).code).toBe('FORBIDDEN')
+    expect((await setProvider(t.partnerA, 'INR', 'stripe')).data?.setPlanProvider).toEqual({ ok: true, reason: null })
+    const listed = (await platform<{ planProviders: { stripeConnected: boolean; currencies: { currency: string; provider: string }[] } }>(listProviders, callerOf(t.partnerA, 'partner-read-only'))).data?.planProviders
+    expect(listed?.currencies.map((c) => [c.currency, c.provider])).toEqual([['INR', 'stripe'], ['USD', 'stripe']])
+    expect(await db.sql`select 1 from activity_log where partner_id = ${t.partnerA} and action = 'partner.plan_provider_set'`).toHaveLength(1)
+    // Another partner's choice and stores are its own.
+    expect((await platform<{ planProviders: { currencies: { currency: string; provider: string }[] } }>(listProviders, callerOf(t.partnerB, 'partner-owner'))).data?.planProviders.currencies).toEqual([{ currency: 'USD', provider: 'stripe', stores: { razorpay: 0, stripe: 0 } }])
+    await subscribe(t.storeA2, t.partnerA, plans.inr, 'trial', 99_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'), 'INR')
+    expect((await store(q.payments, 'trialOwner')).data?.['planPayments']).toEqual({ available: true, provider: 'stripe', mode: 'test', subscribed: false })
+    expect((await store(q.razorpayStart, 'trialOwner', { p: plans.inr })).code).toBe('INVALID_INPUT')
+    await subscribeVia('trialOwner', plans.inr)
+    expect(await subRow(t.storeA2)).toMatchObject({ status: 'active', plan_id: plans.inr, stripe_mode: 'test' })
+  })
+
+  it('moves every store still on the old provider: its subscription ends with its period there, and its Owners are asked to pay again', async () => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('owner', plans.growth)
+    const before = await subRow(t.storeA1)
+    await db.sql`insert into partner_credential (partner_id, kind, provider, name, key_enc, key_prefix, settings, status, created_by) values (${t.partnerA}, 'billing', 'razorpay', 'Razorpay test', 'v1.x.y', 'rzp_test_••••AbCd', '{"mode":"test"}', 'ok', 'Maya')`
+    expect((await setProvider(t.partnerA, 'USD', 'razorpay')).data?.setPlanProvider.ok).toBe(true)
+    const [queued] = await db.sql<{ payload: { currency: string; at: string } }[]>`select payload from outbox where partner_id = ${t.partnerA} and kind = 'plan.provider_switch'`
+    expect(queued?.payload.currency).toBe('USD')
+    // Until the move runs, the store makes no change on either provider.
+    expect((await store(q.change, 'owner', { p: plans.big, w: 'NOW' })).code).toBe('CHANGE_IN_PROGRESS')
+    expect(await queueProviderMoves(db.sql, t.partnerA, 'USD', queued?.payload.at ?? '')).toBe(1)
+    expect(await moveToChosenProvider(deps(), t.storeA1)).toBe('moved')
+    expect(st.calls).toContain(`cancel_at_period_end:${subscriptionId}`)
+    expect(await subRow(t.storeA1)).toMatchObject({ status: 'active', plan_id: plans.growth, period_end: before?.period_end, stripe_subscription_id: null, stripe_customer_id: null, stripe_mode: null, payment_method_last4: null })
+    expect(await db.sql`select 1 from activity_log where store_id = ${t.storeA1} and action = 'billing.provider_moved'`).toHaveLength(1)
+    expect(await db.sql`select 1 from outbox where store_id = ${t.storeA1} and payload->>'template' = 'plan-provider-moved'`).toHaveLength(1)
+    expect(await moveToChosenProvider(deps(), t.storeA1)).toBe('none')
+    expect((await store(q.payments, 'owner')).data?.['planPayments']).toMatchObject({ provider: 'razorpay', subscribed: false })
+    await db.sql`delete from outbox where kind in ('plan.provider_switch', 'plan.provider_move', 'email')`
   })
 })
 

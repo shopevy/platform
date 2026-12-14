@@ -201,8 +201,9 @@ import { localActionsKeys, localStorefrontR2 } from '#integrations/local/builds'
 import type { BuildDeps } from '#saas/storefronts/index'
 import { storefrontCreateKind, storefrontUndoKind, type CreateStorefrontParams, type UndoStorefrontParams } from '#saas/storefronts/index'
 import { activityLog } from '#saas/activity/index'
-import { applyDueMoves, endTrials, pauseEndedDomainGrace, planFollowKind, planKeepKind, queueRenewalReminders, queueSubscriptionFollows, suspendOverdueStores } from '#saas/storeBilling/index'
+import { applyDueMoves, endTrials, moveProviderKind, pauseEndedDomainGrace, planFollowKind, planKeepKind, queueRenewalReminders, queueSubscriptionFollows, suspendOverdueStores, switchProviderKind } from '#saas/storeBilling/index'
 import { planFollowDeliverer } from '#jobs/queues/deliverers/planFollow'
+import { planProviderMoveDeliverer, planProviderSwitchDeliverer } from '#jobs/queues/deliverers/planProviderMove'
 import { planKeepDeliverer } from '#jobs/queues/deliverers/planKeep'
 import { createStaffActivityService } from '#saas/staffActivity/index'
 import { createDashboardService } from '#saas/dashboard/index'
@@ -386,6 +387,7 @@ const deliverersFor = (sql: postgres.Sql, config: Config, assets: R2Bucket | nul
   const whatsapp = whatsappFor(config, secrets)
   const client = config.CF_CUSTOM_HOSTNAMES_TOKEN && config.CF_SAAS_ZONE_ID ? cloudflareClient({ token: config.CF_CUSTOM_HOSTNAMES_TOKEN, zoneId: config.CF_SAAS_ZONE_ID }) : null
   const cloudflare = client && config.DNS_LOCAL === '1' ? localCloudflare(client) : client
+  const planBilling = secrets ? { sql, api: razorpayBilling(), stripe: stripePlanBilling(), secrets, activity: activityLog, now: () => new Date() } : null
   return {
     [collectionsRecomputeKind]: collectionsRecomputeDeliverer(sql),
     ...(assets ? { [uploadDeleteKind]: uploadDeleteDeliverer(sql, assets) } : {}),
@@ -398,7 +400,7 @@ const deliverersFor = (sql: postgres.Sql, config: Config, assets: R2Bucket | nul
     ...(push ? { [pushKind]: pushDeliverer(sql, push), [pushReceiptsKind]: pushReceiptsDeliverer(sql, push) } : {}),
     'domain.recheck': domainRecheckDeliverer(sql, lookup, () => new Date(), cloudflare),
     [planKeepKind]: planKeepDeliverer(sql, activityLog),
-    ...(secrets ? { [planFollowKind]: planFollowDeliverer({ sql, api: razorpayBilling(), stripe: stripePlanBilling(), secrets, activity: activityLog, now: () => new Date() }) } : {}),
+    ...(planBilling ? { [planFollowKind]: planFollowDeliverer(planBilling), [switchProviderKind]: planProviderSwitchDeliverer(planBilling), [moveProviderKind]: planProviderMoveDeliverer(planBilling) } : {}),
     ...(cloudflare ? { 'domain.remove': domainRemoveDeliverer(sql, cloudflare) } : {}),
     'custom_domain.recheck': customDomainRecheckDeliverer(sql, lookup, () => new Date(), cloudflare),
     'export.activity': activityExportDeliverer(sql),

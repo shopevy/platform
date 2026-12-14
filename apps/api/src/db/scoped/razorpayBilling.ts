@@ -3,7 +3,7 @@ import type { ScopedSql } from './index'
 // Plan billing through Razorpay Subscriptions on the partner's own account (#1744; SAAS §7.4, DATA-MODEL §7.9).
 
 export type GatewayMode = 'live' | 'test'
-/** Whose keys: Razorpay bills plans in INR, Stripe in any other currency (#1943; SAAS §7.5). */
+/** Whose keys: the partner picks one per currency (SAAS §7.6; db/scoped/planProviders). */
 export type BillingProvider = 'razorpay' | 'stripe'
 
 export interface BillingGatewayRow {

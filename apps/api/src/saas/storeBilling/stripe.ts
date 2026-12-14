@@ -1,7 +1,7 @@
 import type { ActivityEntry } from '#auth/activity'
 import { withSystemScope, type ScopedSql } from '#db/scoped/index'
 import { insertBillingEvent } from '#db/scoped/partnerBilling'
-import { selectPlanPrice, selectSealedBillingGateway, type BillingProvider, type GatewayMode } from '#db/scoped/razorpayBilling'
+import { selectPlanPrice, selectSealedBillingGateway, type GatewayMode } from '#db/scoped/razorpayBilling'
 import { applyPlan, saveCard, selectBillingSubscription, selectLivePlan, selectStoreBySubscription, upsertStoreInvoice, type BillingSubscriptionRow, type CataloguePlanRow } from '#db/scoped/storeBilling'
 import { saveStripePlanCustomer, selectStoreByStripeCustomer } from '#db/scoped/stripeBilling'
 import { selectStoreForUpdate } from '#db/scoped/stores'
@@ -15,9 +15,6 @@ import { storeInvoiceOf } from './stripeInvoice'
 // A store's plan paid to its partner through Stripe Billing on the partner's own account (#1943; SAAS §7.5). The first
 // payment is Stripe Checkout; changes and renewals are #329's Stripe path with the partner's key. Every outcome is read
 // back from Stripe, whatever told the platform to look (the Owner's return, a webhook, the hourly run).
-
-/** Razorpay bills plans in INR, Stripe every other currency (decided 2026-12-08 on #1943). */
-export const planProviderOf = (currency: string): BillingProvider => (currency === 'INR' ? 'razorpay' : 'stripe')
 
 export interface StripeGateway {
   mode: GatewayMode
