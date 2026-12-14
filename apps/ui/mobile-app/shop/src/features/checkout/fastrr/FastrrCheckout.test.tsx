@@ -67,7 +67,7 @@ describe('Checkout with Shiprocket', () => {
     const shop = shopFor()
     const screen = await render(<FastrrCheckout />, shop)
     await press(screen, t('checkout.fastrr.action'))
-    expect(shop.requests.find((r) => r.query.includes('startFastrrCheckout'))?.variables).toEqual({ app: true })
+    expect(shop.requests.find((r) => r.query.includes('startFastrrCheckout'))?.variables).toEqual({ app: true, age: false })
     expect(isOpen(screen)).toBe(true)
     expect(web().source.baseUrl).toBe('https://acme.my-store.one/')
     expect(web().source.html).toContain('"token":"tok_1"')
@@ -132,6 +132,21 @@ describe('Checkout with Shiprocket', () => {
     await press(screen, t('checkout.fastrr.action'))
     expect(isOpen(screen)).toBe(false)
     expect(hasText(screen, t('checkout.fastrr.methodUnavailable'))).toBe(true)
+  })
+
+  it('asks the shopper to confirm their age when the cart needs it, then sends that confirmation', async () => {
+    let calls = 0
+    const shop = shopFor({ start: () => (++calls === 1 ? Promise.reject(new ApiError('AGE_CONFIRMATION_REQUIRED', 'age')) : { startFastrrCheckout: { token: 'tok_1' } }) })
+    const screen = await render(<FastrrCheckout />, shop)
+    expect(hasText(screen, t('checkout.fastrr.ageConfirm'))).toBe(false)
+    await press(screen, t('checkout.fastrr.action'))
+    expect(hasText(screen, t('checkout.fastrr.ageRequired'))).toBe(true)
+    const box = screen.root.find((node) => node.props.accessibilityRole === 'checkbox' && node.props.accessibilityLabel === t('checkout.fastrr.ageConfirm'))
+    expect(box.props.accessibilityState).toEqual({ checked: false })
+    await act(async () => box.props.onPress())
+    await press(screen, t('checkout.fastrr.action'))
+    expect(shop.requests.filter((r) => r.query.includes('startFastrrCheckout')).map((r) => r.variables)).toEqual([{ app: true, age: false }, { app: true, age: true }])
+    expect(isOpen(screen)).toBe(true)
   })
 
   it('words the other refusals by their codes', async () => {

@@ -266,7 +266,8 @@ export const useOrder = (): OrderPage => {
   // Fastrr's webhook places the order after the shopper lands here (checkout/fastrr.tsx), so a missing one is asked again.
   const [fastrr, setFastrr] = useState<{ id: string; since: number; gaveUp: boolean } | null>(null)
   useEffect(() => setFastrr(id && cameFromFastrr(id) ? { id, since: Date.now(), gaveUp: false } : null), [id])
-  const absent = id !== null && (loaded.status === 'ready' ? !loaded.data : loaded.status === 'error')
+  // Only a missing order is waited for; any other failure shows as the error it is.
+  const absent = id !== null && (loaded.status === 'ready' ? !loaded.data : loaded.status === 'error' && loaded.code === 'NOT_FOUND')
   const awaitingOrder = fastrr !== null && fastrr.id === id && !fastrr.gaveUp && (absent || loaded.status === 'loading')
   useEffect(() => {
     if (!fastrr || fastrr.gaveUp || !absent) return

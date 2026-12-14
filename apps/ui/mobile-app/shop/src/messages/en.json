@@ -532,7 +532,8 @@
       "action": "Checkout with Shiprocket",
       "or": "Or check out below",
       "methodUnavailable": "This cart can’t be paid with Shiprocket Checkout. Check out below instead.",
-      "ageRequired": "This cart has something you must be 18 or over to buy. Check out below instead.",
+      "ageRequired": "This cart has something you must be 18 or over to buy. Confirm your age above, then try again.",
+      "ageConfirm": "I confirm I’m 18 or over",
       "unavailable": "Shiprocket Checkout isn’t available right now. Check out below instead.",
       "failed": "Shiprocket Checkout didn’t open. Nothing was charged. Try again, or check out below."
     },

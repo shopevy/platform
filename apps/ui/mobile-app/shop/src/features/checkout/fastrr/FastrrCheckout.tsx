@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { isApiError } from '@dripfunnel/mobile-shared/graphql'
 import { useTheme } from '@dripfunnel/mobile-shared/theme'
 import { fastrrOperation, startFastrr, type FastrrOffer } from '../../../api/fastrr'
 import { useShop } from '../../../api/ShopContext'
@@ -38,13 +39,19 @@ function Express({ offer }: { offer: FastrrOffer }) {
   const router = useRouter()
   const { colors, radii } = useTheme()
   const { client, host, signedIn, keepOrderToken } = useShop()
-  const start = useAction()
+  // Asked only once the API says the cart holds something age-restricted (#1443); the tick goes with the next try.
+  const [askAge, setAskAge] = useState(false)
+  const start = useAction((e) => {
+    if (isApiError(e, 'AGE_CONFIRMATION_REQUIRED')) setAskAge(true)
+    return false
+  })
   const [token, setToken] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [ageTicked, setAgeTicked] = useState(false)
 
   const open = async () => {
     setFailed(false)
-    const started = await start.run(() => startFastrr(client))
+    const started = await start.run(() => startFastrr(client, askAge && ageTicked))
     if (started) setToken(started.value)
   }
 
@@ -58,11 +65,19 @@ function Express({ offer }: { offer: FastrrOffer }) {
     else void keepOrderToken(how.orderId).catch(() => undefined).then(show)
   }
 
-  const error = failed ? 'WINDOW_FAILED' : start.error
+  const error = failed ? 'WINDOW_FAILED' : askAge && ageTicked ? null : start.error
   return (
     <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radii.card }]}>
       <Text style={{ color: colors.textStrong, fontSize: 14 }}>{t('checkout.fastrr.lead')}</Text>
-      <Button saves label={t('checkout.fastrr.action')} busy={start.busy} onPress={() => void open()} />
+      {askAge ? (
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: ageTicked }} accessibilityLabel={t('checkout.fastrr.ageConfirm')} onPress={() => setAgeTicked(!ageTicked)} style={styles.age}>
+          <View style={[styles.mark, { borderColor: ageTicked ? colors.focus : colors.fieldBorder, backgroundColor: ageTicked ? colors.focus : colors.surface }]}>
+            {ageTicked ? <Text style={{ color: colors.onInk, fontSize: 12, fontWeight: '800' }}>✓</Text> : null}
+          </View>
+          <Text style={{ color: colors.text, fontSize: 15, flex: 1 }}>{t('checkout.fastrr.ageConfirm')}</Text>
+        </Pressable>
+      ) : null}
+      <Button saves label={t('checkout.fastrr.action')} busy={start.busy} disabled={askAge && !ageTicked} onPress={() => void open()} />
       {error ? (
         <Text accessibilityRole="alert" style={{ color: colors.danger, fontSize: 14 }}>
           {t(fastrrErrorKey(error))}
@@ -76,4 +91,6 @@ function Express({ offer }: { offer: FastrrOffer }) {
 
 const styles = StyleSheet.create({
   card: { gap: 10, padding: 14, borderWidth: 1 },
+  age: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  mark: { width: 22, height: 22, borderWidth: 2, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
 })
