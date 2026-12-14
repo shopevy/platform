@@ -191,6 +191,14 @@ export const en = {
       `${store}’s ${plan} plan renews on ${date}. ${amount} will be charged${method === null ? '' : method.kind === 'upi' ? ` by UPI AutoPay (${method.handle})` : ` to your ${method.brand ? method.brand.charAt(0).toUpperCase() + method.brand.slice(1) : 'card'} ending ${method.last4}`} for the next period.`,
     change: 'To change your plan or the card or UPI it is charged to, open Billing in your store before then.',
   },
+  // SAAS §7.6: the partner moved the store's currency to its other provider; the old subscription ends with its period.
+  planProviderMoved: {
+    subject: (store: string) => `${store}: choose your plan again to keep paying for it`,
+    heading: 'Pay for your plan again',
+    body: (store: string, partner: string, provider: string, date: string) =>
+      `${partner} now takes payment for ${store}’s plan through ${provider}. Your current subscription won’t renew: nothing more is charged to it, and your plan stays on until ${date}.`,
+    action: (provider: string) => `Open Billing in your store and choose your plan to pay through ${provider} before then.`,
+  },
   storeCancelled: {
     subject: (store: string) => `${store} is closing`,
     heading: 'Your store is closing',

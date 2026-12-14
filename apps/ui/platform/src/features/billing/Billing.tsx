@@ -3,6 +3,7 @@ import '@dripfunnel/shared/ui/list.css'
 import type { BillingMoney, Invoice } from '../../api/billing'
 import { fill, formatAmount, formatDate, formatTime, messages } from '../../messages'
 import { ShowMore, type More } from '../common/paged'
+import { PlanProviders } from './PlanProviders'
 import { RazorpayAccount } from './RazorpayAccount'
 import { StripeAccount } from './StripeAccount'
 import './billing.css'
@@ -111,6 +112,7 @@ export const Billing = ({ money, invoices, denied, mayChange, onRefresh, onPdf, 
       <Header />
       {money.staleSince && <StaleNotice title={words.staleTitle} body={fill(words.stale, { time: formatTime(money.staleSince) })} refreshLabel={words.refresh} onRefresh={onRefresh} />}
       <Invoices invoices={invoices} onPdf={onPdf} />
+      <PlanProviders mayChange={mayChange} onToast={onToast} />
       <RazorpayAccount mayChange={mayChange} onToast={onToast} />
       <StripeAccount mayChange={mayChange} onToast={onToast} />
     </div>

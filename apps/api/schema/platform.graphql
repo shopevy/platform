@@ -409,6 +409,7 @@ type Mutation {
   setMapsChoice(account: String!): PartnerMapsResult
   setPaymentMethod(token: String!): BillingResult
   setPayoutAccount(token: String!): BillingResult
+  setPlanProvider(currency: String!, provider: String!): BillingResult
   setSecondFactorPolicy(required: Boolean!): TeamResult
   setSmsEnabled(enabled: Boolean!): PartnerSmsResult
   setSmsRoute(provider: String, route: String!): PartnerSmsResult
@@ -904,6 +905,23 @@ input PlanPriceInput {
   yearly: MoneyInput
 }
 
+type PlanProvider {
+  currency: String
+  provider: String
+  stores: PlanProviderStores
+}
+
+type PlanProviderStores {
+  razorpay: Int
+  stripe: Int
+}
+
+type PlanProviders {
+  currencies: [PlanProvider!]
+  razorpayConnected: Boolean
+  stripeConnected: Boolean
+}
+
 type PlanResult {
   currency: String
   id: String
@@ -1007,6 +1025,7 @@ type Query {
   payouts(after: String, before: String, first: Int): PartnerPayoutsPage
   personTimeline(after: String, before: String, filter: PartnerActivityFilterInput, first: Int, person: String!): PartnerActivityPage
   planEditor(id: ID): PlanEditor
+  planProviders: PlanProviders
   plans(after: String, first: Int): PlansPage
   provisioning(storeId: ID!): ProvisioningProgress
   quotePlanPrices(id: ID, prices: [PlanPriceInput!]!): [PlanPrice!]

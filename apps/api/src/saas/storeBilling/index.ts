@@ -14,7 +14,8 @@ import { countLiveSuppliers } from '#db/scoped/suppliers'
 import { selectCurrentVersions } from '#db/scoped/partnerPlans'
 import { planValuesOf, UNLIMITED } from '#db/scoped/planKeys'
 import { selectStoreAccount } from '#db/scoped/storeAccount'
-import { billingGatewayMode, hasBillingGateway } from '#db/scoped/razorpayBilling'
+import { selectPlanProvider } from '#db/scoped/planProviders'
+import { billingGatewayMode, hasBillingGateway, type BillingProvider } from '#db/scoped/razorpayBilling'
 import { selectStoreForUpdate } from '#db/scoped/stores'
 import {
   applyPlan,
@@ -54,7 +55,7 @@ import { selectPlanDomain, selectSwitchesOnNow, selectVersionSwitchesOn } from '
 import { enforcedSwitches } from './features'
 import { addInterval, offeredWays, quoteChange, type CurrentPlan, type Interval, type When } from './quote'
 import { cancelSubscription, confirmSubscription, savedMethodOf, startSubscription, type CheckoutAnswer, type PlanBillingDeps, type PlanChange, type SubscriptionCheckout } from './razorpay'
-import { confirmStripeCheckout, onPartnerStripe, openStripeGateway, planProviderOf, startStripeCheckout } from './stripe'
+import { confirmStripeCheckout, onPartnerStripe, openStripeGateway, startStripeCheckout } from './stripe'
 
 export { addInterval, offeredWays, quoteChange } from './quote'
 export type { Interval, Quote, When } from './quote'
@@ -66,7 +67,8 @@ export { keepAfterPartnerChange, openPlanNotice, planChangeSchema, type PlanChan
 export { createStoreDataExport, storeDataAudit, storeDataParts } from './exportData'
 export { followStoreSubscription, planFollowKind, queueRenewalReminders, queueSubscriptionFollows, settleFromRazorpayWebhook } from './razorpay'
 export type { PlanBillingDeps } from './razorpay'
-export { planProviderOf, settleFromStripePlanWebhook } from './stripe'
+export { settleFromStripePlanWebhook } from './stripe'
+export { moveProviderKind, moveToChosenProvider, queueProviderMoves, switchProviderKind } from './providerMove'
 export { storeInvoiceOf } from './stripeInvoice'
 
 // The store's Billing (FIRST-RELEASE §16, SAAS §7; card #329): the partner's plans, the plan change with its
@@ -237,11 +239,11 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
     return row ? { host: row.host, servesUntil: row.paused ? null : row.plan_ends_at, paused: row.paused } : null
   }
 
-  // Whether the partner takes the plan through Razorpay (#1744) or Stripe (#1943), by the store's currency, and whether
-  // the store already has its subscription there.
+  // Whether the partner takes the plan through Razorpay (#1744) or Stripe (#1943), as it chose for the store's currency
+  // (SAAS §7.6), and whether the store already has its subscription there.
   const planPayments = async () => {
     const row = await subscriptionRow()
-    const provider = row ? planProviderOf(row.currency) : 'razorpay'
+    const provider: BillingProvider = row ? await system((tx) => selectPlanProvider(tx, partnerId, row.currency)) : 'razorpay'
     if (!row || row.billing_mode !== 'own') return { available: false, provider, mode: null, subscribed: false }
     const mode = planBilling && (provider === 'razorpay' || planBilling.stripe) ? await system((tx) => billingGatewayMode(tx, partnerId, provider)) : null
     const subscribed = mode !== null && (provider === 'stripe' ? onPartnerStripe(row) : row.razorpay_subscription_id !== null)
@@ -375,14 +377,17 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
   }
 
   /** The current plan and the target, as the quote reads them; a refusal when the change isn't one this store can make. */
-  const planned = async (raw: unknown): Promise<StoreBillingResult<{ sub: BillingSubscriptionRow; plan: CataloguePlanRow; current: CurrentPlan; amount: number; rank: number; interval: Interval; when: When }>> => {
+  const planned = async (raw: unknown): Promise<StoreBillingResult<{ sub: BillingSubscriptionRow; plan: CataloguePlanRow; current: CurrentPlan; amount: number; rank: number; interval: Interval; when: When; provider: BillingProvider }>> => {
     const input = planChange.safeParse(raw)
     if (!input.success) return refused('INVALID_INPUT')
     const { planId, interval, when } = input.data
     return system(async (tx) => {
       const sub = await selectBillingSubscription(tx, storeId)
       if (!sub) return refused('NO_SUBSCRIPTION')
-      if (sub.billing_mode === 'own' && !(planBilling && (await hasBillingGateway(tx, partnerId, planProviderOf(sub.currency))))) return refused('BILLED_BY_PARTNER')
+      const provider = await selectPlanProvider(tx, partnerId, sub.currency)
+      if (sub.billing_mode === 'own' && !(planBilling && (await hasBillingGateway(tx, partnerId, provider)))) return refused('BILLED_BY_PARTNER')
+      // The partner moved this currency to the other provider; the move ends the old subscription first (SAAS §7.6).
+      if (sub.billing_mode === 'own' && (provider === 'stripe' ? sub.razorpay_subscription_id !== null : onPartnerStripe(sub))) return refused('CHANGE_IN_PROGRESS')
       if (sub.status === 'cancelled' || sub.cancel_at) return refused('CANCELLED')
       // Read-only, the only plan change is the one that pays: a trial that ended with no plan choosing one (SAAS §4.2).
       if (sub.store_status === 'past_due' && paidOf(sub)) return refused('READ_ONLY')
@@ -399,7 +404,7 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
       const current: CurrentPlan = { paid, amount: sub.amount, interval: sub.interval, rank: currentRank, periodStart: sub.period_start, periodEnd: sub.period_end }
       const rank = rankOf(prices, sub.currency, amount)
       if (!offeredWays(current, { amount, interval, rank }).includes(when)) return refused('AT_PERIOD_END_ONLY')
-      return { ok: true, value: { sub, plan, current, amount, rank, interval, when } }
+      return { ok: true, value: { sub, plan, current, amount, rank, interval, when, provider } }
     })
   }
 
@@ -833,10 +838,10 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
     return claimed<SubscriptionCheckout>(async () => {
       const p = await planned({ planId: input.data.planId, interval: input.data.interval, when: input.data.when ?? 'now' })
       if (!p.ok) return p
-      const { sub, plan, current, amount, rank, interval, when } = p.value
+      const { sub, plan, current, amount, rank, interval, when, provider } = p.value
       if (sub.billing_mode !== 'own') return refused('BILLED_BY_PARTNER')
-      // A plan in any currency but INR is paid through Stripe (startStripeCheckout).
-      if (amount === 0 || planProviderOf(sub.currency) !== 'razorpay') return refused('INVALID_INPUT')
+      // A currency the partner takes through Stripe is paid with startStripeCheckout.
+      if (amount === 0 || provider !== 'razorpay') return refused('INVALID_INPUT')
       const pick = { planId: plan.id, planVersion: plan.version, planName: plan.name, interval, currency: sub.currency, amount }
       if (!sub.razorpay_subscription_id) return when === 'now' ? startSubscription(billing, storeId, partnerId, pick) : refused('INVALID_INPUT')
       const at = now()
@@ -902,9 +907,9 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
     return claimed(async () => {
       const p = await planned({ ...input.data, when: 'now' })
       if (!p.ok) return p
-      const { sub, plan, amount, interval } = p.value
+      const { sub, plan, amount, interval, provider } = p.value
       if (sub.billing_mode !== 'own') return refused('BILLED_BY_PARTNER')
-      if (amount === 0 || planProviderOf(sub.currency) !== 'stripe' || onPartnerStripe(sub)) return refused('INVALID_INPUT')
+      if (amount === 0 || provider !== 'stripe' || onPartnerStripe(sub)) return refused('INVALID_INPUT')
       const details = await billingDetails()
       const store = { id: storeId, partnerId, name: details?.legal_name ?? caller.store.name, email: details?.email ?? caller.person.email }
       return startStripeCheckout(billing, { store, sub, plan, interval, amount, returnUrl: partnerStripe.returnUrl })
