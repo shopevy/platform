@@ -77,6 +77,10 @@ let bKurta = ''
 let collection = ''
 let filter = ''
 let choice = ''
+let shirt = ''
+let cap = ''
+let long = ''
+const tooLong = 'क'.repeat(70)
 
 beforeAll(async () => {
   db = await createTestDatabase()
@@ -105,12 +109,25 @@ beforeAll(async () => {
   expect((await translate('owner', kurta, 'en-US', { name: 'Linen kurta (US)', names: [{ kind: 'choice_name', source: 'Red', text: 'Crimson' }] })).code).toBeUndefined()
   expect((await translate('bOwner', bKurta, 'hi-IN', { name: 'लिनन कुर्ता' })).code).toBeUndefined()
 
+  // Colour and Shade both translate to रंग: on one product they would share a name.
+  shirt = ((await gql('mutation S($input: ProductInput!) { saveProduct(input: $input) { id } }', 'owner', {
+    input: { name: 'Shirt', options: [{ name: 'Colour', values: [{ name: 'Red' }] }, { name: 'Shade', values: [{ name: 'Dark' }] }], versions: [{ choices: ['Red', 'Dark'], prices: [{ currency: 'INR', amount: '99900' }] }] },
+  })).data?.['saveProduct'] as { id: string }).id
+  expect((await translate('owner', shirt, 'hi-IN', { names: [{ kind: 'option_name', source: 'Shade', text: 'रंग' }] })).code).toBeUndefined()
+  // A third language's translation already out of date before the swap.
+  cap = await create('owner', 'Wool cap')
+  expect((await translate('owner', cap, 'en-US', { name: 'Wool cap (US)' })).code).toBeUndefined()
+  expect((await translate('owner', cap, 'hi-IN', { name: 'ऊनी टोपी' })).code).toBeUndefined()
+  await db.sql`update product set name = 'Wool beanie' where id = ${cap}`
+
   collection = (await db.sql<{ id: string }[]>`insert into collection (store_id, name, slug, description, kind) values (${t.storeA1}, 'Summer', 'summer', 'Light things', 'manual') returning id`)[0]?.id ?? ''
   filter = (await db.sql<{ id: string }[]>`insert into filter (store_id, name, position) values (${t.storeA1}, 'Fabric', 0) returning id`)[0]?.id ?? ''
   choice = (await db.sql<{ id: string }[]>`insert into filter_value (filter_id, store_id, name, position) values (${filter}, ${t.storeA1}, 'Linen', 0) returning id`)[0]?.id ?? ''
   expect((await translateEntity('collection', collection, 'hi-IN', { name: 'गर्मी', description: 'हल्की चीज़ें' })).code).toBeUndefined()
   expect((await translateEntity('filter', filter, 'hi-IN', { name: 'कपड़ा' })).code).toBeUndefined()
   expect((await translateEntity('filter_value', choice, 'hi-IN', { name: 'लिनन' })).code).toBeUndefined()
+  long = (await db.sql<{ id: string }[]>`insert into filter (store_id, name, position) values (${t.storeA1}, 'Size', 1) returning id`)[0]?.id ?? ''
+  expect((await translateEntity('filter', long, 'hi-IN', { name: tooLong })).code).toBeUndefined()
 }, 60_000)
 
 afterAll(async () => {
@@ -129,6 +146,8 @@ describe('changing the main language', () => {
     const revision = (await db.sql<{ revision: number }[]>`select revision from product where id = ${kurta}`)[0]?.revision ?? 0
     const logged = () => db.sql`select 1 from activity_log where action = 'store.main_language_changed' and store_id = ${t.storeA1}`
     const loggedBefore = (await logged()).length
+    const recomputes = () => db.sql`select 1 from outbox where kind = 'collections.recompute' and store_id = ${t.storeA1}`
+    const recomputesBefore = (await recomputes()).length
     expect((await makeMain('owner', 'hi-IN')).code).toBeUndefined()
 
     expect(shown(await rowsIn(kurta, 'en-IN'))).toEqual([
@@ -147,10 +166,28 @@ describe('changing the main language', () => {
     ])
     expect(await slugs(t.storeA1)).toEqual(before)
     expect((await db.sql<{ revision: number }[]>`select revision from product where id = ${kurta}`)[0]?.revision).toBe(revision + 1)
-    expect(await db.sql`select 1 from translation where store_id = ${t.storeA1} and language = 'hi-IN' and field <> 'slug'`).toHaveLength(0)
+    expect(await db.sql`select 1 from translation where store_id = ${t.storeA1} and language = 'hi-IN' and field <> 'slug' and entity_id <> ${long}`).toHaveLength(0)
     expect(await db.sql`select name, description from collection where id = ${collection}`).toEqual([{ name: 'गर्मी', description: 'हल्की चीज़ें' }])
     expect(await db.sql`select name from filter where id = ${filter} union all select name from filter_value where id = ${choice}`).toEqual([{ name: 'कपड़ा' }, { name: 'लिनन' }])
     expect(await logged()).toHaveLength(loggedBefore + 1)
+    expect(await recomputes()).toHaveLength(recomputesBefore + 1)
+  })
+
+  it('keeps a translation too long for the main field as it was, unswapped and not lost', async () => {
+    expect(await db.sql`select name from filter where id = ${long}`).toEqual([{ name: 'Size' }])
+    expect(await db.sql`select language, text from translation where entity = 'filter' and entity_id = ${long} order by language`).toEqual([
+      { language: 'en-IN', text: 'Size' },
+      { language: 'hi-IN', text: tooLong },
+    ])
+  })
+
+  it('keeps both names when two options of one product would end up with the same name', async () => {
+    expect(await db.sql`select name from product_option where product_id = ${shirt} order by position`).toEqual([{ name: 'Colour' }, { name: 'Shade' }])
+    expect(await db.sql`select name from product_option where product_id = ${kurta}`).toEqual([{ name: 'रंग' }])
+  })
+
+  it('leaves a third language’s out-of-date translation marked changed', async () => {
+    expect(shown(await rowsIn(cap, 'en-US'))[0]).toEqual(['product', 'name', 'ऊनी टोपी', 'Wool cap (US)', 'changed'])
   })
 
   it('changes nothing when saved again with the same main language', async () => {
@@ -163,7 +200,7 @@ describe('changing the main language', () => {
 
   it('swaps back to the old texts when the old main language is made main again', async () => {
     expect((await makeMain('owner', 'en-IN')).code).toBeUndefined()
-    expect(await db.sql`select name from product where store_id = ${t.storeA1} order by name`).toEqual([{ name: 'Linen kurta' }, { name: 'Plain tee' }])
+    expect(await db.sql`select name from product where id in (${kurta}, ${tee}) order by name`).toEqual([{ name: 'Linen kurta' }, { name: 'Plain tee' }])
     expect(shown(await rowsIn(kurta, 'hi-IN')).slice(0, 2)).toEqual([
       ['product', 'name', 'Linen kurta', 'लिनन कुर्ता', 'translated'],
       ['product', 'description', '<p>Soft linen.</p>', '<p>मुलायम लिनन</p>', 'translated'],
