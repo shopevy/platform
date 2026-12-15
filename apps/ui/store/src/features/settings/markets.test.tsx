@@ -244,6 +244,20 @@ describe('markets', () => {
     save()
     expect(api.saveMarket).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('alert').textContent).toBe(w.problems.path)
+    // Switched off it reaches nobody, so it saves as it was.
+    fireEvent.click(screen.getByRole('switch', { name: w.selling }))
+    save()
+    await settle()
+    expect(api.saveMarket).toHaveBeenLastCalledWith('us', 3, expect.objectContaining({ active: false, webMode: 'main', pathPrefix: null }))
+  })
+
+  it('show a read-only store the address a market is saved on', async () => {
+    api.loadAllMarkets.mockResolvedValue([india, { ...us, webMode: 'main', pathPrefix: null }, gulf])
+    await show(true)
+    open('United States')
+    expect(within(screen.getByLabelText(w.web)).getByRole('option').textContent).toBe(w.mainAddress)
+    expect(screen.queryByLabelText(w.path)).toBeNull()
+    expect(screen.getByText(/A shopper in United States sees .*at your shop’s main address/)).toBeTruthy()
   })
 
   it('ask before a new market replaces unsaved changes', async () => {

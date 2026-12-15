@@ -92,6 +92,10 @@ describe('a market as the editor holds it', () => {
     expect([primary.webMode, marketProblem(primary)]).toEqual(['main', null])
     const other = draftOfMarket(saved)
     expect([other.webMode, marketProblem(other)]).toEqual(['path', 'path'])
+    // Switched off it reaches nobody, so it saves as it was.
+    const off = { ...other, active: false }
+    expect(marketProblem(off)).toBeNull()
+    expect(marketInputOf(off)).toMatchObject({ active: false, webMode: 'main', pathPrefix: null })
   })
 
   it('is dirty only once changed', () => {

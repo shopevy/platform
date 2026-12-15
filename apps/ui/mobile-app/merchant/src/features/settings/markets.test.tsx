@@ -306,6 +306,12 @@ describe('Markets', () => {
     expect(pressablesNamed(renderer, 'Save market')).toHaveLength(0)
   })
 
+  it('shows a read-only store the address a market is saved on', async () => {
+    const { renderer } = await editor('mk-ae', {}, '', { client: fakeClient({ state: readOnlyState }) })
+    expect(hasText(renderer, 'your shop’s main address')).toBe(true)
+    expect(hasText(renderer, 'A path on your shop’s address')).toBe(false)
+  })
+
   it('is access denied to a Manager, who reads nothing', async () => {
     const { renderer, calls } = await editor('mk-us', {}, '', { acting: actingAs('manager') })
 

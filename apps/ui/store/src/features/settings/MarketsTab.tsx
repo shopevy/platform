@@ -69,13 +69,16 @@ export const draftOfMarket = (m: Market): MarketDraft => ({
   dutyThreshold: m.duties.thresholdAmount ? moneyText({ amount: Number(m.duties.thresholdAmount), currency: m.currency }) : '',
 })
 
+/** One that isn't selling needs no path, so a market saved on the main address can still be switched off. */
+const savesOnMain = (d: MarketDraft) => !d.primary && !d.active && d.pathPrefix.trim() === ''
+
 /** What can't be saved yet, said before the API would refuse it; a sub-market sells in its parent's countries only. */
 export const marketProblem = (d: MarketDraft, parentCountries: readonly string[] | null = null): keyof typeof words.problems | null => {
   if (d.name.trim() === '') return 'name'
   if (d.countries.length === 0) return 'countries'
   if (parentCountries && d.countries.some((c) => !parentCountries.includes(c))) return 'parentCountries'
   if (d.adjust.trim() !== '' && !/^-?\d+(\.\d{1,2})?$/.test(d.adjust.trim())) return 'adjust'
-  if (d.webMode === 'path' && !/^[a-z0-9][a-z0-9-]{0,19}$/.test(d.pathPrefix.trim())) return 'path'
+  if (d.webMode === 'path' && !savesOnMain(d) && !/^[a-z0-9][a-z0-9-]{0,19}$/.test(d.pathPrefix.trim())) return 'path'
   if (d.duties === 'flat' && !/^\d+(\.\d{1,2})?$/.test(d.dutyRate.trim())) return 'dutyRate'
   if (d.duties !== 'none' && d.dutyThreshold.trim() !== '' && typeof minorOf(d.dutyThreshold, d.currency) !== 'number') return 'dutyThreshold'
   return null
@@ -91,8 +94,8 @@ const inputOf = (d: MarketDraft) => {
     currency: d.currency,
     language: d.language,
     priceAdjustmentBps: d.adjust.trim() === '' ? 0 : Math.round(Number(d.adjust) * 100),
-    webMode: d.webMode,
-    pathPrefix: d.webMode === 'path' ? d.pathPrefix.trim() : null,
+    webMode: savesOnMain(d) ? ('main' as const) : d.webMode,
+    pathPrefix: d.webMode === 'path' && !savesOnMain(d) ? d.pathPrefix.trim() : null,
     products: d.products,
     excludedProductIds: d.products === 'some' ? d.excluded.filter((p) => !p.gone).map((p) => p.id) : [],
     dutiesMode: d.duties,
@@ -248,6 +251,8 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const taken = new Map(markets.filter((m) => !related(m)).flatMap((m) => m.countries.map((c) => [c, m.name] as const)))
   // A sub-market picks from its parent's countries; the rest are offered only where it already has them, marked.
   const offered = [...new Set([...(parent ? parent.countries : featured), ...draft.countries])]
+  // Someone who can't edit sees what's saved, not the path an editor is asked for.
+  const onPath = draft.webMode === 'path' && (canEdit || draft.pathPrefix !== '')
   const preview =
     draft.countries.length === 0
       ? words.pickCountry
@@ -255,7 +260,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
           country: countryName(draft.countries[0] ?? ''),
           currency: draft.currency,
           language: languageName(draft.language),
-          where: draft.webMode === 'path' ? `/${draft.pathPrefix || words.pathUnset}` : words.mainAddress,
+          where: onPath ? `/${draft.pathPrefix || words.pathUnset}` : words.mainAddress,
         }) +
         (draft.adjust.trim() && Number(draft.adjust) !== 0 ? fill(words.previewAdjust, { adjust: `${Number(draft.adjust) > 0 ? '+' : ''}${draft.adjust}` }) : '') +
         (draft.products === 'some' && draft.excluded.length > 0 ? fill(words.previewExcluded, { count: String(draft.excluded.length) }) : '') +
@@ -411,9 +416,9 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
             <label htmlFor={`${id}-web`}>{words.web}</label>
             <span className="df-set-help">{words.webHelp}</span>
             <select id={`${id}-web`} disabled={ro}>
-              <option>{draft.webMode === 'path' ? words.pathAddress : words.mainAddress}</option>
+              <option>{onPath ? words.pathAddress : words.mainAddress}</option>
             </select>
-            {draft.webMode === 'path' && (
+            {onPath && (
               <input aria-label={words.path} className="df-set-mono" value={draft.pathPrefix} readOnly={ro} maxLength={20} placeholder={words.placeholders.path} aria-invalid={tried && problem === 'path'} onChange={(e) => set({ pathPrefix: e.target.value.toLowerCase() })} />
             )}
           </div>

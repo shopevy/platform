@@ -71,10 +71,12 @@ export function MarketForm({ client, markets, loc, market, suggested, canEdit, n
 
   // What will be saved, not the raw text: a comma is a decimal point to the person typing it.
   const adjustBps = draft.adjust.trim() === '' ? 0 : (bpsOf(draft.adjust, true) ?? 0)
+  // Someone who can't edit sees what's saved, not the path an editor is asked for.
+  const onPath = draft.webMode === 'path' && (canEdit || draft.pathPrefix !== '')
   const preview =
     draft.countries.length === 0
       ? t('settings.markets.pickCountry')
-      : t('settings.markets.preview', { country: regionName(draft.countries[0] ?? '', locale), currency: draft.currency, language: languageName(draft.language, locale), where: draft.webMode === 'path' ? `/${draft.pathPrefix || t('settings.markets.pathUnset')}` : t('settings.markets.mainAddress') }) +
+      : t('settings.markets.preview', { country: regionName(draft.countries[0] ?? '', locale), currency: draft.currency, language: languageName(draft.language, locale), where: onPath ? `/${draft.pathPrefix || t('settings.markets.pathUnset')}` : t('settings.markets.mainAddress') }) +
         (adjustBps !== 0 ? t('settings.markets.previewAdjust', { adjust: new Intl.NumberFormat(locale, { maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format(adjustBps / 100) }) : '') +
         (draft.products === 'some' && draft.excluded.length > 0 ? t('settings.markets.previewExcluded', { count: draft.excluded.length }) : '') +
         (draft.duties !== 'none' ? t('settings.markets.previewDuties') : '')
@@ -172,9 +174,9 @@ export function MarketForm({ client, markets, loc, market, suggested, canEdit, n
               value={draft.webMode}
               disabled={off}
               onChange={(webMode) => set({ webMode })}
-              options={[{ value: draft.webMode, label: draft.webMode === 'path' ? t('settings.markets.pathAddress') : t('settings.markets.mainAddress') }]}
+              options={[{ value: draft.webMode, label: onPath ? t('settings.markets.pathAddress') : t('settings.markets.mainAddress') }]}
             />
-            {draft.webMode === 'path' ? <TextField label={t('settings.markets.path')} value={draft.pathPrefix} onChangeText={(pathPrefix) => set({ pathPrefix: pathPrefix.toLowerCase() })} placeholder={t('settings.markets.placeholders.path')} maxLength={20} editable={!off} code invalid={tried && problem === 'path'} help={tried && problem === 'path' ? t('settings.markets.problems.path') : t('settings.markets.webHelp')} /> : <Text style={[styles.help, { color: colors.muted }]}>{t('settings.markets.webHelp')}</Text>}
+            {onPath ? <TextField label={t('settings.markets.path')} value={draft.pathPrefix} onChangeText={(pathPrefix) => set({ pathPrefix: pathPrefix.toLowerCase() })} placeholder={t('settings.markets.placeholders.path')} maxLength={20} editable={!off} code invalid={tried && problem === 'path'} help={tried && problem === 'path' ? t('settings.markets.problems.path') : t('settings.markets.webHelp')} /> : <Text style={[styles.help, { color: colors.muted }]}>{t('settings.markets.webHelp')}</Text>}
           </SectionCard>
 
           <SectionCard title={t('settings.markets.productsTitle')}>
