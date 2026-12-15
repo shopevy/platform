@@ -1,5 +1,21 @@
 # @shopevy/storefront-core
 
+## 4.2.0
+
+### Minor Changes
+
+- b489c13: `<MarketPicker className>`: a dropdown on the home page for changing market, when the store sells in two or more markets with an address of their own. It names the shopper's market, and each entry links to that market's home page (`/`, `/uk/`). It is drawn on the live shop only and asks for the markets in the browser, so a market added or removed shows without a publish. Every starting theme places it in the header's tools, and in the menu on phones; the 4.2.0 codemods add it to an older store's header that still has the shipped markup.
+- 7df3d22: `<MarketPicker>` remembers the market a shopper picks, in the first-party cookie `df-market` (that market's home path, for a year). The edge opens it at the shop's main address, over the market of the shopper's country (#2024).
+- bc618d8: Shiprocket Checkout ("Fastrr") beside a store's own checkout. `useFastrr()` says whether the store offers it (the Shop API's `fastrrCheckout`) and opens it for the cart (`startFastrrCheckout`, with `ageConfirmed` once an age-restricted cart's box is ticked), loading Fastrr's script and stylesheet only then and never in the studio frame. `<FastrrButton>` is "Checkout with Shiprocket" in core's words (`checkout.fastrr.*`), drawing nothing where the store doesn't offer it and saying why when Fastrr refuses the cart (a gift card, tax added on top or a delivery offer: the shopper uses the store's own checkout). Core's baseline checkout shows it above its steps, and every starting theme beside Checkout on the cart page and above the steps at checkout.
+  
+  Fastrr's webhook places the order a few seconds after the shopper lands on `/order/{id}/`, so `useOrder()` gains `awaitingOrder`: for a page reached from Fastrr (its `oid` parameter, or this tab having opened it for that cart) a missing order is asked again every 2.5 s for up to 90 s while `status` stays `loading`; the starting themes show "Confirming your order…" meanwhile (`order.confirming`, `order.confirmingLead`). A store's own theme needs no change: it shows its loading state while it waits.
+  
+  The store CSP takes `fastrr` among `payments`, adding Fastrr's host (`checkout-ui.shiprocket.com`; live only, no test host) to `script-src`, `style-src` and `frame-src`.
+
+### Patch Changes
+
+- 2b30712: `useLoadOnScroll` no longer stops loading when a page it added pushed the list's end off the screen and the shopper scrolled back to it within the same frame: the observer reports only changes, so it now observes again and loads once the end is near. A blog or order list could stop at its second page (24 of 30 posts in the theme tests).
+
 ## 4.1.0
 
 ### Minor Changes
