@@ -4014,6 +4014,10 @@
       "webHelp": "Where shoppers in this market land. One domain per store.",
       "pathAddress": "A path on your shop’s address",
       "path": "Path, e.g. uk",
+      "pathHeld": {
+        "language": "“{path}” is already used for {language}, one of your store’s languages. Choose another path.",
+        "core": "“{path}” is one of your shop’s own pages. Choose another path."
+      },
       "productsTitle": "Products sold here",
       "allProducts": "All products",
       "allExcept": "All except some",

@@ -260,6 +260,26 @@ describe('markets', () => {
     expect(screen.getByText(/A shopper in United States sees .*at your shop’s main address/)).toBeTruthy()
   })
 
+  it.each([
+    ['de', new ApiError('PATH_TAKEN', 'taken', { path: '/de', heldBy: 'language' }), '“de” is already used for German, one of your store’s languages. Choose another path.'],
+    ['products', new ApiError('PATH_TAKEN', 'taken', { path: '/products', heldBy: 'core' }), '“products” is one of your shop’s own pages. Choose another path.'],
+    ['ae', new ApiError('DUPLICATE_PATH', 'taken'), w.refused.DUPLICATE_PATH],
+  ])('say under the path box why “%s” can’t be saved, keep it, and stop once it changes', async (path, refusal, text) => {
+    api.saveMarket.mockRejectedValueOnce(refusal)
+    await show()
+    open('United States')
+    const box = () => screen.getByLabelText(w.path) as HTMLInputElement
+    fireEvent.change(box(), { target: { value: path } })
+    save()
+    await settle()
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toBe(text)
+    expect([box().value, box().getAttribute('aria-invalid'), box().getAttribute('aria-describedby')]).toEqual([path, 'true', alert.id])
+    fireEvent.change(box(), { target: { value: 'usa' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(box().getAttribute('aria-invalid')).toBe('false')
+  })
+
   it('ask before a new market replaces unsaved changes', async () => {
     await show()
     fireEvent.change(screen.getByLabelText(w.name), { target: { value: 'India and Nepal' } })
