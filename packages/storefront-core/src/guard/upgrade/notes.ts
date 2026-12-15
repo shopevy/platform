@@ -39,7 +39,7 @@ export type UpgradeNote = z.infer<typeof upgradeNoteSchema>
  * "Releases"); a release with no entry needs no codemod.
  */
 export const coreUpgradeNotes: readonly UpgradeNote[] = [
-  // #2022: the market dropdown, for the release card that ships 4.2.0. Core's `MarketPicker` in the header's tools, and in the menu on phones.
+  // #2026: 4.2.0 ships #2022's market dropdown with its codemods, #2024's remembered market, #2012's Shiprocket Checkout and a useLoadOnScroll fix.
   {
     version: '4.2.0',
     kind: 'minor',
@@ -47,6 +47,9 @@ export const coreUpgradeNotes: readonly UpgradeNote[] = [
     notes: [
       "The home page offers a market dropdown, `<MarketPicker className>`, once the store sells in two or more markets with an address of their own; it draws nothing anywhere else. The codemods place it in a header that still has the shipped markup: first in the header's tools from 1024px wide (its name shown from 1280px), and after the navigation in the menu below that, with their `market` and `marketMenu` styles.",
       'A header of its own places it by hand: import MarketPicker from @shopevy/storefront-core/theme and put it where shoppers look for it, styling its `button`, `ul` and `a`. A theme without it keeps working.',
+      "The market a shopper picks there is remembered, and the shop's main address opens it, or else their own country's market, from then on (#2024). It is core's and the edge's, so no theme changes.",
+      'Shiprocket Checkout (#2012) needs no theme change. A theme that draws its own cart or checkout can place `<FastrrButton>` beside its Checkout button; it draws nothing where the store does not offer it.',
+      'useLoadOnScroll no longer stops at the second page of a list. No theme has to change.',
     ].join('\n'),
     codemods: [
       { kind: 'replace', paths: ['src/theme/components/Layout.tsx'], find: "PoweredBy, PreviewBanner, ", replace: "MarketPicker, PoweredBy, PreviewBanner, ", unless: "MarketPicker, " },
