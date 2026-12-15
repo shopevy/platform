@@ -199,6 +199,7 @@ export const en = {
   'address.map.loading': 'Loading the map…',
   'refresh.checking': 'Checking for updates',
   'address.map.liveOnly': 'Pinning on a map works on the live shop, not on a preview.',
+  'market.change': 'Change market: {market}',
   'search.suggest.all': 'See all results for “{query}”',
   'search.suggest.none': 'No products match “{query}”.',
   'options.unavailable': '{value}, out of stock',
