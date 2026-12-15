@@ -83,7 +83,15 @@ describe('a market as the editor holds it', () => {
 
   it('starts a new one from the main currency and language with no countries', () => {
     const loc: StoreLocale = { pricingCurrency: 'INR', mainLanguage: 'en-IN', offeredLanguages: [], currencies: [], languages: [], examples: [] }
-    expect(blankMarket('UK', loc)).toMatchObject({ id: null, revision: null, name: 'UK', currency: 'INR', language: 'en-IN', countries: [], active: true })
+    expect(blankMarket('UK', loc)).toMatchObject({ id: null, revision: null, name: 'UK', currency: 'INR', language: 'en-IN', countries: [], active: true, webMode: 'path', pathPrefix: '' })
+  })
+
+  it('keeps the primary at the main address, and asks any other market saved there for a path', () => {
+    const saved = { ...us, webMode: 'main' as const, pathPrefix: null }
+    const primary = draftOfMarket({ ...saved, primary: true })
+    expect([primary.webMode, marketProblem(primary)]).toEqual(['main', null])
+    const other = draftOfMarket(saved)
+    expect([other.webMode, marketProblem(other)]).toEqual(['path', 'path'])
   })
 
   it('is dirty only once changed', () => {

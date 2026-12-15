@@ -55,7 +55,8 @@ export const draftOfMarket = (m: Market): MarketDraft => ({
   currency: m.currency,
   language: m.language,
   adjust: m.priceAdjustmentBps === 0 ? '' : String(m.priceAdjustmentBps / 100),
-  webMode: m.webMode,
+  // Only a path opens a market to its shoppers; the main address is the primary market's (storefront ARCHITECTURE §3.1).
+  webMode: m.primary ? m.webMode : 'path',
   pathPrefix: m.pathPrefix ?? '',
   products: m.products,
   // An id the API no longer names was a product deleted since: shown as such, and dropped by the save.
@@ -148,7 +149,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
       confirmLabel: words.create,
       input: { label: words.name, type: 'text', initial: '', placeholder: words.namePlaceholder, error: (v) => (v.trim() === '' ? words.problems.name : null) },
       onConfirm: (_, value) => {
-        setDraft({ id: null, revision: null, name: (value ?? '').trim(), parentId: null, primary: false, active: true, countries: [], currency: loc.pricingCurrency ?? currencies[0] ?? '', language: loc.mainLanguage ?? languages[0] ?? '', adjust: '', webMode: 'main', pathPrefix: '', products: 'all', excluded: [], duties: 'none', dutyRate: '', dutyThreshold: '' })
+        setDraft({ id: null, revision: null, name: (value ?? '').trim(), parentId: null, primary: false, active: true, countries: [], currency: loc.pricingCurrency ?? currencies[0] ?? '', language: loc.mainLanguage ?? languages[0] ?? '', adjust: '', webMode: 'path', pathPrefix: '', products: 'all', excluded: [], duties: 'none', dutyRate: '', dutyThreshold: '' })
         setTried(false)
       },
     })
@@ -409,9 +410,8 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
           <div className="df-set-field">
             <label htmlFor={`${id}-web`}>{words.web}</label>
             <span className="df-set-help">{words.webHelp}</span>
-            <select id={`${id}-web`} value={draft.webMode} disabled={ro} onChange={(e) => set({ webMode: e.target.value === 'path' ? 'path' : 'main' })}>
-              <option value="main">{words.mainAddress}</option>
-              <option value="path">{words.pathAddress}</option>
+            <select id={`${id}-web`} disabled={ro}>
+              <option>{draft.webMode === 'path' ? words.pathAddress : words.mainAddress}</option>
             </select>
             {draft.webMode === 'path' && (
               <input aria-label={words.path} className="df-set-mono" value={draft.pathPrefix} readOnly={ro} maxLength={20} placeholder={words.placeholders.path} aria-invalid={tried && problem === 'path'} onChange={(e) => set({ pathPrefix: e.target.value.toLowerCase() })} />

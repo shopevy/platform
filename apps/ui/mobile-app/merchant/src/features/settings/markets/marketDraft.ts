@@ -37,7 +37,8 @@ export const draftOfMarket = (market: Market): MarketDraft => ({
   currency: market.currency,
   language: market.language,
   adjust: market.priceAdjustmentBps === 0 ? '' : String(market.priceAdjustmentBps / 100),
-  webMode: market.webMode,
+  // Only a path opens a market to its shoppers; the main address is the primary market's (storefront ARCHITECTURE §3.1).
+  webMode: market.primary ? market.webMode : 'path',
   pathPrefix: market.pathPrefix ?? '',
   products: market.products,
   // An id the API no longer names was a product deleted since: shown as such, and dropped by the save.
@@ -62,7 +63,7 @@ export const blankMarket = (name: string, loc: StoreLocale): MarketDraft => ({
   currency: loc.pricingCurrency ?? loc.currencies[0]?.code ?? '',
   language: loc.mainLanguage ?? loc.languages[0]?.code ?? '',
   adjust: '',
-  webMode: 'main',
+  webMode: 'path',
   pathPrefix: '',
   products: 'all',
   excluded: [],

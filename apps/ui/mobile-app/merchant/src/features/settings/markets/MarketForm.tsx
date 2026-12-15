@@ -42,7 +42,7 @@ type Props = {
 }
 
 // SetMarkets' editor at phone width: the name and whether it sells, its countries and parent, currency, language, price adjustment, web address
-// (the main one or a path on it), the products left out, and duties. The API checks every field again and decides the plan's limits.
+// (a path on the shop's; the primary market's is the main one), the products left out, and duties. The API checks every field again and decides the plan's limits.
 export function MarketForm({ client, markets, loc, market, suggested, canEdit, notice, onStale }: Props) {
   const { colors } = useTheme()
   const feedback = useFeedback()
@@ -172,10 +172,7 @@ export function MarketForm({ client, markets, loc, market, suggested, canEdit, n
               value={draft.webMode}
               disabled={off}
               onChange={(webMode) => set({ webMode })}
-              options={[
-                { value: 'main', label: t('settings.markets.mainAddress') },
-                { value: 'path', label: t('settings.markets.pathAddress') },
-              ]}
+              options={[{ value: draft.webMode, label: draft.webMode === 'path' ? t('settings.markets.pathAddress') : t('settings.markets.mainAddress') }]}
             />
             {draft.webMode === 'path' ? <TextField label={t('settings.markets.path')} value={draft.pathPrefix} onChangeText={(pathPrefix) => set({ pathPrefix: pathPrefix.toLowerCase() })} placeholder={t('settings.markets.placeholders.path')} maxLength={20} editable={!off} code invalid={tried && problem === 'path'} help={tried && problem === 'path' ? t('settings.markets.problems.path') : t('settings.markets.webHelp')} /> : <Text style={[styles.help, { color: colors.muted }]}>{t('settings.markets.webHelp')}</Text>}
           </SectionCard>
