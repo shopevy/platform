@@ -143,7 +143,7 @@ order). The prototype draws both (`designs/DF Storefront Prototype`: 14 days in 
   each with its picture, name and sealed price, linked to the product, then "See all results"; with none, core's "No
   products match". Core renders it as a combobox (`<ul role="listbox">`, a `<p role="status">`) inside the theme's form,
   which styles it through the form's class; a failed lookup hides the list and never stops the search. The header's is a
-  starting theme's only search box: on the Search page an empty `value` shows the searched words, and the 4.3.0 codemods
+  starting theme's only search box: on the Search page an empty `value` shows the searched words, and the 5.0.0 codemods
   take the page's own box out of an older store whose header has one (§7.1).
 - **Loading, in both render modes**: a hook renders its loading state in the static build and in the browser's first
   render alike, so hydration matches, then asks the Shop API (`platform/render`'s `useShopData`). A question is asked once
