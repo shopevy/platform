@@ -93,6 +93,20 @@ describe('a cart view from before core 3.0.0, upgraded, names each line by its i
   })
 })
 
+describe('a sign-in view of every live version, upgraded to 4.3.0, draws a skeleton while its ways load', () => {
+  const view = 'src/theme/components/interactive/SignInView.tsx'
+  const cases = liveVersions.flatMap((version) => Object.entries(readFixture(version).themes).filter(([, { files }]) => view in files).map(([theme, { files, media }]) => ({ version, theme, files, media })))
+
+  it.each(cases)('$theme from $version', async ({ version, files, media }) => {
+    const once = applyCodemods(new Map(Object.entries(files)), notesBetween(version, '4.3.0').flatMap((n) => n.codemods))
+    expect((once.get(view) ?? '').split('<span className={shop.skeletonShort} />')).toHaveLength(2)
+    expect(once.get('src/theme/components/styles/shop.tsx') ?? once.get('src/theme/styles/shop.module.css')).toContain('skeletonButton')
+    expect(applyCodemods(once, notesBetween('4.2.0', '4.3.0').flatMap((n) => n.codemods))).toEqual(once)
+    const result = await validateTheme([...[...once].map(([path, content]) => ({ path, content })), ...media.map(image)], context)
+    expect(result.problems.map((p) => `${p.file ?? ''}:${p.line ?? ''} ${p.rule} ${p.message}`)).toEqual([])
+  })
+})
+
 describe('a header of every live version, upgraded to 4.2.0, offers the market dropdown once', () => {
   const layout = 'src/theme/components/Layout.tsx'
   const cases = liveVersions.flatMap((version) => Object.entries(readFixture(version).themes).map(([theme, { files, media }]) => ({ version, theme, files, media })))
