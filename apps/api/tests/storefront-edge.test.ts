@@ -43,10 +43,10 @@ afterAll(async () => {
   await db?.drop()
 })
 
-const build = async (storeId: string) => {
+const build = async (storeId: string, core = '1.0.0') => {
   const [run] = await db.sql<{ id: string }[]>`
     insert into publish_run (store_id, kind, state, commit, template, core_version, started_by_kind)
-    values (${storeId}, 'design', 'live', ${'a'.repeat(40)}, 'linen', '1.0.0', 'system') returning id`
+    values (${storeId}, 'design', 'live', ${'a'.repeat(40)}, 'linen', ${core}, 'system') returning id`
   await db.sql`update storefront set live_build_id = ${run?.id ?? null} where store_id = ${storeId}`
   return run?.id ?? ''
 }
@@ -54,7 +54,7 @@ const build = async (storeId: string) => {
 describe('the edge Worker’s host lookup', () => {
   it('finds the store, its live build and its state from the shops host or the merchant’s own domain', async () => {
     const buildA1 = await build(t.storeA1)
-    expect(await edge().liveHost(shopsA1)).toEqual({ kind: 'store', storeId: t.storeA1, partnerId: t.partnerA, buildId: buildA1, state: 'open', name: 'Store A1', language: expect.any(String), indexNowKey: expect.stringMatching(/^[a-f0-9]{32}$/), primaryHost: shopsA1, temporary: false, marketPrefixes: [] })
+    expect(await edge().liveHost(shopsA1)).toEqual({ kind: 'store', storeId: t.storeA1, partnerId: t.partnerA, buildId: buildA1, state: 'open', name: 'Store A1', language: expect.any(String), indexNowKey: expect.stringMatching(/^[a-f0-9]{32}$/), primaryHost: shopsA1, temporary: false, marketPrefixes: [], countryMarkets: null })
     expect(await edge().liveHost(shopsA1.toUpperCase())).toMatchObject({ storeId: t.storeA1, buildId: buildA1 })
     // Before its first publish a store has no build to serve.
     expect(await edge().liveHost(customA2)).toMatchObject({ kind: 'store', storeId: t.storeA2, buildId: null })
@@ -116,6 +116,38 @@ describe('the edge Worker’s host lookup', () => {
     } finally {
       await db.sql`update store_language set paused_by = null where store_id = ${t.storeA1} and language = 'hi-IN'`
       await db.sql`delete from market where id in ${db.sql(ids)}`
+    }
+  })
+
+  it('names the market path each country opens, a sub-market’s over its parent’s, from this store’s selling markets only (#2024)', async () => {
+    const market = async (storeId: string, name: string, prefix: string | null, countries: string[], o: { parent?: string; status?: string } = {}) =>
+      (await db.sql<{ id: string }[]>`insert into market (store_id, parent_id, name, countries, currency, language, web_mode, path_prefix, status)
+        values (${storeId}, ${o.parent ?? null}, ${name}, ${db.sql.json(countries)}, 'GBP', 'en-GB', ${prefix === null ? 'main' : 'path'}, ${prefix}, ${o.status ?? 'active'}) returning id`)[0]?.id ?? ''
+    await build(t.storeA1, '4.2.0')
+    await build(t.storeA2, '4.2.0')
+    const europe = await market(t.storeA1, 'Europe', 'eu', ['DE', 'FR', 'IT'])
+    const ids = [
+      europe,
+      // Sorts before its parent by path, and still wins for its own country.
+      await market(t.storeA1, 'Deutschland', 'at-de', ['DE'], { parent: europe }),
+      await market(t.storeA1, 'France', 'fr', ['FR'], { parent: europe, status: 'inactive' }),
+      await market(t.storeA1, 'Japan', null, ['JP']),
+      await market(t.storeA1, 'Canada', 'cart', ['CA']),
+      await market(t.storeA2, 'Netherlands', 'nl', ['NL']),
+    ]
+    try {
+      expect(await edge().liveHost(shopsA1)).toMatchObject({ marketPrefixes: ['at-de', 'eu'], countryMarkets: { DE: 'at-de', FR: 'eu', IT: 'eu' } })
+      const a1 = await edge().liveHost(shopsA1)
+      expect(a1.kind === 'store' && Object.keys(a1.countryMarkets ?? {}).sort()).toEqual(['DE', 'FR', 'IT'])
+      expect(await edge().liveHost(shopsA2)).toMatchObject({ marketPrefixes: ['nl'], countryMarkets: { NL: 'nl' } })
+      // Only a live build with the market dropdown opens a market by country; its paths work either way.
+      for (const [core, opens] of [['4.1.0', false], ['4.2.0-dev.7', true], ['4.10.0', true]] as const) {
+        await build(t.storeA2, core)
+        expect(await edge().liveHost(shopsA2), core).toMatchObject({ marketPrefixes: ['nl'], countryMarkets: opens ? { NL: 'nl' } : null })
+      }
+    } finally {
+      await db.sql`delete from market where id in ${db.sql(ids.slice(1))}`
+      await db.sql`delete from market where id = ${europe}`
     }
   })
 

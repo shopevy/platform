@@ -28,6 +28,11 @@ const choicesOf = (rows: readonly MarketRow[], languages: readonly string[]): Ma
   })
 }
 
+/** The edge opens the picked market at the main address from then on, over the shopper's country (LIVE-SHOP §5 step 4). */
+const rememberMarket = (href: string) => {
+  document.cookie = `df-market=${href}; path=/; max-age=31536000; samesite=lax; secure`
+}
+
 const unchanging = () => () => undefined
 
 /**
@@ -76,7 +81,17 @@ export const MarketPicker = ({ className }: { className?: string }) => {
         <ul id={listId} onMouseDown={(e) => e.preventDefault()}>
           {choices.map((c) => (
             <li key={c.id}>
-              <a href={c.href} aria-current={c === current ? 'true' : undefined} onClick={() => setOpen(false)}>
+              <a
+                href={c.href}
+                aria-current={c === current ? 'true' : undefined}
+                onClick={() => {
+                  rememberMarket(c.href)
+                  setOpen(false)
+                }}
+                onAuxClick={(e) => {
+                  if (e.button === 1) rememberMarket(c.href)
+                }}
+              >
                 {c.name}
               </a>
             </li>
