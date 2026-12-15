@@ -51,9 +51,9 @@ export const coreUpgradeNotes: readonly UpgradeNote[] = [
       "Search suggestions start from the first letter. It is core's, so no theme changes.",
     ].join('\n'),
     codemods: [
-      { kind: 'replace', paths: ['src/theme/pages/SearchPage.tsx'], find: '        <SearchField label={t(\'shop.search.label\')} placeholder={t(\'shop.search.placeholder\')} button={t(\'shop.search.button\')} value={search.query} onSearch={search.setQuery} suggest={4} className={styles.search} />\n', replace: '', onlyIf: { path: 'src/theme/components/Layout.tsx', holds: '<SearchField ' } },
-      { kind: 'replace', paths: ['src/theme/pages/SearchPage.tsx'], find: '        <SearchField label={t(\'shop.search.label\')} placeholder={t(\'shop.search.placeholder\')} button={t(\'shop.search.button\')} value={search.query} onSearch={search.setQuery} className={styles.search} />\n', replace: '', onlyIf: { path: 'src/theme/components/Layout.tsx', holds: '<SearchField ' } },
-      { kind: 'replace', paths: ['src/theme/pages/SearchPage.tsx'], find: 'Link, SearchField, useCollections', replace: 'Link, useCollections', unless: '<SearchField ' },
+      { kind: 'replace', paths: ['src/theme/pages/SearchPage.tsx'], find: '        <SearchField label={t(\'shop.search.label\')} placeholder={t(\'shop.search.placeholder\')} button={t(\'shop.search.button\')} value={search.query} onSearch={search.setQuery} suggest={4} className={styles.search} />\n', replace: '', onlyIf: { path: 'src/theme/components/Layout.tsx', holds: '<SearchField' } },
+      { kind: 'replace', paths: ['src/theme/pages/SearchPage.tsx'], find: '        <SearchField label={t(\'shop.search.label\')} placeholder={t(\'shop.search.placeholder\')} button={t(\'shop.search.button\')} value={search.query} onSearch={search.setQuery} className={styles.search} />\n', replace: '', onlyIf: { path: 'src/theme/components/Layout.tsx', holds: '<SearchField' } },
+      { kind: 'replace', paths: ['src/theme/pages/SearchPage.tsx'], find: 'Link, SearchField, useCollections', replace: 'Link, useCollections', unless: '<SearchField' },
     ],
   },
   // #2028: the sign-in pages' skeleton, numbered 4.3.0 until its release card.

@@ -114,9 +114,15 @@ describe('a Search page of every live version, upgraded to 5.0.0, leaves the sto
 
   it.each(cases)('$theme from $version', ({ version, files }) => {
     const once = applyCodemods(new Map(Object.entries(files)), notesBetween(version, '5.0.0').flatMap((n) => n.codemods))
-    const inHeader = (once.get(layout) ?? '').includes('<SearchField ')
+    const inHeader = (once.get(layout) ?? '').includes('<SearchField')
     expect((once.get(page) ?? '').includes('SearchField')).toBe(!inHeader)
     expect(applyCodemods(once, notesBetween('4.3.0', '5.0.0').flatMap((n) => n.codemods))).toEqual(once)
+  })
+
+  it('keeps the import of a page whose own search box is written over several lines', () => {
+    const own = "import { Link, SearchField, useCollections } from '@shopevy/storefront-core/theme'\n<SearchField\n  label=\"Find\"\n/>\n"
+    const theme = new Map([[page, own], [layout, '<SearchField\n  value=""\n/>\n']])
+    expect(applyCodemods(theme, notesBetween('4.3.0', '5.0.0').flatMap((n) => n.codemods)).get(page)).toBe(own)
   })
 })
 
