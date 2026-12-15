@@ -228,6 +228,25 @@ describe('Markets', () => {
     expect(hasText(renderer, 'United Kingdom added')).toBe(true)
   })
 
+  it.each([
+    ['de', new ApiError('PATH_TAKEN', 'x', { path: '/de', heldBy: 'language' }), '“de” is already used for German, one of your store’s languages. Choose another path.'],
+    ['products', new ApiError('PATH_TAKEN', 'x', { path: '/products', heldBy: 'core' }), '“products” is one of your shop’s own pages. Choose another path.'],
+    ['ae', new ApiError('DUPLICATE_PATH', 'x'), 'Another market already uses that web address.'],
+  ])('says why the path “%s” can’t be saved, keeps it, and stops once it changes', async (path, refusal, words) => {
+    const { renderer } = await editor('mk-us', {
+      'mutation SaveMarket': () => {
+        throw refusal
+      },
+    })
+
+    await type(renderer, 'Path, e.g. uk', path)
+    await click(renderer, 'Save market')
+    expect(hasText(renderer, words)).toBe(true)
+    expect((input(renderer, 'Path, e.g. uk').props as { value: string }).value).toBe(path)
+    await type(renderer, 'Path, e.g. uk', 'usa')
+    expect(hasText(renderer, words)).toBe(false)
+  })
+
   it('offers a new market no country another market already holds', async () => {
     const { renderer } = await editor(null, {}, 'Nordics')
 

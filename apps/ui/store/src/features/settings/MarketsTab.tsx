@@ -106,6 +106,14 @@ const inputOf = (d: MarketDraft) => {
 
 const refusalOf = refusalIn(words.refused)
 
+/** Why the API won't take this path, for under its box; null for a refusal about anything else. */
+const pathRefusal = (error: unknown, path: string): string | null => {
+  if (!isApiError(error)) return null
+  if (error.code === 'DUPLICATE_PATH') return words.refused.DUPLICATE_PATH
+  if (error.code !== 'PATH_TAKEN') return null
+  return error.details['heldBy'] === 'language' ? fill(words.pathHeld.language, { path, language: languageName(path) }) : fill(words.pathHeld.core, { path })
+}
+
 export interface MarketsTabProps {
   markets: readonly Market[]
   locale: StoreLocale
@@ -123,6 +131,8 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  /** The path the API refused and why; it stops showing once the path is another. */
+  const [refusedPath, setRefusedPath] = useState<{ path: string; text: string } | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
   const ro = !canEdit || busy
   const tops = markets.filter((m) => m.parentId === null)
@@ -137,6 +147,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
       setDraft(draftOfMarket(m))
       setTried(false)
       setFailure(null)
+      setRefusedPath(null)
     }
     if (dirty) setAsk({ title: words.leaveTitle, target: '', consequence: words.leaveBody, confirmLabel: words.discard, danger: true, onConfirm: go })
     else go()
@@ -154,6 +165,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
       onConfirm: (_, value) => {
         setDraft({ id: null, revision: null, name: (value ?? '').trim(), parentId: null, primary: false, active: true, countries: [], currency: loc.pricingCurrency ?? currencies[0] ?? '', language: loc.mainLanguage ?? languages[0] ?? '', adjust: '', webMode: 'path', pathPrefix: '', products: 'all', excluded: [], duties: 'none', dutyRate: '', dutyThreshold: '' })
         setTried(false)
+        setRefusedPath(null)
       },
     })
 
@@ -161,6 +173,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const run = async (work: () => Promise<string>, ofDraft = true) => {
     setBusy(true)
     setFailure(null)
+    setRefusedPath(null)
     try {
       onSaved(await work())
     } catch (error) {
@@ -180,7 +193,12 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
         } catch {
           setFailure(refusalOf(error))
         }
-      } else setFailure(refusalOf(error))
+      } else {
+        const path = draft?.pathPrefix ?? ''
+        const text = ofDraft ? pathRefusal(error, path.trim()) : null
+        if (text) setRefusedPath({ path, text })
+        else setFailure(refusalOf(error))
+      }
     } finally {
       setBusy(false)
     }
@@ -246,6 +264,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const set = (patch: Partial<MarketDraft>) => setDraft({ ...draft, ...patch })
   const parent = markets.find((m) => m.id === draft.parentId) ?? null
   const problem = marketProblem(draft, parent?.countries ?? null)
+  const pathProblem = tried && problem === 'path' ? words.problems.path : refusedPath?.path === draft.pathPrefix ? refusedPath.text : null
   const outsideParent = (c: string) => parent !== null && !parent.countries.includes(c)
   const related = (m: Market) => m.id === draft.id || m.parentId === draft.id || m.id === draft.parentId
   const taken = new Map(markets.filter((m) => !related(m)).flatMap((m) => m.countries.map((c) => [c, m.name] as const)))
@@ -419,7 +438,12 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
               <option>{onPath ? words.pathAddress : words.mainAddress}</option>
             </select>
             {onPath && (
-              <input aria-label={words.path} className="df-set-mono" value={draft.pathPrefix} readOnly={ro} maxLength={20} placeholder={words.placeholders.path} aria-invalid={tried && problem === 'path'} onChange={(e) => set({ pathPrefix: e.target.value.toLowerCase() })} />
+              <input aria-label={words.path} className="df-set-mono" value={draft.pathPrefix} readOnly={ro} maxLength={20} placeholder={words.placeholders.path} aria-invalid={pathProblem !== null} aria-describedby={pathProblem ? `${id}-path-problem` : undefined} onChange={(e) => set({ pathPrefix: e.target.value.toLowerCase() })} />
+            )}
+            {onPath && pathProblem && (
+              <p id={`${id}-path-problem`} className="df-set-problem" role="alert">
+                {pathProblem}
+              </p>
             )}
           </div>
         </section>
@@ -482,7 +506,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
           )}
         </section>
 
-        {tried && problem && (
+        {tried && problem && problem !== 'path' && (
           <p className="df-set-problem" role="alert">
             {words.problems[problem]}
           </p>

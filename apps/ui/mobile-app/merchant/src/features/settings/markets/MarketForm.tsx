@@ -27,6 +27,13 @@ import { bpsOf } from '../percent'
 import { ExcludedProducts } from './ExcludedProducts'
 import { blankMarket, draftOfMarket, isMarketDirty, marketInputOf, marketProblem, takenBy, type MarketDraft } from './marketDraft'
 
+/** Why the API won't take this path, for under its box; null for a refusal about anything else. */
+const pathRefusal = (error: unknown, path: string): string | null => {
+  if (isApiError(error, 'DUPLICATE_PATH')) return errorMessage(error, 'settingsMarkets')
+  if (!isApiError(error, 'PATH_TAKEN')) return null
+  return error.details['heldBy'] === 'language' ? t('settings.markets.pathHeld.language', { path, language: languageName(path, locale) }) : t('settings.markets.pathHeld.core', { path })
+}
+
 type Props = {
   client: ApiClient
   markets: readonly Market[]
@@ -51,6 +58,8 @@ export function MarketForm({ client, markets, loc, market, suggested, canEdit, n
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  /** The path the API refused and why; it stops showing once the path is another. */
+  const [refusedPath, setRefusedPath] = useState<{ path: string; text: string } | null>(null)
   const [deleting, setDeleting] = useState(false)
   const dirty = isMarketDirty(draft, start)
   const guard = useLeaveGuard(dirty && !saving)
@@ -61,6 +70,7 @@ export function MarketForm({ client, markets, loc, market, suggested, canEdit, n
   const tops = markets.filter((other) => other.parentId === null)
   const parent = markets.find((other) => other.id === draft.parentId) ?? null
   const problem = marketProblem(draft, parent?.countries ?? null)
+  const pathProblem = tried && problem === 'path' ? t('settings.markets.problems.path') : refusedPath?.path === draft.pathPrefix ? refusedPath.text : null
   const taken = takenBy(markets, draft)
   const outsideParent = (country: string) => parent !== null && !parent.countries.includes(country)
   // A sub-market picks from its parent's countries; any it already has outside them stay, marked, until they are taken out.
@@ -96,13 +106,16 @@ export function MarketForm({ client, markets, loc, market, suggested, canEdit, n
     if (problem !== null) return
     setSaving(true)
     setFailure(null)
+    setRefusedPath(null)
     try {
       const stored = await saveMarket(client, draft.id, draft.revision, marketInputOf(draft))
       feedback.toast({ message: t(draft.id === null ? 'settings.markets.created' : 'settings.markets.saved', { name: stored.name }) })
       guard.finish()
     } catch (error) {
       setSaving(false)
-      refused(error)
+      const text = pathRefusal(error, draft.pathPrefix.trim())
+      if (text) setRefusedPath({ path: draft.pathPrefix, text })
+      else refused(error)
     }
   }
 
@@ -176,7 +189,8 @@ export function MarketForm({ client, markets, loc, market, suggested, canEdit, n
               onChange={(webMode) => set({ webMode })}
               options={[{ value: draft.webMode, label: onPath ? t('settings.markets.pathAddress') : t('settings.markets.mainAddress') }]}
             />
-            {onPath ? <TextField label={t('settings.markets.path')} value={draft.pathPrefix} onChangeText={(pathPrefix) => set({ pathPrefix: pathPrefix.toLowerCase() })} placeholder={t('settings.markets.placeholders.path')} maxLength={20} editable={!off} code invalid={tried && problem === 'path'} help={tried && problem === 'path' ? t('settings.markets.problems.path') : t('settings.markets.webHelp')} /> : <Text style={[styles.help, { color: colors.muted }]}>{t('settings.markets.webHelp')}</Text>}
+            {onPath ? <TextField label={t('settings.markets.path')} value={draft.pathPrefix} onChangeText={(pathPrefix) => set({ pathPrefix: pathPrefix.toLowerCase() })} placeholder={t('settings.markets.placeholders.path')} maxLength={20} editable={!off} code invalid={pathProblem !== null} help={pathProblem ? undefined : t('settings.markets.webHelp')} /> : <Text style={[styles.help, { color: colors.muted }]}>{t('settings.markets.webHelp')}</Text>}
+            {onPath && pathProblem ? <Notice kind="error" text={pathProblem} /> : null}
           </SectionCard>
 
           <SectionCard title={t('settings.markets.productsTitle')}>
