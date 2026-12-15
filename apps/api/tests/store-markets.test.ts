@@ -158,7 +158,7 @@ describe('markets', () => {
     const drop = (id: string | undefined, who: Who = 'owner') => gql('mutation D($id: ID!) { deleteMarket(id: $id) }', who, { id })
     expect((await saveLanguages(['en-US', 'de-DE'], 'en-US')).data?.['saveLanguages']).toBe(true)
     try {
-      for (const path of ['de', 'de-de', 'en']) expect((await save(swiss(path))).errors?.[0]?.extensions, path).toMatchObject({ code: 'PATH_TAKEN', path: `/${path}`, heldBy: 'language' })
+      for (const path of ['de-de', 'de', 'en']) expect((await save(swiss(path))).errors?.[0]?.extensions, path).toMatchObject({ code: 'PATH_TAKEN', path: `/${path}`, heldBy: 'language' })
       expect((await save(swiss('products'))).errors?.[0]?.extensions).toMatchObject({ code: 'PATH_TAKEN', path: '/products', heldBy: 'core' })
       expect((await markets()).some((m) => m.name === 'Switzerland')).toBe(false)
       // One that isn't selling opens nowhere, so a path saved before this rule never stops it being switched off.
