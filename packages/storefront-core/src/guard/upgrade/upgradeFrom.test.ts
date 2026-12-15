@@ -92,3 +92,17 @@ describe('a cart view from before core 3.0.0, upgraded, names each line by its i
     expect(applyCodemods(once, codemods.filter((c) => c.kind === 'replace' && byVersion.includes(c.find))).get(cartView)).toBe(view)
   })
 })
+
+describe('a header of every live version, upgraded to 4.2.0, offers the market dropdown once', () => {
+  const layout = 'src/theme/components/Layout.tsx'
+  const cases = liveVersions.flatMap((version) => Object.entries(readFixture(version).themes).map(([theme, { files, media }]) => ({ version, theme, files, media })))
+
+  it.each(cases)('$theme from $version', async ({ version, files, media }) => {
+    const once = applyCodemods(new Map(Object.entries(files)), notesBetween(version, '4.2.0').flatMap((n) => n.codemods))
+    for (const text of ['<MarketPicker className={styles.market} />', '<MarketPicker className={styles.marketMenu} />', 'MarketPicker, PoweredBy, PreviewBanner, ']) expect((once.get(layout) ?? '').split(text)).toHaveLength(2)
+    expect(once.get('src/theme/components/styles/layout.tsx') ?? once.get('src/theme/styles/layout.module.css')).toContain('marketMenu')
+    expect(applyCodemods(once, notesBetween('4.1.0', '4.2.0').flatMap((n) => n.codemods))).toEqual(once)
+    const result = await validateTheme([...[...once].map(([path, content]) => ({ path, content })), ...media.map(image)], context)
+    expect(result.problems.map((p) => `${p.file ?? ''}:${p.line ?? ''} ${p.rule} ${p.message}`)).toEqual([])
+  })
+})

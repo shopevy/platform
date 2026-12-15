@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ConsentBanner, ConsentSettingsButton, Link, PoweredBy, PreviewBanner, SearchField, StoreLogo, useCart, useCollections, useMenu, useStorefront, useWishlist, type MenuItem } from '@shopevy/storefront-core/theme'
+import { ConsentBanner, ConsentSettingsButton, Link, MarketPicker, PoweredBy, PreviewBanner, SearchField, StoreLogo, useCart, useCollections, useMenu, useStorefront, useWishlist, type MenuItem } from '@shopevy/storefront-core/theme'
 import { Menu } from './interactive/Menu'
 import { NavItem } from './interactive/NavItem'
 import { layout as styles } from './styles/layout'
@@ -26,6 +26,7 @@ export const Layout = ({ children }: { children: ReactNode }) => {
             </Link>
             <SearchField label={t('common.tools.search')} placeholder={t('common.tools.searchPrompt')} button={t('common.tools.search')} value="" suggest={4} className={styles.search} />
             <div className={styles.tools}>
+              <MarketPicker className={styles.market} />
               <Link href="/account/" className={styles.tool}>
                 <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                   <circle cx="12" cy="8.5" r="3.8" />
@@ -76,6 +77,7 @@ export const Layout = ({ children }: { children: ReactNode }) => {
                   {t('common.nav.contact')}
                 </Link>
               </nav>
+              <MarketPicker className={styles.marketMenu} />
             </Menu>
           </div>
         </div>
