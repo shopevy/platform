@@ -10,6 +10,7 @@ import { registerAccounts } from './accounts'
 import { registerWishlist } from './wishlist'
 import { registerCheckout } from './checkout'
 import { registerOffers } from './offers'
+import { registerFastrr } from './fastrr'
 
 export type { ShopContext } from './access'
 
@@ -27,5 +28,6 @@ registerReminderLinks(shop, Cart)
 registerAccounts(shop)
 registerWishlist(shop, Summary)
 registerCheckout(shop, Address)
+registerFastrr(shop)
 
 export const shopSchema = secureSchema(shop.builder.toSchema(), shopPolicy)

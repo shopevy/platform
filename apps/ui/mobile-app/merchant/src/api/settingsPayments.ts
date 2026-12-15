@@ -39,3 +39,23 @@ export const connectKeys = async (client: ApiClient, provider: string, mode: Pay
 export const disconnectGateway = async (client: ApiClient, provider: string): Promise<void> => {
   await typedQuery(client)('mutation DisconnectGateway($p: String!) { disconnectGateway(provider: $p) }', z.object({ disconnectGateway: z.boolean().nullable() }), { p: provider })
 }
+
+// Shiprocket Checkout (Fastrr), beside the store's own checkout, India only (apps/api src/apis/store/fastrr.ts); its keys never come back.
+const fastrrSchema = z.object({ keyHint: z.string(), connectedAt: z.string(), webhookUrl: z.string() })
+export type FastrrConnection = z.infer<typeof fastrrSchema>
+
+export const loadFastrr = async (client: ApiClient): Promise<FastrrConnection | null> =>
+  (await typedQuery(client)('{ fastrrConnection { keyHint connectedAt webhookUrl } }', z.object({ fastrrConnection: fastrrSchema.nullable() }))).fastrrConnection
+
+/** Live keys (Shiprocket Checkout has no test mode), checked with it before they're kept; connecting again replaces them. */
+export const connectFastrr = async (client: ApiClient, apiKey: string, secretKey: string): Promise<void> => {
+  await typedQuery(client)(
+    'mutation ConnectFastrr($a: String!, $s: String!) { connectFastrr(apiKey: $a, secretKey: $s) }',
+    z.object({ connectFastrr: z.boolean().nullable() }),
+    { a: apiKey, s: secretKey },
+  )
+}
+
+export const disconnectFastrr = async (client: ApiClient): Promise<void> => {
+  await typedQuery(client)('mutation DisconnectFastrr { disconnectFastrr }', z.object({ disconnectFastrr: z.boolean().nullable() }))
+}

@@ -2,7 +2,7 @@ import { GraphQLError } from 'graphql'
 import { logEvent } from '#core/log'
 import type { Page } from '#core/paging'
 import type { PaymentStart } from '#core/payments'
-import { appPaymentInput, checkoutAudit, createCheckout, type AppPaymentInput, type CheckoutResult, type PaymentOption, type PlacedOrder, type ShopOrderRow, type ShopOrderSummaryRow } from '#engine/modules/checkout/index'
+import { appPaymentInput, checkoutAudit, createCheckout, type AppPaymentInput, type CheckoutDeps, type CheckoutResult, type PaymentOption, type PlacedOrder, type ShopOrderRow, type ShopOrderSummaryRow } from '#engine/modules/checkout/index'
 import { downloadUrl } from '#engine/modules/deliveries/index'
 import { invoiceLinkSeconds, invoiceUrl } from '#engine/modules/invoices/index'
 import { paymentModeOf, shopOf, stripeTaxOf, type ShopContext } from './access'
@@ -54,10 +54,11 @@ const appPaymentOf = (ctx: ShopContext, operation: string, input: { scheme: stri
   return parsed.data
 }
 
-const checkoutOf = async (ctx: ShopContext) => {
+/** What checking out needs from this request: Fastrr (./fastrr.ts) starts from the same. */
+export const checkoutDepsOf = async (ctx: ShopContext): Promise<CheckoutDeps> => {
   const { sql, shopper } = shopOf(ctx)
   const couriers = ctx.couriers ? await ctx.couriers.forStore(shopper.context.storeId) : null
-  return createCheckout({
+  return {
     sql,
     context: shopper.context,
     language: shopper.language,
@@ -75,8 +76,10 @@ const checkoutOf = async (ctx: ShopContext) => {
     secrets: ctx.secrets ?? null,
     // Cashfree and PhonePe send the shopper back to the storefront's order page, which asks confirmPayment (#313).
     returnUrl: (orderId) => `${ctx.origin}/order/${orderId}/`,
-  })
+  }
 }
+
+const checkoutOf = async (ctx: ShopContext) => createCheckout(await checkoutDepsOf(ctx))
 
 export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof registerCart>['Address']) => {
   const { builder, money, pageInfo } = shop

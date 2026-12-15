@@ -25,6 +25,7 @@ import { registerRiders } from './riders'
 import { registerStoreApps } from './storeApps'
 import { registerCustomerAccounts } from './customerAccounts'
 import { registerPayments } from './payments'
+import { registerFastrr } from './fastrr'
 import { registerOrders } from './orders'
 import { registerCustomers } from './customers'
 import { registerHome } from './home'
@@ -85,6 +86,7 @@ registerRiders(builder)
 registerStoreApps(builder)
 registerCustomerAccounts(builder)
 registerPayments(builder)
+registerFastrr(builder)
 const orders = registerOrders(builder)
 registerDispatch(builder)
 registerCustomers(builder, orders)

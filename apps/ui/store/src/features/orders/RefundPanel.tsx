@@ -2,7 +2,7 @@ import { minorOf } from '@dripfunnel/shared/format'
 import { useEffect, useId, useRef, useState } from 'react'
 import { refundReasons, type Order, type OrderReturn, type RefundInput, type RefundReason } from '../../api/order'
 import { fill, messages } from '../../messages'
-import { freeToReturn, leftInReturn, lineName, methodText, paidByHand } from './orderDetail'
+import { freeToReturn, leftInReturn, lineName, methodText, refundedByHand } from './orderDetail'
 import { moneyText, type OrdersAccess } from './orderView'
 import { Stepper } from './Stepper'
 
@@ -62,7 +62,7 @@ export const RefundPanel = ({ order, access, from, busy, error, onCancel, onRefu
     })
   }
 
-  const note = access.supplier ? words.noteSupplier : fill(paidByHand(order.paymentMethod) ? words.noteByHand : words.note, { method: methodText(order.paymentMethod) })
+  const note = access.supplier ? words.noteSupplier : fill(refundedByHand(order.paymentMethod) ? words.noteByHand : words.note, { method: methodText(order.paymentMethod) })
   const confirm = typeof typed === 'number' && typed > 0 && currency ? fill(words.confirmAmount, { amount: moneyText({ amount: String(typed), currency }) }) : words.confirmPicked
 
   return (

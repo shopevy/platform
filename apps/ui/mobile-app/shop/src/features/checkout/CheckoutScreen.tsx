@@ -14,6 +14,7 @@ import { AddressStep } from './AddressStep'
 import { Confirmation } from './Confirmation'
 import { ContactStep } from './ContactStep'
 import { DeliveryStep } from './DeliveryStep'
+import { FastrrCheckout } from './fastrr/FastrrCheckout'
 import { SummaryBar } from './OrderSummary'
 import { PaymentStep } from './PaymentStep'
 import { isSheetProvider } from './payments/env'
@@ -87,6 +88,7 @@ export function CheckoutScreen() {
     const next = () => go(steps[index + 1] ?? step)
     return (
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+        <FastrrCheckout />
         <Progress steps={steps} step={step} />
         {step === 'review' ? null : <SummaryBar cart={live} />}
         {notice ? (

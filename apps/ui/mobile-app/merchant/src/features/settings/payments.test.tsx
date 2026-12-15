@@ -127,6 +127,7 @@ describe('Payment setup', () => {
   const payments = (over: Handlers = {}, list: unknown[] = indiaGateways): Handlers => ({
     '{ gateways {': () => ({ gateways: list }),
     '{ storeInfo {': () => ({ storeInfo: info }),
+    '{ fastrrConnection {': () => ({ fastrrConnection: null }),
     ...over,
   })
   const typeKeys = async (renderer: ReactTestRenderer) => {
@@ -329,3 +330,101 @@ describe('Payment setup', () => {
   })
 })
 
+describe('Shiprocket Checkout', () => {
+  const connection = { keyHint: '7c2e', connectedAt: '2026-11-02T08:15:00Z', webhookUrl: 'https://hooks.shop.test/fastrr/acc-1' }
+  const payments = (over: Handlers = {}): Handlers => ({
+    '{ gateways {': () => ({ gateways: indiaGateways }),
+    '{ storeInfo {': () => ({ storeInfo: info }),
+    '{ fastrrConnection {': () => ({ fastrrConnection: null }),
+    ...over,
+  })
+  const connected = (over: Handlers = {}) => payments({ '{ fastrrConnection {': () => ({ fastrrConnection: connection }), ...over })
+
+  it('connects with its two live keys, both masked and trimmed, offering no test mode', async () => {
+    const { renderer, calls } = await show(<SettingsTabScreen tab="payments" />, payments({ 'mutation ConnectFastrr': () => ({ connectFastrr: true }) }))
+
+    expect(hasText(renderer, 'Shiprocket Checkout')).toBe(true)
+    await click(renderer, 'Connect Shiprocket Checkout')
+    expect(input(renderer, 'API key').props.secureTextEntry).toBe(true)
+    expect(input(renderer, 'Secret key').props.secureTextEntry).toBe(true)
+    await clickLast(renderer, 'Connect')
+    expect(hasText(renderer, 'Paste every key to connect.')).toBe(true)
+
+    expect(hasText(renderer, 'Test:')).toBe(false)
+    await type(renderer, 'API key', ' fastrr-api-1234 ')
+    await type(renderer, 'Secret key', 'fastrr-secret-5678')
+    await clickLast(renderer, 'Connect')
+
+    expect(asked(calls, 'mutation ConnectFastrr')[0]?.variables).toEqual({ a: 'fastrr-api-1234', s: 'fastrr-secret-5678' })
+    expect(hasText(renderer, 'Shiprocket Checkout connected')).toBe(true)
+    expect(hasText(renderer, 'fastrr-secret-5678')).toBe(false)
+  })
+
+  it('keeps what was typed when Shiprocket Checkout refuses the keys', async () => {
+    const { renderer } = await show(<SettingsTabScreen tab="payments" />, payments({ 'mutation ConnectFastrr': () => { throw new ApiError('KEYS_REFUSED', 'x') } }))
+
+    await click(renderer, 'Connect Shiprocket Checkout')
+    await type(renderer, 'API key', 'fastrr-api-1234')
+    await type(renderer, 'Secret key', 'fastrr-secret-5678')
+    await clickLast(renderer, 'Connect')
+
+    expect(hasText(renderer, 'The provider didn’t accept those keys.')).toBe(true)
+    expect(input(renderer, 'API key').props.value).toBe('fastrr-api-1234')
+  })
+
+  it('shows a connection by its mode, the key’s last four and the webhook address, never a key', async () => {
+    const { renderer } = await show(<SettingsTabScreen tab="payments" />, connected())
+
+    expect(hasText(renderer, 'Key ending ••••7c2e')).toBe(true)
+    expect(hasText(renderer, 'https://hooks.shop.test/fastrr/acc-1')).toBe(true)
+    expect(pressablesNamed(renderer, 'Manage Shiprocket Checkout')).toHaveLength(1)
+  })
+
+  it('disconnects only after saying what stops', async () => {
+    const { renderer, calls } = await show(<SettingsTabScreen tab="payments" />, connected({ 'mutation DisconnectFastrr': () => ({ disconnectFastrr: true }) }))
+
+    await click(renderer, 'Manage Shiprocket Checkout')
+    await click(renderer, 'Disconnect')
+    expect(hasText(renderer, 'Disconnect Shiprocket Checkout?')).toBe(true)
+    expect(hasText(renderer, 'Orders already placed aren’t affected')).toBe(true)
+    expect(asked(calls, 'mutation DisconnectFastrr')).toHaveLength(0)
+    await clickLast(renderer, 'Disconnect')
+
+    expect(asked(calls, 'mutation DisconnectFastrr')).toHaveLength(1)
+    expect(hasText(renderer, 'Shiprocket Checkout disconnected')).toBe(true)
+  })
+
+  it('says its own card couldn’t be read, keeps the rest, and reads again on request', async () => {
+    let fail = true
+    const { renderer, calls } = await show(
+      <SettingsTabScreen tab="payments" />,
+      payments({
+        '{ fastrrConnection {': () => {
+          if (fail) throw new ApiError('NO_RESPONSE', 'x')
+          return { fastrrConnection: connection }
+        },
+      }),
+    )
+
+    expect(hasText(renderer, 'Your Shiprocket Checkout connection couldn’t be read.')).toBe(true)
+    expect(hasText(renderer, 'Razorpay')).toBe(true)
+    fail = false
+    await click(renderer, 'Try again')
+    expect(asked(calls, '{ fastrrConnection {')).toHaveLength(2)
+    expect(hasText(renderer, 'Key ending ••••7c2e')).toBe(true)
+  })
+
+  it('offers nothing to change in a read-only store', async () => {
+    const { renderer } = await show(<SettingsTabScreen tab="payments" />, connected(), { client: fakeClient({ state: readOnlyState }) })
+
+    expect(hasText(renderer, 'Key ending ••••7c2e')).toBe(true)
+    expect(pressablesNamed(renderer, 'Manage Shiprocket Checkout')).toHaveLength(0)
+  })
+
+  it('isn’t offered outside India', async () => {
+    const { renderer, calls } = await show(<SettingsTabScreen tab="payments" />, payments(usStore))
+
+    expect(hasText(renderer, 'Shiprocket Checkout')).toBe(false)
+    expect(asked(calls, '{ fastrrConnection {')).toHaveLength(0)
+  })
+})

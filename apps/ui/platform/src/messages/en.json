@@ -2329,6 +2329,7 @@
       "colours": "Colours",
       "coloursHint": "The primary colour paints the header and side bar; the accent is the buttons and highlights.",
       "presets": {
+        "midnightViolet": "Midnight Ink and Violet",
         "sapling": "Dark Blue and Yellow Sapling",
         "desertSun": "Dark Blue and Desert Sun",
         "aqua": "Deep Aqua and Aqua Blue"
@@ -3107,6 +3108,41 @@
       "NO_COUNTRY": "Shopevy needs your company’s country first. Ask your partner manager to add it.",
       "NO_PDF": "This invoice has no PDF yet. Try again later."
     },
+    "providers": {
+      "title": "How merchants pay",
+      "lede": "For each currency your plans are priced in, choose whether merchants pay through your Razorpay or your Stripe account. Shopevy never holds the money.",
+      "loading": "Loading how merchants pay",
+      "error": "We couldn’t load how merchants pay",
+      "errorBody": "Nothing was changed. Try again in a moment.",
+      "retry": "Try again",
+      "none": "Price a plan to choose how merchants pay for it.",
+      "names": {
+        "razorpay": "Razorpay",
+        "stripe": "Stripe"
+      },
+      "through": "Paid through {provider}",
+      "paying": {
+        "one": "{count} store pays this way now",
+        "other": "{count} stores pay this way now"
+      },
+      "switchTo": "Switch to {provider}",
+      "connectFirst": "Connect {provider} below to switch to it.",
+      "confirmTitle": "Take {currency} through {provider}?",
+      "moves": {
+        "one": "{count} store pays in {currency} through {from} now. Its subscription there is cancelled at the end of the period it paid for, with nothing refunded, and its Owners are emailed to choose their plan again and pay through {provider}. Until they do, it stays on its plan to the end of that period. New payments in {currency} go through {provider} from now.",
+        "other": "{count} stores pay in {currency} through {from} now. Their subscriptions there are cancelled at the end of the period they paid for, with nothing refunded, and their Owners are emailed to choose their plan again and pay through {provider}. Until they do, each stays on its plan to the end of that period. New payments in {currency} go through {provider} from now."
+      },
+      "noMoves": "No store pays in {currency} through {from} now. New payments in {currency} go through {provider} from now.",
+      "cancel": "Cancel",
+      "switchedToast": "Merchants now pay in {currency} through {provider}.",
+      "failed": "That didn’t go through. Nothing was changed. Try again.",
+      "ownersAndFinance": "Only Owners and Finance change how merchants pay.",
+      "refusals": {
+        "INVALID_INPUT": "That choice isn’t one we can save. Reload the page and try again.",
+        "NOT_FOUND": "None of your plans is priced in that currency any more. Reload the page.",
+        "NOT_CONNECTED": "Connect that account below first, so merchants have somewhere to pay."
+      }
+    },
     "razorpay": {
       "title": "Razorpay account",
       "lede": "Your merchants pay their plan into your own Razorpay account, by card or UPI AutoPay, renewed automatically. Shopevy never holds the money.",
@@ -3169,7 +3205,7 @@
     },
     "stripe": {
       "title": "Stripe account",
-      "lede": "Merchants on a plan in any currency other than INR pay it into your own Stripe account by card, renewed automatically. Plans in INR go through Razorpay. Shopevy never holds the money.",
+      "lede": "Merchants on a plan in a currency you take through Stripe (How merchants pay, above) pay it into your own Stripe account by card, renewed automatically. Shopevy never holds the money.",
       "loading": "Loading your Stripe account",
       "error": "We couldn’t load your Stripe account",
       "errorBody": "Nothing was changed. Try again in a moment.",

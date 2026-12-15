@@ -1,4 +1,4 @@
-import type { Gateway } from '../../../api/settingsPayments'
+import type { FastrrConnection, Gateway } from '../../../api/settingsPayments'
 
 export type KeyName = 'keyId' | 'keySecret' | 'webhookSecret' | 'appId' | 'secretKey' | 'clientId' | 'clientSecret' | 'clientVersion' | 'webhookUsername' | 'webhookPassword' | 'webhookId'
 
@@ -45,6 +45,9 @@ export const actionsFor = (gateway: Gateway): GatewayAction[] => {
   if (isConnected(gateway)) return [...(keyFields[gateway.provider] ? (['changeKeys'] as const) : []), 'disconnect']
   return gateway.connectable ? ['connect'] : []
 }
+
+/** Shiprocket Checkout's two keys, as Razorpay's are pasted: connect, then change keys and disconnect once connected. */
+export const fastrrActions = (connection: FastrrConnection | null): GatewayAction[] => (connection ? ['changeKeys', 'disconnect'] : ['connect'])
 
 /** The typed values as the API's key input: every field the provider has, trimmed. */
 export const keysOf = (provider: string, values: Readonly<Partial<Record<KeyName, string>>>): Record<string, string> =>

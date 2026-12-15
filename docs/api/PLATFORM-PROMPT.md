@@ -508,7 +508,9 @@ Design each module's responsibilities, tables, public API, events and invariants
   order part. ACCESS.md §7.3 owns the rules; DATA-MODEL.md owns the tables.
 - **Payments**: provider adapters (the first release's seven: Stripe, PayPal, Razorpay, Cashfree,
   PhonePe, cash on delivery, bank transfer, §8) using each merchant's own
-  credentials, encrypted at rest; webhooks idempotent; refunds. **Vendor payouts, decided
+  credentials, encrypted at rest; webhooks idempotent; refunds. **Shiprocket Checkout** (fastrr, India, built
+  2026-12-14) is an optional second checkout beside the store's own: the engine prices and freezes the cart, Fastrr
+  takes the shopper's details and payment, and its order places ours (THIRD-PARTY-ACCESS §3.1). **Vendor payouts, decided
   2026-10-02**: not in the platform for now; a per-store supplier ledger, settled outside
   (ACCESS.md §7.3 owns the rule, DATA-MODEL.md §2.2 names the table); a marketplace model is later.
 - **Shipping**: methods, zones, the charge strategies (free, fixed, the courier's rate passed

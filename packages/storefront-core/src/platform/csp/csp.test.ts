@@ -27,6 +27,16 @@ describe('storeCsp', () => {
     expect(directive(csp, 'trusted-types')).toBe('trusted-types df-core default')
   })
 
+  it('lets a store with Shiprocket Checkout load its script and styles and frame its window, live and test', () => {
+    const fastrr = 'https://checkout-ui.shiprocket.com'
+    const csp = storeCsp({ ...store, analytics: [], payments: ['fastrr'] }, { scripts: [], styles: ["'sha256-def='"] })
+    expect(directive(csp, 'script-src')).toBe(`script-src 'self' https://assets.webpreview.store ${fastrr}`)
+    expect(directive(csp, 'style-src')).toBe(`style-src 'self' https://assets.webpreview.store 'sha256-def=' ${fastrr}`)
+    expect(directive(csp, 'frame-src')).toBe(`frame-src ${fastrr}`)
+    expect(directive(csp, 'connect-src')).toBe("connect-src 'self'")
+    expect(storeCsp(store, none)).not.toContain('shiprocket')
+  })
+
   it('lets the checkout and account pages frame Pin on map, and changes nothing else on any page', () => {
     const hashes = { scripts: ["'sha256-abc='"], styles: ["'sha256-def='"] }
     const pinned = { ...store, mapsFrameOrigin: 'https://hooks.dripfunnel.ai' }

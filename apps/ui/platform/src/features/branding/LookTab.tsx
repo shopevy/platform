@@ -64,7 +64,7 @@ const Swatches = ({ primary, accent }: { primary: string; accent: string }) => (
   </span>
 )
 
-// A choice of three themes (§8.1); colours saved before the themes stay until one is picked.
+// A choice of themes (§8.1); colours saved before the themes stay until one is picked.
 const ColourPresets = ({ primary, accent, disabled, onPick }: { primary: string; accent: string; disabled: boolean; onPick: (colours: { primary: string; accent: string }) => void }) => {
   const picked = presetOf(primary, accent)
   return (

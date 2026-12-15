@@ -116,7 +116,7 @@ export interface OrderSnapshot {
   deliveryWarehouseId: string | null
   tax: { amount: bigint; inclusive: boolean }
   /** Each offer taken, named as shoppers see it (OFFERS fact 13); `discount` is their sum, delivery's included. */
-  discounts: readonly { promotionId: string; codeId: string | null; label: string; amount: bigint }[]
+  discounts: readonly { promotionId: string | null; codeId: string | null; label: string; amount: bigint }[]
   discount: bigint
   subtotal: bigint
   total: bigint

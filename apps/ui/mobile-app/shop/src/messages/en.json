@@ -526,6 +526,17 @@
       "done": "Continue shopping",
       "viewOrder": "View order"
     },
+    "fastrr": {
+      "title": "Shiprocket Checkout",
+      "lead": "Use your saved addresses and pay in a few taps.",
+      "action": "Checkout with Shiprocket",
+      "or": "Or check out below",
+      "methodUnavailable": "This cart can’t be paid with Shiprocket Checkout. Check out below instead.",
+      "ageRequired": "This cart has something you must be 18 or over to buy. Confirm your age above, then try again.",
+      "ageConfirm": "I confirm I’m 18 or over",
+      "unavailable": "Shiprocket Checkout isn’t available right now. Check out below instead.",
+      "failed": "Shiprocket Checkout didn’t open. Nothing was charged. Try again, or check out below."
+    },
     "refused": {
       "toCart": "Back to your cart",
       "toStep": "Go back and fix it"
@@ -559,6 +570,10 @@
     "notFound": {
       "title": "We can’t find this order",
       "body": "It may belong to another account, or to a phone this order was not placed on."
+    },
+    "confirming": {
+      "title": "Confirming your order…",
+      "body": "Your payment went through. Your order shows here in a moment: don’t pay again."
     },
     "itemsTitle": "Items",
     "quantity": "Quantity {count}",

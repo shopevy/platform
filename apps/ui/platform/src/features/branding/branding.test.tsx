@@ -47,12 +47,12 @@ const view = (props: Partial<BrandingProps> = {}, role: PartnerRole = 'partner-o
 }
 
 describe('Branding', () => {
-  it('shows the look with the three colour themes, and the preview in the partner’s own variables only', async () => {
+  it('shows the look with every colour theme, and the preview in the partner’s own variables only', async () => {
     const html = await view()
     const text = textOf(html)
     expect(text).toContain(words.look.productName)
     for (const preset of brandPresets) expect(text).toContain(words.look.presets[preset.key])
-    expect(html.match(/<input type="radio"[^>]*name="brand-preset"/g)).toHaveLength(3)
+    expect(html.match(/<input type="radio"[^>]*name="brand-preset"/g)).toHaveLength(brandPresets.length)
     expect(html).not.toMatch(/type="color"/)
     expect(text).toContain(words.preview.frame)
     expect(html).toContain(`aria-label="${words.preview.deviceLabel}"`)
@@ -87,7 +87,8 @@ describe('Branding', () => {
 
   it('marks the picked theme, previews it, and offers Publish with how many stores it affects', async () => {
     const original = draftOf(northstarBranding['partner-owner'])
-    const [, desertSun] = brandPresets
+    const desertSun = brandPresets.find((preset) => preset.key === 'desertSun')
+    if (!desertSun) throw new Error('desertSun preset missing')
     const draft = { ...original, look: { ...original.look, primary: desertSun.primary, accent: desertSun.accent.toLowerCase() } }
     expect(presetOf(draft.look.primary, draft.look.accent)?.key).toBe('desertSun')
     expect(isDirty(draft, original)).toBe(true)

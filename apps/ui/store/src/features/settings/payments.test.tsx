@@ -14,7 +14,7 @@ import { settingsSearch } from './settingsSearch'
 
 const w = messages.settings.payments
 
-const pay = vi.hoisted(() => ({ loadGateways: vi.fn(), turnOnMethod: vi.fn(), connectKeys: vi.fn(), connectStripe: vi.fn(), finishStripeConnect: vi.fn(), disconnectGateway: vi.fn() }))
+const pay = vi.hoisted(() => ({ loadGateways: vi.fn(), turnOnMethod: vi.fn(), connectKeys: vi.fn(), connectStripe: vi.fn(), finishStripeConnect: vi.fn(), disconnectGateway: vi.fn(), loadFastrr: vi.fn(), connectFastrr: vi.fn(), disconnectFastrr: vi.fn() }))
 vi.mock('../../api/payments', () => pay)
 const settings = vi.hoisted(() => ({ loadStoreInfo: vi.fn(), loadLocale: vi.fn() }))
 vi.mock('../../api/settings', () => settings)
@@ -59,7 +59,8 @@ const show = async (search: string, { acting = owner, readOnly = false, strict =
 beforeEach(() => {
   pay.loadGateways.mockResolvedValue(india)
   settings.loadStoreInfo.mockResolvedValue({ country: 'IN' })
-  for (const fn of [pay.turnOnMethod, pay.connectKeys, pay.finishStripeConnect, pay.disconnectGateway]) fn.mockResolvedValue(undefined)
+  for (const fn of [pay.turnOnMethod, pay.connectKeys, pay.finishStripeConnect, pay.disconnectGateway, pay.connectFastrr, pay.disconnectFastrr]) fn.mockResolvedValue(undefined)
+  pay.loadFastrr.mockResolvedValue(null)
   pay.connectStripe.mockResolvedValue('https://connect.stripe.com/oauth/authorize?client_id=ca_1&state=s')
 })
 
@@ -287,5 +288,107 @@ describe('the ways paid later', () => {
     await settle()
     expect(region(w.otherTitle).getByRole('alert').textContent).toBe(w.refused.LAST_METHOD)
     expect(region(w.gatewaysTitle).queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('Shiprocket Checkout', () => {
+  const f = w.fastrr
+  const card = () => region(f.title)
+  const connection = { keyHint: '7c2e', connectedAt: '2026-11-02T08:15:00Z', webhookUrl: 'https://hooks.example.com/fastrr/a1' }
+  const type = (label: string, value: string) => fireEvent.change(dialog().getByLabelText(label), { target: { value } })
+
+  it('connects with its two live keys, the secret masked, offering no test mode', async () => {
+    await show('tab=payments')
+    expect(card().getByText(f.status.off)).toBeTruthy()
+    fireEvent.click(card().getByRole('button', { name: 'Connect Shiprocket Checkout' }))
+    expect((dialog().getByLabelText(f.fields.secretKey) as HTMLInputElement).type).toBe('password')
+    expect((dialog().getByRole('button', { name: w.connect }) as HTMLButtonElement).disabled).toBe(true)
+    type(f.fields.apiKey, ' fastrr-api-1234 ')
+    type(f.fields.secretKey, 'fastrr-secret-5678')
+    expect(dialog().queryByLabelText(w.keysMode)).toBeNull()
+    fireEvent.click(dialog().getByRole('button', { name: w.connect }))
+    await settle()
+    expect(pay.connectFastrr).toHaveBeenCalledWith('fastrr-api-1234', 'fastrr-secret-5678')
+    expect(screen.getByText(f.connected)).toBeTruthy()
+  })
+
+  it('keeps a refusal in the dialog with what was typed', async () => {
+    pay.connectFastrr.mockRejectedValueOnce(new ApiError('KEYS_REFUSED', 'refused'))
+    await show('tab=payments')
+    fireEvent.click(card().getByRole('button', { name: 'Connect Shiprocket Checkout' }))
+    type(f.fields.apiKey, 'fastrr-api-1234')
+    type(f.fields.secretKey, 'fastrr-secret-5678')
+    fireEvent.click(dialog().getByRole('button', { name: w.connect }))
+    await settle()
+    expect(dialog().getByRole('alert').textContent).toBe(f.refused.KEYS_REFUSED)
+    expect((dialog().getByLabelText(f.fields.apiKey) as HTMLInputElement).value).toBe('fastrr-api-1234')
+  })
+
+  it('shows a connection, the key’s last four and the webhook address to paste, never a key', async () => {
+    pay.loadFastrr.mockResolvedValue(connection)
+    const write = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true })
+    await show('tab=payments')
+    expect(card().getByText(f.status.live)).toBeTruthy()
+    expect(card().getByText('Key ending ••••7c2e')).toBeTruthy()
+    expect(card().getByText(f.webhook)).toBeTruthy()
+    fireEvent.click(card().getByRole('button', { name: f.copyName }))
+    await settle()
+    expect(write).toHaveBeenCalledWith('https://hooks.example.com/fastrr/a1')
+    expect(card().getByText(f.copied)).toBeTruthy()
+    expect(card().getByRole('button', { name: 'Change Shiprocket Checkout’s keys' })).toBeTruthy()
+  })
+
+  it('disconnects after restating what stops', async () => {
+    pay.loadFastrr.mockResolvedValue(connection)
+    await show('tab=payments')
+    fireEvent.click(card().getByRole('button', { name: 'Disconnect Shiprocket Checkout' }))
+    expect(dialog().getByText(f.disconnectBody)).toBeTruthy()
+    fireEvent.click(dialog().getByRole('button', { name: w.disconnect }))
+    await settle()
+    expect(pay.disconnectFastrr).toHaveBeenCalled()
+    expect(screen.getByText('Shiprocket Checkout disconnected')).toBeTruthy()
+  })
+
+  it('says a disconnect refusal on its own card', async () => {
+    pay.loadFastrr.mockResolvedValue(connection)
+    pay.disconnectFastrr.mockRejectedValueOnce(new ApiError('SUPPORT_SESSION', 'support'))
+    await show('tab=payments')
+    fireEvent.click(card().getByRole('button', { name: 'Disconnect Shiprocket Checkout' }))
+    fireEvent.click(dialog().getByRole('button', { name: w.disconnect }))
+    await settle()
+    expect(card().getByRole('alert').textContent).toBe(f.refused.SUPPORT_SESSION)
+    expect(region(w.gatewaysTitle).queryByRole('alert')).toBeNull()
+  })
+
+  it('says when its connection can’t be read, and reads again on Try again', async () => {
+    pay.loadFastrr.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(null)
+    await show('tab=payments')
+    expect(card().getByText(f.error)).toBeTruthy()
+    expect(region(w.gatewaysTitle).getByText('Razorpay')).toBeTruthy()
+    fireEvent.click(card().getByRole('button', { name: f.retry }))
+    await settle()
+    expect(card().getByRole('button', { name: 'Connect Shiprocket Checkout' })).toBeTruthy()
+  })
+
+  it('offers nothing to change on a read-only store', async () => {
+    pay.loadFastrr.mockResolvedValue(connection)
+    await show('tab=payments', { readOnly: true })
+    expect(card().getByText('Key ending ••••7c2e')).toBeTruthy()
+    expect(card().queryAllByRole('button', { name: /Connect|Disconnect|Change/ })).toHaveLength(0)
+  })
+
+  it('reads nothing without payments.configure', async () => {
+    await show('tab=payments', { acting: { ...owner, permissions: ['settings'] } })
+    expect(card().getByText(f.denied)).toBeTruthy()
+    expect(pay.loadFastrr).not.toHaveBeenCalled()
+  })
+
+  it('isn’t offered outside India', async () => {
+    pay.loadGateways.mockResolvedValue(us)
+    settings.loadStoreInfo.mockResolvedValue({ country: 'US' })
+    await show('tab=payments')
+    expect(screen.queryByRole('region', { name: f.title })).toBeNull()
+    expect(pay.loadFastrr).not.toHaveBeenCalled()
   })
 })

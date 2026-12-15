@@ -1,9 +1,11 @@
 import { Linking } from 'react-native'
+import { act } from 'react-test-renderer'
 import { ApiError } from '@dripfunnel/mobile-shared/graphql'
 import { t } from '../../messages'
-import { fakeShop, hasText, press, render, texts } from '../../testing/harness'
+import { fakeShop, flush, hasText, press, render, texts } from '../../testing/harness'
 import { deliveryRead, orderRead, rider } from '../../testing/orders'
 import { OrderScreen } from './OrderScreen'
+import { confirmEveryMs, confirmLimitMs } from './useConfirming'
 
 jest.setTimeout(60_000)
 
@@ -132,5 +134,54 @@ describe('an order', () => {
     expect(hasText(failing, t('states.error.title'))).toBe(true)
     const offline = await render(<OrderScreen orderId="o-1" />, fakeShop(() => { throw new ApiError('NO_RESPONSE', 'x') }, { signedIn: true }))
     expect(hasText(offline, t('states.offline.title'))).toBe(true)
+  })
+})
+
+describe('an order just paid through Shiprocket Checkout', () => {
+  // A clock the test moves by hand: each wait ends only when the test moves it on.
+  const manualClock = () => {
+    let now = 0
+    const waiting: (() => void)[] = []
+    return {
+      clock: { now: () => now, wait: () => new Promise<void>((resolve) => void waiting.push(resolve)) },
+      tick: async (ms: number) => {
+        now += ms
+        await act(async () => waiting.splice(0).forEach((resolve) => resolve()))
+        await flush()
+      },
+    }
+  }
+  const missing = { order: null, store: { timeZone: null } }
+
+  it('says it is confirming while the order is not placed yet, and shows it once it is', async () => {
+    const { clock, tick } = manualClock()
+    let placed = false
+    const screen = await render(<OrderScreen orderId="o-1" confirming clock={clock} />, fakeShop(() => (placed ? orderRead() : missing), { signedIn: true }))
+    expect(hasText(screen, t('orders.confirming.title'))).toBe(true)
+    expect(hasText(screen, t('orders.notFound.title'))).toBe(false)
+    await tick(confirmEveryMs)
+    expect(hasText(screen, t('orders.confirming.title'))).toBe(true)
+    placed = true
+    await tick(confirmEveryMs)
+    expect(hasText(screen, t('orders.confirming.title'))).toBe(false)
+    expect(hasText(screen, t('orders.order', { number: 'ORD-1005' }))).toBe(true)
+  })
+
+  it('is not found once the wait is over with no order', async () => {
+    const { clock, tick } = manualClock()
+    const shop = fakeShop(() => missing, { signedIn: true })
+    const screen = await render(<OrderScreen orderId="o-1" confirming clock={clock} />, shop)
+    const asked = shop.requests.length
+    await tick(confirmEveryMs)
+    expect(shop.requests.length).toBeGreaterThan(asked)
+    await tick(confirmLimitMs)
+    expect(hasText(screen, t('orders.confirming.title'))).toBe(false)
+    expect(hasText(screen, t('orders.notFound.title'))).toBe(true)
+  })
+
+  it('is not found at once when it was not just paid', async () => {
+    const screen = await render(<OrderScreen orderId="o-1" />, fakeShop(() => missing, { signedIn: true }))
+    expect(hasText(screen, t('orders.confirming.title'))).toBe(false)
+    expect(hasText(screen, t('orders.notFound.title'))).toBe(true)
   })
 })

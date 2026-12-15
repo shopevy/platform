@@ -45,3 +45,23 @@ export const finishStripeConnect = async (key: string): Promise<void> => {
 export const disconnectGateway = async (provider: string): Promise<void> => {
   await query('mutation D($p: String!) { disconnectGateway(provider: $p) }', z.object({ disconnectGateway: z.boolean() }), { p: provider })
 }
+
+// Shiprocket Checkout (Fastrr), beside the store's own checkout (apps/api/src/apis/store/fastrr.ts).
+const fastrrSchema = z.object({ keyHint: z.string(), connectedAt: z.string(), webhookUrl: z.string() })
+export type FastrrConnection = z.infer<typeof fastrrSchema>
+
+/** The store's Shiprocket Checkout connection, or null when it isn't connected; the keys never come back. */
+export const loadFastrr = async (): Promise<FastrrConnection | null> =>
+  (await query('{ fastrrConnection { keyHint connectedAt webhookUrl } }', z.object({ fastrrConnection: fastrrSchema.nullable() }))).fastrrConnection
+
+/** Live keys (Shiprocket Checkout has no test mode), checked with it before they're kept; connecting again replaces them. */
+export const connectFastrr = async (apiKey: string, secretKey: string): Promise<void> => {
+  await query('mutation C($a: String!, $s: String!) { connectFastrr(apiKey: $a, secretKey: $s) }', z.object({ connectFastrr: z.boolean() }), {
+    a: apiKey,
+    s: secretKey,
+  })
+}
+
+export const disconnectFastrr = async (): Promise<void> => {
+  await query('mutation { disconnectFastrr }', z.object({ disconnectFastrr: z.boolean() }))
+}

@@ -1,5 +1,5 @@
 import type { Order, OrderLine, OrderPart } from '../../api/order'
-import { addressText, allLeft, awaitingPayment, canRefundNow, canShipNow, eventText, freeToReturn, leftInReturn, leftToShip, nothingSent, returnable, suppliersOf } from './orderDetail'
+import { addressText, allLeft, awaitingPayment, canRefundNow, canShipNow, eventText, freeToReturn, leftInReturn, leftToShip, nothingSent, refundedByHand, returnable, suppliersOf } from './orderDetail'
 
 const money = (amount: string) => ({ amount, currency: 'INR' })
 
@@ -70,6 +70,13 @@ describe('what is left to ship', () => {
 })
 
 describe('whether an order can ship, be paid, cancelled or refunded', () => {
+  it('records a refund given back by hand for cash, a transfer and Shiprocket Checkout, never a card', () => {
+    expect(refundedByHand('cod')).toBe(true)
+    expect(refundedByHand('bank_transfer')).toBe(true)
+    expect(refundedByHand('fastrr')).toBe(true)
+    expect(refundedByHand('razorpay')).toBe(false)
+  })
+
   it('ships only an order that has gone through: not a test, a cancelled one, an unpaid card one or a refunded one', () => {
     expect(canShipNow(order())).toBe(true)
     expect(canShipNow(order({ test: true }))).toBe(false)

@@ -5,7 +5,7 @@ import type { SecretBox } from '#auth/secretBox'
 import type { AiProvider } from '#db/schema/saas'
 import { stripePlanBilling, type StripeApi, type StripePlanBilling } from '#integrations/stripe/index'
 import type { StoreBillingStripe } from '#integrations/stripe/subscriptions'
-import { createPartnerBillingService, createPartnerRazorpayService, createPartnerStripeService } from '#saas/billing/index'
+import { createPartnerBillingService, createPartnerPlanProvidersService, createPartnerRazorpayService, createPartnerStripeService } from '#saas/billing/index'
 import { razorpayBilling, type RazorpayBilling } from '#integrations/payments/index'
 import { createPartnerActivityService } from '#saas/partnerActivity/index'
 import { createPartnerBrandingService } from '#saas/partnerBranding/index'
@@ -71,7 +71,7 @@ export interface PlatformContextDeps {
 const checkAiKey = (provider: AiProvider, key: string): Promise<KeyCheck | null> =>
   provider === 'anthropic' ? checkAnthropicKey(key) : openaiChat(key).validateCredentials()
 
-export const signedOutContext: PlatformContext = { caller: null, console: null, plans: null, branding: null, stores: null, storeActions: null, dashboard: null, domains: null, credentials: null, googleSignIn: null, sms: null, whatsapp: null, maps: null, profile: null, activity: null, team: null, reports: null, support: null, billing: null, razorpay: null, stripeBilling: null }
+export const signedOutContext: PlatformContext = { caller: null, console: null, plans: null, branding: null, stores: null, storeActions: null, dashboard: null, domains: null, credentials: null, googleSignIn: null, sms: null, whatsapp: null, maps: null, profile: null, activity: null, team: null, reports: null, support: null, billing: null, razorpay: null, stripeBilling: null, planProviders: null }
 
 /** Every Platform API service for the caller, whichever kind it is (#243). */
 export const platformContextFor = (caller: PartnerCaller | null, { secrets, stripe, stripePublishableKey = null, localHosts = false, aiOauth = null, sessionId = null, billingStripe = null, checkSms = checkSmsAccount, checkWhatsApp = checkMetaWhatsAppAccount, checkMaps = async () => ({ status: 'unavailable' }), ourSms = async () => ({}), ourWhatsApp = async () => null, hooksHost = 'hooks.localhost', razorpay = razorpayBilling(), stripePlan = stripePlanBilling(), ...base }: PlatformContextDeps): PlatformContext => {
@@ -100,5 +100,6 @@ export const platformContextFor = (caller: PartnerCaller | null, { secrets, stri
     billing: createPartnerBillingService({ ...deps, stripe, publishableKey: stripePublishableKey }),
     razorpay: createPartnerRazorpayService({ ...deps, secrets, api: razorpay, hooksHost }),
     stripeBilling: createPartnerStripeService({ ...deps, secrets, stripe: stripePlan, hooksHost }),
+    planProviders: createPartnerPlanProvidersService(deps),
   }
 }

@@ -9,7 +9,7 @@ import { Switch } from '../common/Switch'
 import { TextField } from '../common/TextField'
 import { FormSheet } from '../settings/FormSheet'
 import { PickerField } from '../settings/PickerField'
-import { freeToReturn, leftInReturn, paidByHand } from './orderDetail'
+import { freeToReturn, leftInReturn, refundedByHand } from './orderDetail'
 import { methodText, moneyText } from './orderView'
 import { PickLines } from './PickLines'
 import { pickedCount, pickedLines, type PickRow } from './picks'
@@ -51,7 +51,7 @@ export function RefundSheet({ order, from, client, onClose, onDone }: Props) {
   return (
     <FormSheet
       title={t('orders.detail.refund.title')}
-      body={t(paidByHand(order.paymentMethod) ? 'orders.detail.refund.noteByHand' : 'orders.detail.refund.note', { method })}
+      body={t(refundedByHand(order.paymentMethod) ? 'orders.detail.refund.noteByHand' : 'orders.detail.refund.note', { method })}
       confirm={goodwill !== null && currency !== null ? t('orders.detail.refund.confirmAmount', { amount: moneyText({ amount: goodwill, currency }) }) : t('orders.detail.refund.confirmPicked')}
       context="orders"
       onClose={onClose}

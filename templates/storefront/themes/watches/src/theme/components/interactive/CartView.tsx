@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { clsx } from 'clsx'
-import { CodeField, EditAnswers, Image, LineAnswers, Link, OrderSummary, Price, useAvailableOffers, useCart, useStorefront, type CartLine } from '@shopevy/storefront-core/theme'
+import { CodeField, EditAnswers, FastrrButton, Image, LineAnswers, Link, OrderSummary, Price, useAvailableOffers, useCart, useStorefront, type CartLine } from '@shopevy/storefront-core/theme'
 import { Notice } from '../Notice'
 import { Retry } from './Retry'
 import { shop } from '../styles/shop'
@@ -228,6 +228,7 @@ export const CartView = () => {
               {t('shop.cart.checkout')}
             </Link>
           )}
+          {blocked ? null : <FastrrButton className={clsx(shop.secondary, styles.checkout)} errorClassName={styles.problem} />}
         </aside>
       </div>
     </section>

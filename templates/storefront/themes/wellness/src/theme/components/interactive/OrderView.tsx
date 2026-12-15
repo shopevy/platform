@@ -17,6 +17,13 @@ export const OrderView = ({ inAccount = false }: { inAccount?: boolean }) => {
   const { locale, t } = useStorefront()
   const page = useOrder()
 
+  if (page.awaitingOrder) {
+    return (
+      <section className={shop.page} aria-busy="true">
+        <Notice main title={t('order.confirming')} lead={t('order.confirmingLead')} />
+      </section>
+    )
+  }
   if (page.status === 'loading') {
     return (
       <section className={shop.page} aria-busy="true">
