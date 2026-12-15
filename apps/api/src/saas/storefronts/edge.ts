@@ -13,7 +13,7 @@ export type EdgeState = 'open' | 'suspended' | 'offline'
 
 export type LiveHost =
   | { kind: 'none' }
-  | { kind: 'store'; storeId: string; partnerId: string; buildId: string | null; state: EdgeState; name: string; language: string; indexNowKey: string; primaryHost: string | null; temporary: boolean; marketPrefixes: string[] }
+  | { kind: 'store'; storeId: string; partnerId: string; buildId: string | null; state: EdgeState; name: string; language: string; indexNowKey: string; primaryHost: string | null; temporary: boolean; marketPrefixes: string[]; countryMarkets: Record<string, string> }
 
 const stateOf = (row: EdgeHostRow): EdgeState => {
   switch (row.status) {
@@ -36,8 +36,11 @@ export const lookupLiveHost = async (sql: postgres.Sql, rawHost: string, options
   const row = await withSystemScope(sql, (tx) => selectEdgeHost(tx, parsed.host, options.shopDomain))
   if (!row) return { kind: 'none' }
   // A prefix that is core's own segment or a language code stays theirs, so `/products/` and `/hi/` keep working.
-  const marketPrefixes = row.market_prefixes.filter((p) => pathHolder('page', p, { customPaths: [], languages: row.languages, marketPrefixes: [] }) === null)
-  return { kind: 'store', storeId: row.store_id, partnerId: row.partner_id, buildId: row.live_build_id, state: stateOf(row), name: row.name, language: row.main_language, indexNowKey: row.indexnow_key, primaryHost: row.primary_host, temporary: row.plan_paused, marketPrefixes }
+  const markets = row.market_paths.filter((m) => pathHolder('page', m.prefix, { customPaths: [], languages: row.languages, marketPrefixes: [] }) === null)
+  const marketPrefixes = markets.map((m) => m.prefix).sort()
+  // A sub-market comes after its parent, so it takes the countries they share (LIVE-SHOP §5 step 4).
+  const countryMarkets = Object.fromEntries(markets.flatMap((m) => m.countries.map((c) => [c, m.prefix])))
+  return { kind: 'store', storeId: row.store_id, partnerId: row.partner_id, buildId: row.live_build_id, state: stateOf(row), name: row.name, language: row.main_language, indexNowKey: row.indexnow_key, primaryHost: row.primary_host, temporary: row.plan_paused, marketPrefixes, countryMarkets }
 }
 
 /** The newest renamed addresses the edge holds per store; an older one answers the build's fallback (decided on #484). */

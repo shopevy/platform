@@ -70,6 +70,19 @@ describe('the market dropdown', () => {
     expect(links()).toEqual([])
   })
 
+  it('remembers the market picked, the primary one included, so the edge opens it at the main address (#2024)', async () => {
+    const saved = vi.spyOn(document, 'cookie', 'set')
+    await show([home, uk])
+    for (const [name, value] of [['United Kingdom', '/uk/'], ['Home', '/']] as const) {
+      fireEvent.click(toggle() as HTMLElement)
+      const link = screen.getByRole('link', { name })
+      link.addEventListener('click', (e) => e.preventDefault())
+      fireEvent.click(link)
+      expect(saved).toHaveBeenLastCalledWith(`df-market=${value}; path=/; max-age=31536000; samesite=lax; secure`)
+    }
+    saved.mockRestore()
+  })
+
   it('draws nothing with one market, or when the others have no address of their own', async () => {
     await show([home])
     expect(toggle()).toBeNull()

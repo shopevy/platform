@@ -16,7 +16,7 @@ const buildB = '00000000-0000-4000-8000-0000000000b1'
 const hostA = 'a.shops.acme.example'
 const hostB = 'www.b-shop.example'
 const folder = (store: string, build: string) => `stores/${store}/builds/${build}/`
-const store = (storeId: string, buildId: string | null, state: 'open' | 'suspended' | 'offline' = 'open', name = 'Shop', primaryHost: string | null = null, temporary = false, marketPrefixes: string[] = []): LiveHost => ({ kind: 'store', storeId, partnerId: partner, buildId, state, name, language: 'en', indexNowKey: storeId.replace(/-/g, ''), primaryHost, temporary, marketPrefixes })
+const store = (storeId: string, buildId: string | null, state: 'open' | 'suspended' | 'offline' = 'open', name = 'Shop', primaryHost: string | null = null, temporary = false, marketPrefixes: string[] = [], countryMarkets: Record<string, string> = {}): LiveHost => ({ kind: 'store', storeId, partnerId: partner, buildId, state, name, language: 'en', indexNowKey: storeId.replace(/-/g, ''), primaryHost, temporary, marketPrefixes, countryMarkets })
 
 const objects = {
   [`${folder(storeA, build1)}index.html`]: { body: 'A one', contentType: 'text/html', cacheControl: 'no-cache', csp: "script-src 'sha256-x'" },
@@ -154,6 +154,63 @@ describe('the live site', () => {
     expect(await text(`https://${hostA}/about/`)).toBe('A about')
   })
 
+  describe('the main address, by the shopper’s country (#2024)', () => {
+    const visit = async (href: string, { country, cookie, agent = 'Mozilla/5.0', method = 'GET' }: { country?: string; cookie?: string; agent?: string; method?: string } = {}) => {
+      const request = new Request(href, { method, headers: { 'user-agent': agent, ...(cookie === undefined ? {} : { cookie }) } })
+      if (country !== undefined) Object.defineProperty(request, 'cf', { value: { country } })
+      const response = await route(request, env, deps)
+      await settle()
+      return [response.status, response.headers.get('location')]
+    }
+    const home = `https://${hostA}/`
+    const stays = [200, null]
+    beforeEach(() => edge.hosts.set(hostA, store(storeA, build1, 'open', 'Shop', null, false, ['eu', 'uk'], { GB: 'uk', DE: 'eu' })))
+
+    it('opens the market the country is in, keeping the query, in an answer no cache keeps', async () => {
+      expect(await visit(home, { country: 'GB' })).toEqual([302, '/uk/'])
+      expect(await visit(`${home}?utm_source=ad&gclid=1`, { country: 'DE' })).toEqual([302, '/eu/?utm_source=ad&gclid=1'])
+      expect(await visit(home, { country: 'GB', method: 'HEAD' })).toEqual([302, '/uk/'])
+      const request = new Request(home)
+      Object.defineProperty(request, 'cf', { value: { country: 'GB' } })
+      expect((await route(request, env, deps)).headers.get('cache-control')).toBe('private, no-store')
+      // The redirect is never what the next shopper gets.
+      expect(await visit(home, { country: 'IN' })).toEqual(stays)
+    })
+
+    it('stays for a country in no market with a path, and for an unknown one', async () => {
+      for (const country of ['IN', 'T1', 'XX', '', 'constructor', undefined]) expect(await visit(home, country === undefined ? {} : { country }), country).toEqual(stays)
+    })
+
+    it('opens the market picked before over the country, and stays once the primary one was picked', async () => {
+      expect(await visit(home, { country: 'GB', cookie: 'a=1; df-market=/eu/; b=2' })).toEqual([302, '/eu/'])
+      expect(await visit(home, { country: 'IN', cookie: 'df-market=/uk/' })).toEqual([302, '/uk/'])
+      expect(await visit(home, { country: 'GB', cookie: 'df-market=/' })).toEqual(stays)
+    })
+
+    it('goes by the country when the picked market is gone or the cookie is nonsense, never off the host', async () => {
+      for (const value of ['/us/', '//evil.example/', '/uk/../x/', '/\\evil.example/', 'uk', '']) {
+        expect(await visit(home, { country: 'GB', cookie: `df-market=${value}` }), value).toEqual([302, '/uk/'])
+        expect(await visit(home, { country: 'IN', cookie: `df-market=${value}` }), value).toEqual(stays)
+      }
+      expect(await visit(home, { country: 'IN', cookie: 'xdf-market=/uk/' })).toEqual(stays)
+    })
+
+    it('leaves every other page as it is', async () => {
+      expect(await visit(`https://${hostA}/about/`, { country: 'GB' })).toEqual(stays)
+      expect(await visit(`https://${hostA}/uk/`, { country: 'DE', cookie: 'df-market=/eu/' })).toEqual(stays)
+    })
+
+    it('leaves crawlers, link previews and the check after a publish on the main address', async () => {
+      for (const agent of ['Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Mozilla/5.0 (compatible; bingbot/2.0)', 'facebookexternalhit/1.1', 'Shopevy-PostDeployCheck/1']) expect(await visit(home, { country: 'GB', agent }), agent).toEqual(stays)
+    })
+
+    it('opens no market on another store’s host, nor with a lookup that names no countries', async () => {
+      expect(await visit(`https://${hostB}/`, { country: 'GB', cookie: 'df-market=/uk/' })).toEqual(stays)
+      edge.hosts.set(hostA, { ...store(storeA, build1, 'open', 'Shop', null, false, ['uk']), countryMarkets: undefined } as unknown as LiveHost)
+      expect(await visit(home, { country: 'GB' })).toEqual(stays)
+    })
+  })
+
   it('answers a renamed product’s old address with the store’s recorded 301, from its list cached like the lookup', async () => {
     edge.renamed.set(storeA, [
       { from: '/en-in/products/old-mug', to: '/en-in/products/blue-mug', everyLanguage: false },
@@ -254,5 +311,7 @@ describe('the live site', () => {
     expect(parseLiveHost(answer)).toMatchObject({ marketPrefixes: [] })
     expect(parseLiveHost({ ...answer, marketPrefixes: ['uk', 'eu-west'] })).toMatchObject({ marketPrefixes: ['uk', 'eu-west'] })
     for (const bad of [['UK'], ['u/k'], ['..'], [''], 'uk', [7]]) expect(() => parseLiveHost({ ...answer, marketPrefixes: bad })).toThrow(EdgeAnswerInvalid)
+    expect(parseLiveHost(answer)).toMatchObject({ countryMarkets: {} })
+    for (const bad of [{ gb: 'uk' }, { GB: '//x' }, { GB: 7 }, ['uk'], 'GB', null]) expect(() => parseLiveHost({ ...answer, countryMarkets: bad })).toThrow(EdgeAnswerInvalid)
   })
 })

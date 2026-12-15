@@ -161,11 +161,31 @@ const serveStore = async (request: Request, url: URL, store: Store, deps: Deps):
   // plan paused, for now only (#1843).
   if (store.primaryHost !== null && url.hostname !== store.primaryHost) return new Response(null, { status: store.temporary ? 302 : 301, headers: { location: `https://${store.primaryHost}${url.pathname}${url.search}` } })
   if (store.buildId === null) return page('missing', 404, { language: store.language })
+  const home = url.pathname === '/' ? marketHomeFor(request, store) : null
+  // Each shopper's own answer, so no cache may keep it for another.
+  if (home) return new Response(null, { status: 302, headers: { location: `${home}${url.search}`, 'cache-control': 'private, no-store' } })
   const live = { ...store, buildId: store.buildId }
   const { market, inBuild } = marketPathOf(url, store)
   const rel = relativeKey(inBuild.pathname)
   if (rel === null) return page('missing', 404, { language: store.language })
   return (await buildObject(url.hostname, live, rel, deps)) ?? missing(inBuild, live, deps, market)
+}
+
+// Crawlers and link previews keep the main address, and so does our own check after a publish (edgeProbe.ts).
+const automated = /bot\b|crawl|spider|slurp|facebookexternalhit|postdeploycheck/i
+
+/**
+ * The market's home page the main address opens for this shopper (LIVE-SHOP §5 step 4), or null to stay: the market they
+ * picked in core's `MarketPicker` (`df-market`, that market's home path), else the one their country is in.
+ */
+const marketHomeFor = (request: Request, store: Store): string | null => {
+  if (automated.test(request.headers.get('user-agent') ?? '')) return null
+  const picked = /(?:^|;\s*)df-market=(\/[^;\s]*)/.exec(request.headers.get('cookie') ?? '')?.[1]
+  if (picked === '/') return null
+  const remembered = store.marketPrefixes.find((p) => picked === `/${p}/`)
+  const country = request.cf && 'country' in request.cf ? String(request.cf.country) : ''
+  const prefix = remembered ?? (Object.hasOwn(store.countryMarkets, country) ? store.countryMarkets[country] : undefined)
+  return prefix && store.marketPrefixes.includes(prefix) ? `/${prefix}/` : null
 }
 
 /** `/uk/products/x/` on a store with a UK market at `uk` is the build's `/products/x/`; the page itself picks the market (ARCHITECTURE §3.1). */

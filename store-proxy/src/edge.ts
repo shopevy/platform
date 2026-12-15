@@ -2,7 +2,7 @@
 
 export type LiveHost =
   | { kind: 'none' }
-  | { kind: 'store'; storeId: string; partnerId: string; buildId: string | null; state: 'open' | 'suspended' | 'offline'; name: string; language: string; indexNowKey: string; primaryHost: string | null; temporary: boolean; marketPrefixes: string[] }
+  | { kind: 'store'; storeId: string; partnerId: string; buildId: string | null; state: 'open' | 'suspended' | 'offline'; name: string; language: string; indexNowKey: string; primaryHost: string | null; temporary: boolean; marketPrefixes: string[]; countryMarkets: Record<string, string> }
 
 export type PreviewAccess = { ok: true; storeId: string; userId: string; epoch: number; folder: string | null } | { ok: false }
 
@@ -31,6 +31,11 @@ const isId = (value: unknown): value is string => typeof value === 'string' && /
 // The folder names R2 keys under the store's prefix, so it must be one plain name (PREVIEW.md §3).
 // A market's own path (`uk`), as the API saves it; the edge serves the build under it (LIVE-SHOP §5 step 4).
 const isMarketPrefix = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,19}$/.test(value)
+// Which of those paths serves each country (`GB` → `uk`); an API from before #2024 sends none: no country opens a market then.
+const isCountryMarkets = (value: unknown): value is Record<string, string> => {
+  const v = record(value)
+  return v !== null && !Array.isArray(value) && Object.keys(v).length <= 300 && Object.entries(v).every(([country, prefix]) => /^[A-Z]{2}$/.test(country) && isMarketPrefix(prefix))
+}
 const isFolder = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(value)
 
 // A redirect target must be a plain lowercase hostname, never something that would rewrite the location's meaning.
@@ -59,7 +64,8 @@ export const parseLiveHost = (value: unknown): LiveHost => {
     // An API from before #1843 sends none: a permanent redirect then.
     (v['temporary'] === undefined || typeof v['temporary'] === 'boolean') &&
     // An API from before #1953 sends none: no market path then.
-    (v['marketPrefixes'] === undefined || (Array.isArray(v['marketPrefixes']) && v['marketPrefixes'].length <= 200 && (v['marketPrefixes'] as unknown[]).every(isMarketPrefix)))
+    (v['marketPrefixes'] === undefined || (Array.isArray(v['marketPrefixes']) && v['marketPrefixes'].length <= 200 && (v['marketPrefixes'] as unknown[]).every(isMarketPrefix))) &&
+    (v['countryMarkets'] === undefined || isCountryMarkets(v['countryMarkets']))
   )
     return {
       kind: 'store',
@@ -73,6 +79,7 @@ export const parseLiveHost = (value: unknown): LiveHost => {
       primaryHost: isHost(v['primaryHost']) ? v['primaryHost'] : null,
       temporary: v['temporary'] === true,
       marketPrefixes: Array.isArray(v['marketPrefixes']) ? (v['marketPrefixes'] as string[]) : [],
+      countryMarkets: isCountryMarkets(v['countryMarkets']) ? v['countryMarkets'] : {},
     }
   throw new EdgeAnswerInvalid('liveHost')
 }
