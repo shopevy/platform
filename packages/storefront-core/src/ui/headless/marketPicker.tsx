@@ -88,7 +88,9 @@ export const MarketPicker = ({ className }: { className?: string }) => {
                   rememberMarket(c.href)
                   setOpen(false)
                 }}
-                onAuxClick={() => rememberMarket(c.href)}
+                onAuxClick={(e) => {
+                  if (e.button === 1) rememberMarket(c.href)
+                }}
               >
                 {c.name}
               </a>

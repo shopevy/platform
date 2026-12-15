@@ -499,9 +499,11 @@ What the edge Worker does on each request to a storefront host.
    market with a 302 (`private, no-store`, the query kept). The market they last picked in the dropdown wins: core keeps its
    home path (`/uk/`, or `/` for the primary) for a year in the first-party cookie `df-market`, which counts only when it is
    one of the store's own. Otherwise it is the market their country (`request.cf.country`) is in, from the lookup's
-   `countryMarkets`: active markets with their own path, a sub-market before its parent. Any other country stays on the
+   `countryMarkets`: active markets with their own path, a sub-market winning over its parent. Any other country stays on the
    primary market; "Everywhere else" isn't used. Crawlers, link previews and the post-deploy check, told by their user
    agent, stay on the main address, which is the canonical one.
+   None of this happens until the store's live build has core 4.2.0, the first with the dropdown: `countryMarkets` is null
+   before that, and again after a rollback to an older core.
 5. **The file is passed through untouched**, with headers set from the build: the CSP (built
    from fixed hashes, never a fresh nonce), the cache rules, and the redirects the build
    recorded (renamed products' 301s, ARCHITECTURE §8).

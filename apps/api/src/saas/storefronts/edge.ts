@@ -1,6 +1,7 @@
 import type postgres from 'postgres'
 import { parseHostname } from '#core/hostname'
 import { isUuid } from '#core/ids'
+import { isNewerVersion } from '#core/semver'
 import { withSystemScope } from '#db/scoped/index'
 import { pathHolder } from '#engine/modules/content/index'
 import { selectEdgeHost, selectRedirects, type EdgeHostRow } from '#db/scoped/storefrontEdge'
@@ -13,7 +14,10 @@ export type EdgeState = 'open' | 'suspended' | 'offline'
 
 export type LiveHost =
   | { kind: 'none' }
-  | { kind: 'store'; storeId: string; partnerId: string; buildId: string | null; state: EdgeState; name: string; language: string; indexNowKey: string; primaryHost: string | null; temporary: boolean; marketPrefixes: string[]; countryMarkets: Record<string, string> }
+  | { kind: 'store'; storeId: string; partnerId: string; buildId: string | null; state: EdgeState; name: string; language: string; indexNowKey: string; primaryHost: string | null; temporary: boolean; marketPrefixes: string[]; countryMarkets: Record<string, string> | null }
+
+// The first core with the market dropdown, its dev releases included: without one a redirected shopper has no way back (#2024).
+const marketPickerCore = '4.2.0-dev.0'
 
 const stateOf = (row: EdgeHostRow): EdgeState => {
   switch (row.status) {
@@ -39,7 +43,8 @@ export const lookupLiveHost = async (sql: postgres.Sql, rawHost: string, options
   const markets = row.market_paths.filter((m) => pathHolder('page', m.prefix, { customPaths: [], languages: row.languages, marketPrefixes: [] }) === null)
   const marketPrefixes = markets.map((m) => m.prefix).sort()
   // A sub-market comes after its parent, so it takes the countries they share (LIVE-SHOP §5 step 4).
-  const countryMarkets = Object.fromEntries(markets.flatMap((m) => m.countries.map((c) => [c, m.prefix])))
+  const hasPicker = row.live_core_version !== null && !isNewerVersion(marketPickerCore, row.live_core_version)
+  const countryMarkets = hasPicker ? Object.fromEntries(markets.flatMap((m) => m.countries.map((c) => [c, m.prefix]))) : null
   return { kind: 'store', storeId: row.store_id, partnerId: row.partner_id, buildId: row.live_build_id, state: stateOf(row), name: row.name, language: row.main_language, indexNowKey: row.indexnow_key, primaryHost: row.primary_host, temporary: row.plan_paused, marketPrefixes, countryMarkets }
 }
 

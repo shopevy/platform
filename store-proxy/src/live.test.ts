@@ -16,7 +16,7 @@ const buildB = '00000000-0000-4000-8000-0000000000b1'
 const hostA = 'a.shops.acme.example'
 const hostB = 'www.b-shop.example'
 const folder = (store: string, build: string) => `stores/${store}/builds/${build}/`
-const store = (storeId: string, buildId: string | null, state: 'open' | 'suspended' | 'offline' = 'open', name = 'Shop', primaryHost: string | null = null, temporary = false, marketPrefixes: string[] = [], countryMarkets: Record<string, string> = {}): LiveHost => ({ kind: 'store', storeId, partnerId: partner, buildId, state, name, language: 'en', indexNowKey: storeId.replace(/-/g, ''), primaryHost, temporary, marketPrefixes, countryMarkets })
+const store = (storeId: string, buildId: string | null, state: 'open' | 'suspended' | 'offline' = 'open', name = 'Shop', primaryHost: string | null = null, temporary = false, marketPrefixes: string[] = [], countryMarkets: Record<string, string> | null = {}): LiveHost => ({ kind: 'store', storeId, partnerId: partner, buildId, state, name, language: 'en', indexNowKey: storeId.replace(/-/g, ''), primaryHost, temporary, marketPrefixes, countryMarkets })
 
 const objects = {
   [`${folder(storeA, build1)}index.html`]: { body: 'A one', contentType: 'text/html', cacheControl: 'no-cache', csp: "script-src 'sha256-x'" },
@@ -204,6 +204,12 @@ describe('the live site', () => {
       for (const agent of ['Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Mozilla/5.0 (compatible; bingbot/2.0)', 'facebookexternalhit/1.1', 'Shopevy-PostDeployCheck/1']) expect(await visit(home, { country: 'GB', agent }), agent).toEqual(stays)
     })
 
+    it('stays, whatever was picked before, on a store whose live build has no market dropdown', async () => {
+      edge.hosts.set(hostA, store(storeA, build1, 'open', 'Shop', null, false, ['uk'], null))
+      expect(await visit(home, { country: 'GB' })).toEqual(stays)
+      expect(await visit(home, { country: 'IN', cookie: 'df-market=/uk/' })).toEqual(stays)
+    })
+
     it('opens no market on another store’s host, nor with a lookup that names no countries', async () => {
       expect(await visit(`https://${hostB}/`, { country: 'GB', cookie: 'df-market=/uk/' })).toEqual(stays)
       edge.hosts.set(hostA, { ...store(storeA, build1, 'open', 'Shop', null, false, ['uk']), countryMarkets: undefined } as unknown as LiveHost)
@@ -311,7 +317,8 @@ describe('the live site', () => {
     expect(parseLiveHost(answer)).toMatchObject({ marketPrefixes: [] })
     expect(parseLiveHost({ ...answer, marketPrefixes: ['uk', 'eu-west'] })).toMatchObject({ marketPrefixes: ['uk', 'eu-west'] })
     for (const bad of [['UK'], ['u/k'], ['..'], [''], 'uk', [7]]) expect(() => parseLiveHost({ ...answer, marketPrefixes: bad })).toThrow(EdgeAnswerInvalid)
-    expect(parseLiveHost(answer)).toMatchObject({ countryMarkets: {} })
-    for (const bad of [{ gb: 'uk' }, { GB: '//x' }, { GB: 7 }, ['uk'], 'GB', null]) expect(() => parseLiveHost({ ...answer, countryMarkets: bad })).toThrow(EdgeAnswerInvalid)
+    expect(parseLiveHost(answer)).toMatchObject({ countryMarkets: null })
+    expect(parseLiveHost({ ...answer, countryMarkets: null })).toMatchObject({ countryMarkets: null })
+    for (const bad of [{ gb: 'uk' }, { GB: '//x' }, { GB: 7 }, ['uk'], 'GB']) expect(() => parseLiveHost({ ...answer, countryMarkets: bad })).toThrow(EdgeAnswerInvalid)
   })
 })

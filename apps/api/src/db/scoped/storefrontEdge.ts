@@ -12,6 +12,8 @@ export interface EdgeHostRow {
   status: 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled' | 'closed'
   selling_out: boolean
   live_build_id: string | null
+  /** The storefront-core version the live build was made with. */
+  live_core_version: string | null
   indexnow_key: string
   /** Every other address of the store redirects here (SAAS §8). */
   primary_host: string | null
@@ -26,6 +28,7 @@ export interface EdgeHostRow {
 export const selectEdgeHost = async (tx: ScopedSql, host: string, shopDomain: string | null): Promise<EdgeHostRow | null> => {
   const rows = await tx<EdgeHostRow[]>`
     select s.id as store_id, s.partner_id, s.name, s.main_language, s.status, f.live_build_id, f.indexnow_key,
+      (select r.core_version from publish_run r where r.id = f.live_build_id and r.store_id = s.id) as live_core_version,
       ${primaryHostOf(tx, shopDomain)} as primary_host,
       coalesce((select json_agg(json_build_object('prefix', m.path_prefix, 'countries', m.countries) order by m.parent_id is not null, m.path_prefix) from market m
         where m.store_id = s.id and m.web_mode = 'path' and m.path_prefix is not null and m.status = 'active' and m.deleted_at is null), '[]'::json) as market_paths,

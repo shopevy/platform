@@ -179,7 +179,7 @@ const automated = /bot\b|crawl|spider|slurp|facebookexternalhit|postdeploycheck/
  * picked in core's `MarketPicker` (`df-market`, that market's home path), else the one their country is in.
  */
 const marketHomeFor = (request: Request, store: Store): string | null => {
-  if (automated.test(request.headers.get('user-agent') ?? '')) return null
+  if (store.countryMarkets === null || automated.test(request.headers.get('user-agent') ?? '')) return null
   const picked = /(?:^|;\s*)df-market=(\/[^;\s]*)/.exec(request.headers.get('cookie') ?? '')?.[1]
   if (picked === '/') return null
   const remembered = store.marketPrefixes.find((p) => picked === `/${p}/`)
