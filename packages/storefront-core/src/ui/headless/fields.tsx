@@ -2,12 +2,12 @@
 
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { inMarket } from '../../platform/browser/market'
-import { navigate, useStoreHref } from '../../platform/browser/router'
+import { navigate, useLocation, useStoreHref } from '../../platform/browser/router'
 import { Image } from '../../platform/media/media'
 import { useStorefront } from '../../platform/store/context'
 import type { ProductCard } from '../../products/summary'
 import { Price } from '../../sealed/components'
-import { minSuggestLength, useSuggestions } from '../../search/suggest'
+import { useSuggestions } from '../../search/suggest'
 
 // The form controls a theme skins (ARCHITECTURE §2.1 `ui/headless`): a theme may not write <form>, <input> or <select>
 // (§3.4), so core renders them, unstyled, with the theme's classes and words.
@@ -42,6 +42,7 @@ type SearchFieldProps = Styled & {
   label: string
   placeholder?: string
   button: string
+  /** The words in the box; when empty on the Search page, those searched for, so a header's box keeps them. */
   value: string
   /** Where the words go; the Search page (`/search/?q=…`) when left out. */
   onSearch?: (words: string) => void
@@ -50,8 +51,11 @@ type SearchFieldProps = Styled & {
 }
 
 /** A search box that hands its words over on submit; the page's own search runs there, nothing is posted. */
-export const SearchField = ({ suggest, onSearch = toSearchPage, ...props }: SearchFieldProps) =>
-  suggest ? <SuggestingSearch {...props} onSearch={onSearch} first={suggest} /> : <PlainSearch {...props} onSearch={onSearch} />
+export const SearchField = ({ suggest, onSearch = toSearchPage, value, ...props }: SearchFieldProps) => {
+  const { path, query } = useLocation()
+  const words = value || (path === '/search/' ? (query.get('q') ?? '').trim() : '')
+  return suggest ? <SuggestingSearch {...props} value={words} onSearch={onSearch} first={suggest} /> : <PlainSearch {...props} value={words} onSearch={onSearch} />
+}
 
 const toSearchPage = (words: string) => navigate(`/search/?q=${encodeURIComponent(words.trim())}`)
 
@@ -97,7 +101,7 @@ const SuggestingSearch = ({ label, placeholder, button, value, onSearch, classNa
     setActive(-1)
   }, [found.status, found.words, found.products])
 
-  const listed = open && shown.words !== '' && words.trim().length >= minSuggestLength
+  const listed = open && shown.words !== '' && words.trim() !== ''
   const optionCount = listed ? shown.products.length + (shown.products.length ? 1 : 0) : 0
   const optionId = (i: number) => `${id}-option-${i}`
   const search = (q: string) => {

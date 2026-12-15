@@ -47,9 +47,6 @@
     "title": "Search the shop",
     "lead": "Find a product by its name or type.",
     "results": "Results for \"{query}\"",
-    "label": "Search products",
-    "placeholder": "What are you looking for?",
-    "button": "Search",
     "none": "No products match \"{query}\"",
     "noneLead": "Check the spelling, try a shorter word, or browse a collection."
   },

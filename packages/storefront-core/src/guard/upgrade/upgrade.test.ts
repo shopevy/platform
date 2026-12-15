@@ -70,6 +70,15 @@ describe('the codemods', () => {
     expect(after.get('src/theme/components/Card.tsx')).toContain('{ PriceTag }')
   })
 
+  it('edits only a theme whose `onlyIf` file holds the text', () => {
+    const mod: Codemod = { kind: 'replace', paths: ['src/theme/pages/A.tsx'], find: 'old', replace: 'new', onlyIf: { path: 'src/theme/components/B.tsx', holds: '<Box ' } }
+    expect(codemodSchema.parse(mod)).toEqual(mod)
+    const edited = (header: string) => applyCodemods(new Map<string, string>([['src/theme/pages/A.tsx', 'old'], ['src/theme/components/B.tsx', header]]), [mod]).get('src/theme/pages/A.tsx')
+    expect(edited('<Box />')).toBe('new')
+    expect(edited('<Other />')).toBe('old')
+    expect(applyCodemods(new Map([['src/theme/pages/A.tsx', 'old']]), [mod]).get('src/theme/pages/A.tsx')).toBe('old')
+  })
+
   it('puts the size chart link into a Classic product page made before 0.14.0, once (#1462)', () => {
     const file = 'src/theme/pages/ProductPage.tsx'
     const page = "import { Breadcrumbs, Price, RichText, useProduct, useStorefront } from '@shopevy/storefront-core/theme'\n<Options page={page} />\n            <p className={styles.stock} role=\"status\">\n"

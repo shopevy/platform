@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { later, Provided, shopAnswering } from '../../../test/shop'
 import { Checkbox, SearchField, Select } from './fields'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  history.replaceState(null, '', '/')
+})
 
 describe('the headless fields', () => {
   it('hands the search words over on submit, without posting the page', () => {
@@ -22,6 +25,21 @@ describe('the headless fields', () => {
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: ' linen & silk ' } })
     fireEvent.submit(screen.getByRole('search'))
     expect(location.pathname + location.search).toBe('/search/?q=linen+%26+silk')
+  })
+
+  it('keeps the searched words in an empty box on the Search page, and nowhere else', () => {
+    history.replaceState(null, '', '/search/?q=linen')
+    render(<SearchField label="Search" button="Go" value="" />)
+    const box = screen.getByLabelText<HTMLInputElement>('Search')
+    expect(box.value).toBe('linen')
+    fireEvent.change(box, { target: { value: 'silk' } })
+    fireEvent.submit(screen.getByRole('search'))
+    expect(location.search).toBe('?q=silk')
+    expect(box.value).toBe('silk')
+    cleanup()
+    history.replaceState(null, '', '/products/?q=linen')
+    render(<SearchField label="Search" button="Go" value="" />)
+    expect(screen.getByLabelText<HTMLInputElement>('Search').value).toBe('')
   })
 
   it('reports a choice and a tick', () => {
@@ -55,18 +73,17 @@ describe('search suggestions', () => {
   )
   const type = (words: string) => fireEvent.change(screen.getByRole('combobox'), { target: { value: words } })
 
-  it('asks once typing pauses, and nothing under two letters', async () => {
+  it('asks once typing pauses, from the first letter, and nothing for spaces', async () => {
     const asked = answering(5)
     render(<Field />)
-    type('b')
+    type(' ')
     await new Promise((r) => setTimeout(r, 400))
     expect(asked).toHaveLength(0)
     type('br')
-    type('bra')
-    type('brass')
+    type('b')
     await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(4))
     expect(asked).toHaveLength(1)
-    expect(asked[0]?.variables).toEqual({ search: 'brass', first: 3 })
+    expect(asked[0]?.variables).toEqual({ search: 'b', first: 3 })
   })
 
   it('lists the products with their sealed price and links, then all the results', async () => {
