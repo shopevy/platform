@@ -121,7 +121,7 @@ Run the gates before reporting a change as done.
 - Static SPAs with no server code. They talk only to their API at `/api` on the same
   hostname, through `@dripfunnel/shared/graphql`, plus one WebSocket: the merchant portal's studio
   opens `/api/studio/live` for its live progress, events only (docs/storefront/AI-STUDIO.md §4, #1237).
-  One exception: on `www.shopevy.com` only, the merchant portal loads an ad-attribution
+  One exception: on `mystore.shopevy.com` only, the merchant portal loads an ad-attribution
   collector and GTM (docs/ui/README.md §2, #1986).
 - **Open the screen in its prototype before building it** (`designs/`, docs/ui/README.md
   §7 step 1), and check `designs/MISSING-FEATURES.md` and `designs/INCOMPLETE-FEATURES.md`
