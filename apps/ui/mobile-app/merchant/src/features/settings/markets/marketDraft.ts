@@ -37,7 +37,8 @@ export const draftOfMarket = (market: Market): MarketDraft => ({
   currency: market.currency,
   language: market.language,
   adjust: market.priceAdjustmentBps === 0 ? '' : String(market.priceAdjustmentBps / 100),
-  webMode: market.webMode,
+  // Only a path opens a market to its shoppers; the main address is the primary market's (storefront ARCHITECTURE §3.1).
+  webMode: market.primary ? market.webMode : 'path',
   pathPrefix: market.pathPrefix ?? '',
   products: market.products,
   // An id the API no longer names was a product deleted since: shown as such, and dropped by the save.
@@ -62,7 +63,7 @@ export const blankMarket = (name: string, loc: StoreLocale): MarketDraft => ({
   currency: loc.pricingCurrency ?? loc.currencies[0]?.code ?? '',
   language: loc.mainLanguage ?? loc.languages[0]?.code ?? '',
   adjust: '',
-  webMode: 'main',
+  webMode: 'path',
   pathPrefix: '',
   products: 'all',
   excluded: [],
@@ -85,13 +86,16 @@ const dutyRateOf = (text: string): number | null => {
 
 export type MarketProblem = 'name' | 'countries' | 'adjust' | 'path' | 'dutyRate' | 'dutyThreshold' | 'parentCountries'
 
+/** One that isn't selling needs no path, so a market saved on the main address can still be switched off. */
+const savesOnMain = (draft: MarketDraft): boolean => !draft.primary && !draft.active && draft.pathPrefix.trim() === ''
+
 /** What can't be saved yet, said before the API would refuse it; a sub-market sells in its parent's countries only. */
 export const marketProblem = (draft: MarketDraft, parentCountries: readonly string[] | null = null): MarketProblem | null => {
   if (draft.name.trim() === '') return 'name'
   if (draft.countries.length === 0) return 'countries'
   if (parentCountries && draft.countries.some((country) => !parentCountries.includes(country))) return 'parentCountries'
   if (draft.adjust.trim() !== '' && adjustmentOf(draft.adjust) === null) return 'adjust'
-  if (draft.webMode === 'path' && !/^[a-z0-9][a-z0-9-]{0,19}$/.test(draft.pathPrefix.trim())) return 'path'
+  if (draft.webMode === 'path' && !savesOnMain(draft) && !/^[a-z0-9][a-z0-9-]{0,19}$/.test(draft.pathPrefix.trim())) return 'path'
   if (draft.duties === 'flat' && dutyRateOf(draft.dutyRate) === null) return 'dutyRate'
   if (draft.duties !== 'none' && draft.dutyThreshold.trim() !== '' && minorOf(draft.dutyThreshold, draft.currency) === 'invalid') return 'dutyThreshold'
   return null
@@ -108,8 +112,8 @@ export const marketInputOf = (draft: MarketDraft): MarketInput => {
     currency: draft.currency,
     language: draft.language,
     priceAdjustmentBps: draft.adjust.trim() === '' ? 0 : (adjustmentOf(draft.adjust) ?? 0),
-    webMode: draft.webMode,
-    pathPrefix: draft.webMode === 'path' ? draft.pathPrefix.trim() : null,
+    webMode: savesOnMain(draft) ? 'main' : draft.webMode,
+    pathPrefix: draft.webMode === 'path' && !savesOnMain(draft) ? draft.pathPrefix.trim() : null,
     products: draft.products,
     excludedProductIds: draft.products === 'some' ? draft.excluded.filter((product) => !product.gone).map((product) => product.id) : [],
     dutiesMode: draft.duties,

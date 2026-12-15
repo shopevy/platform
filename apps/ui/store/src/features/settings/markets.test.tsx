@@ -42,8 +42,8 @@ const market = (m: Partial<Market> & Pick<Market, 'id' | 'name' | 'countries' | 
   ...m,
 })
 const india = market({ id: 'in', name: 'India', countries: ['IN'], currency: 'INR', primary: true })
-const us = market({ id: 'us', name: 'United States', countries: ['US'], currency: 'USD', language: 'en-US', priceAdjustmentBps: 1000, everywhereElse: true, revision: 3 })
-const gulf = market({ id: 'ae', name: 'UAE', countries: ['AE'], currency: 'AED', active: false })
+const us = market({ id: 'us', name: 'United States', countries: ['US'], currency: 'USD', language: 'en-US', priceAdjustmentBps: 1000, webMode: 'path', pathPrefix: 'us', everywhereElse: true, revision: 3 })
+const gulf = market({ id: 'ae', name: 'UAE', countries: ['AE'], currency: 'AED', webMode: 'path', pathPrefix: 'ae', active: false })
 const loc: StoreLocale = {
   pricingCurrency: 'INR',
   pricingCurrencyLocked: false,
@@ -132,6 +132,7 @@ describe('markets', () => {
     fireEvent.change(dialog().getByLabelText(w.name), { target: { value: 'Europe' } })
     fireEvent.click(dialog().getByRole('button', { name: w.create }))
     fireEvent.click(within(screen.getByRole('group', { name: w.countries })).getByRole('button', { name: /Germany/ }))
+    fireEvent.change(screen.getByLabelText(w.path), { target: { value: 'eu' } })
     api.saveMarket.mockRejectedValueOnce(new ApiError('NOT_FOUND', 'gone'))
     save()
     await settle()
@@ -194,7 +195,6 @@ describe('markets', () => {
     expect((screen.getByRole('button', { name: /India · in India/ }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Canada' }))
     fireEvent.change(screen.getByLabelText(w.adjust), { target: { value: '15' } })
-    fireEvent.change(screen.getByLabelText(w.web), { target: { value: 'path' } })
     fireEvent.change(screen.getByLabelText(w.path), { target: { value: 'na' } })
     fireEvent.change(screen.getByLabelText(w.name), { target: { value: 'North America' } })
     save()
@@ -218,10 +218,46 @@ describe('markets', () => {
     fireEvent.click(screen.getByRole('button', { name: 'France' }))
     fireEvent.change(screen.getByLabelText(w.currency), { target: { value: 'USD' } })
     save()
+    expect(api.saveMarket).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toBe(w.problems.path)
+    fireEvent.change(screen.getByLabelText(w.path), { target: { value: 'eu' } })
+    save()
     await settle()
-    expect(api.saveMarket).toHaveBeenCalledWith(null, null, expect.objectContaining({ name: 'Europe', countries: ['DE', 'FR'], currency: 'USD', active: true }))
+    expect(api.saveMarket).toHaveBeenCalledWith(null, null, expect.objectContaining({ name: 'Europe', countries: ['DE', 'FR'], currency: 'USD', active: true, webMode: 'path', pathPrefix: 'eu' }))
     expect(list().getByText('Europe')).toBeTruthy()
     expect(screen.getByText(fill(w.created, { name: 'Europe' }))).toBeTruthy()
+  })
+
+  it('keep the primary at the main address, and ask a market saved there for a path before its next save', async () => {
+    api.loadAllMarkets.mockResolvedValue([india, { ...us, webMode: 'main', pathPrefix: null }, gulf])
+    await show()
+    const choices = () => within(screen.getByLabelText(w.web)).getAllByRole('option').map((o) => o.textContent)
+    expect(choices()).toEqual([w.mainAddress])
+    expect(screen.queryByLabelText(w.path)).toBeNull()
+    fireEvent.change(screen.getByLabelText(w.name), { target: { value: 'Bharat' } })
+    save()
+    await settle()
+    expect(api.saveMarket).toHaveBeenLastCalledWith('in', 1, expect.objectContaining({ webMode: 'main', pathPrefix: null }))
+    open('United States')
+    expect(choices()).toEqual([w.pathAddress])
+    fireEvent.change(screen.getByLabelText(w.name), { target: { value: 'America' } })
+    save()
+    expect(api.saveMarket).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('alert').textContent).toBe(w.problems.path)
+    // Switched off it reaches nobody, so it saves as it was.
+    fireEvent.click(screen.getByRole('switch', { name: w.selling }))
+    save()
+    await settle()
+    expect(api.saveMarket).toHaveBeenLastCalledWith('us', 3, expect.objectContaining({ active: false, webMode: 'main', pathPrefix: null }))
+  })
+
+  it('show a read-only store the address a market is saved on', async () => {
+    api.loadAllMarkets.mockResolvedValue([india, { ...us, webMode: 'main', pathPrefix: null }, gulf])
+    await show(true)
+    open('United States')
+    expect(within(screen.getByLabelText(w.web)).getByRole('option').textContent).toBe(w.mainAddress)
+    expect(screen.queryByLabelText(w.path)).toBeNull()
+    expect(screen.getByText(/A shopper in United States sees .*at your shop’s main address/)).toBeTruthy()
   })
 
   it('ask before a new market replaces unsaved changes', async () => {
@@ -298,7 +334,7 @@ describe('markets', () => {
   })
 
   it('saves a sub-market after its parent is deleted at the revision the API moved it to', async () => {
-    const texas = market({ id: 'tx', name: 'Texas', parentId: 'us', countries: ['US'], currency: 'USD', language: 'en-US', revision: 2 })
+    const texas = market({ id: 'tx', name: 'Texas', parentId: 'us', countries: ['US'], currency: 'USD', language: 'en-US', webMode: 'path', pathPrefix: 'tx', revision: 2 })
     api.loadAllMarkets.mockResolvedValue([india, { ...us, everywhereElse: false }, texas, gulf])
     await show()
     open('United States')

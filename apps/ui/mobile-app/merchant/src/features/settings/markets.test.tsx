@@ -217,9 +217,14 @@ describe('Markets', () => {
     expect(asked(calls, 'mutation SaveMarket')).toHaveLength(0)
     await click(renderer, 'Add a country')
     await click(renderer, 'United Kingdom')
+    expect(hasText(renderer, 'your shop’s main address')).toBe(false)
+    await click(renderer, 'Save market')
+    expect(hasText(renderer, 'Use a short path')).toBe(true)
+    expect(asked(calls, 'mutation SaveMarket')).toHaveLength(0)
+    await type(renderer, 'Path, e.g. uk', 'uk')
     await click(renderer, 'Save market')
 
-    expect(asked(calls, 'mutation SaveMarket')[0]?.variables).toMatchObject({ id: null, r: null, input: { name: 'United Kingdom', countries: ['GB'], currency: 'INR', language: 'en-IN', active: true } })
+    expect(asked(calls, 'mutation SaveMarket')[0]?.variables).toMatchObject({ id: null, r: null, input: { name: 'United Kingdom', countries: ['GB'], currency: 'INR', language: 'en-IN', active: true, webMode: 'path', pathPrefix: 'uk' } })
     expect(hasText(renderer, 'United Kingdom added')).toBe(true)
   })
 
@@ -299,6 +304,12 @@ describe('Markets', () => {
     expect(hasText(renderer, 'United States')).toBe(true)
     expect(pressablesNamed(renderer, 'Delete market')).toHaveLength(0)
     expect(pressablesNamed(renderer, 'Save market')).toHaveLength(0)
+  })
+
+  it('shows a read-only store the address a market is saved on', async () => {
+    const { renderer } = await editor('mk-ae', {}, '', { client: fakeClient({ state: readOnlyState }) })
+    expect(hasText(renderer, 'your shop’s main address')).toBe(true)
+    expect(hasText(renderer, 'A path on your shop’s address')).toBe(false)
   })
 
   it('is access denied to a Manager, who reads nothing', async () => {
