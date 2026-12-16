@@ -7,7 +7,7 @@ import { applyCodemods, coreUpgradeNotes, notesBetween } from '@shopevy/storefro
 import { themeDir } from './test/themeDir'
 import { completeStore, createShopClient, StorefrontProvider } from '@shopevy/storefront-core'
 
-// #1490: the sign-in and create-account pages draw only their heading until the store's setting is known, then the right
+// #1490: the sign-in and create-account pages draw their heading and a skeleton until the store's setting is known, then the right
 // form once; a store made before it gets the same view from core's upgrade.
 
 const themeFile = (theme: string, path: string) => themeDir(theme, path)
@@ -53,11 +53,13 @@ describe.each([
 ] as const)('the %s %s page', (_, View, purpose) => {
   const title = purpose === 'signIn' ? 'Sign in' : 'Create an account'
 
-  it('shows only its heading, with no tabs or fields, until the store answers', () => {
-    show(View, purpose)
+  it('shows its heading and a skeleton, with no tabs or fields, until the store answers', async () => {
+    const answer = show(View, purpose)
     expect(screen.getByRole('heading', { name: title })).toBeTruthy()
     expect(document.querySelectorAll('input, button, form')).toHaveLength(0)
-    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(document.querySelectorAll('[aria-busy="true"] span')).toHaveLength(purpose === 'register' ? 7 : 5)
+    await answer({ email: true, phone: false })
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull()
   })
 
   it('draws Email and password alone, and never the Mobile number tab, once the store answers email only', async () => {
@@ -93,7 +95,7 @@ describe('the sign-in view for a store made before #1490', () => {
   const themes = ['classic', 'baseline', 'beauty', 'electronics', 'fashion', 'grocery', 'home', 'jewelry']
   const held = /\n {2}\/\/ The store's setting isn't known until it answers:[\s\S]*?\n {2}}\n/
   const read = (theme: string) => readFileSync(themeFile(theme, viewPath), 'utf8').replace(/\r\n/g, '\n')
-  const codemods = notesBetween('1.0.0', '2.0.0', coreUpgradeNotes).flatMap((n) => n.codemods)
+  const codemods = [...notesBetween('1.0.0', '2.0.0', coreUpgradeNotes), ...notesBetween('4.2.0', '4.3.0', coreUpgradeNotes)].flatMap((n) => n.codemods)
 
   it.each(themes)('brings the shipped %s view back exactly from the one before, and a second run changes nothing', (theme) => {
     const shipped = read(theme)
@@ -105,7 +107,7 @@ describe('the sign-in view for a store made before #1490', () => {
     expect(applyCodemods(once, codemods).get(viewPath)).toBe(shipped)
   })
 
-  it.each(themes)('has the %s view hold its form, with the heading alone, right after its preview check, before it reads any way', (theme) => {
+  it.each(themes)('has the %s view hold its form, with the heading and a skeleton, right after its preview check, before it reads any way', (theme) => {
     const view = read(theme)
     const held = view.indexOf('if (!s.waysKnown) {')
     expect(held).toBeGreaterThan(view.indexOf('if (s.previewOnly) {'))

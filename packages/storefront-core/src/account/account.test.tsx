@@ -5,7 +5,7 @@ import { later, Provided, shopAnswering } from '../../test/shop'
 import { createShopClient } from '../platform/api/client'
 import { shopperToken, storedShopState } from '../platform/api/tokens'
 import type { RenderMode } from '../platform/store/context'
-import { useAccount, useSignIn, type AccountPage, type SignInPage } from './account'
+import { preloadSignInOptions, useAccount, useSignIn, type AccountPage, type SignInPage } from './account'
 
 let signIn: SignInPage | null = null
 let account: AccountPage | null = null
@@ -139,6 +139,26 @@ describe('useSignIn', () => {
     expect(shown(signIn).waysKnown).toBe(false)
     await act(async () => options.settle({ data: { signInOptions: { email: false, phone: true } } }))
     expect(shown(signIn).waysKnown).toBe(true)
+    expect(shown(signIn).ways).toEqual({ email: false, phone: true })
+  })
+
+  it('waits on the ways asked before the page rendered, without asking twice, and asks again when that failed', async () => {
+    const open = async (answer: () => unknown) => {
+      const asked = shopAnswering(answer)
+      const client = createShopClient({ state: storedShopState })
+      preloadSignInOptions(client)
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+      render(<Provided mode="live" client={client}><SignInProbe /></Provided>)
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
+      return asked
+    }
+    const ways = { data: { signInOptions: { email: false, phone: true } } }
+    expect(await open(() => ways)).toHaveLength(1)
+    expect(shown(signIn).ways).toEqual({ email: false, phone: true })
+    cleanup()
+    let calls = 0
+    const asked = await open(() => ((calls += 1) === 1 ? { errors: [{ message: 'no', extensions: { code: 'RATE_LIMITED' } }] } : ways))
+    expect(asked).toHaveLength(2)
     expect(shown(signIn).ways).toEqual({ email: false, phone: true })
   })
 

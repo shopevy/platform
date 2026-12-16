@@ -10,6 +10,7 @@ import {
   createShopClient,
   loadStore,
   marketPathAt,
+  preloadSignInOptions,
   PrefilledProvider,
   previewClosedCode,
   PreviewClosed,
@@ -118,6 +119,8 @@ const liveTree = (pages: ThemePages, live: LivePage, Page: ComponentType, settin
   )
 }
 
+const signInRoutes: readonly (ThemeRoute | null)[] = ['signIn', 'register', 'forgotPassword', 'resetPassword']
+
 const hydrate = (pages: ThemePages, live: LivePage): void => {
   const element = document.getElementById('root')
   const Page = live.custom ? pages.custom[live.custom] : live.route ? pages.routes[live.route] : undefined
@@ -126,6 +129,7 @@ const hydrate = (pages: ThemePages, live: LivePage): void => {
   const market = live.route === 'notFound' ? null : marketPathAt(location.pathname, live.path)
   if (market) {
     setMarketPath(market)
+    if (signInRoutes.includes(live.route)) preloadSignInOptions(client)
     void loadStore(client)
       .catch(() => null)
       .then((settings) => createRoot(element).render(liveTree(pages, live, Page, settings ?? live.store, undefined)))

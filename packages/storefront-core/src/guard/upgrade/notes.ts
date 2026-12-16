@@ -39,6 +39,25 @@ export type UpgradeNote = z.infer<typeof upgradeNoteSchema>
  * "Releases"); a release with no entry needs no codemod.
  */
 export const coreUpgradeNotes: readonly UpgradeNote[] = [
+  // #2028: the sign-in pages' skeleton, numbered 4.3.0 until its release card.
+  {
+    version: '4.3.0',
+    kind: 'minor',
+    security: false,
+    notes: [
+      'The sign-in, create-account and reset-password pages draw a skeleton of their fields and button while the store\'s sign-in ways load (`useSignIn().waysKnown` is false), in place of a heading over a blank page. The form is still drawn once, from the store\'s setting.',
+      'No theme has to change. The codemod adds it to a sign-in view that still has the shipped markup; a theme with its own view can draw `skeletonShort` and `skeletonButton` blocks there itself.',
+      "Under a market's own path (/uk) those pages ask for the sign-in ways together with the market's settings, so the form comes sooner. It is core's, so no theme changes.",
+    ].join('\n'),
+    codemods: [
+      {
+        kind: 'replace',
+        paths: ['src/theme/components/interactive/SignInView.tsx'],
+        find: '      <section className={styles.auth} aria-busy="true">\n        <h1 className={styles.title}>{title}</h1>\n      </section>',
+        replace: '      <section className={styles.auth} aria-busy="true">\n        <h1 className={styles.title}>{title}</h1>\n        <div className={styles.form}>\n          {(purpose === \'register\' ? [0, 1, 2] : purpose === \'signIn\' ? [0, 1] : [0]).map((i) => (\n            <div key={i} className={styles.field}>\n              <span className={shop.skeletonShort} />\n              <span className={shop.skeletonButton} />\n            </div>\n          ))}\n          <span className={shop.skeletonButton} />\n        </div>\n      </section>',
+      },
+    ],
+  },
   // #2026: 4.2.0 ships #2022's market dropdown with its codemods, #2024's remembered market, #2012's Shiprocket Checkout and a useLoadOnScroll fix.
   {
     version: '4.2.0',
