@@ -41,7 +41,7 @@ export type UpgradeNote = z.infer<typeof upgradeNoteSchema>
  * "Releases"); a release with no entry needs no codemod.
  */
 export const coreUpgradeNotes: readonly UpgradeNote[] = [
-  // #2030, numbered 5.0.0 until its release card: one search box. A major, since a store's look changes.
+  // #2032: 5.0.0 ships #2030's one search box, with 4.3.0's and 4.2.0's entries below, neither published alone. A major, since a store's look changes.
   {
     version: '5.0.0',
     kind: 'major',
@@ -56,7 +56,7 @@ export const coreUpgradeNotes: readonly UpgradeNote[] = [
       { kind: 'replace', paths: ['src/theme/pages/SearchPage.tsx'], find: 'Link, SearchField, useCollections', replace: 'Link, useCollections', unless: '<SearchField' },
     ],
   },
-  // #2028: the sign-in pages' skeleton, numbered 4.3.0 until its release card.
+  // #2028: the sign-in pages' skeleton. Never published alone; ships in 5.0.0 (#2032).
   {
     version: '4.3.0',
     kind: 'minor',
@@ -75,7 +75,7 @@ export const coreUpgradeNotes: readonly UpgradeNote[] = [
       },
     ],
   },
-  // #2026: 4.2.0 ships #2022's market dropdown with its codemods, #2024's remembered market, #2012's Shiprocket Checkout and a useLoadOnScroll fix.
+  // #2026: #2022's market dropdown with its codemods, #2024's remembered market, #2012's Shiprocket Checkout and a useLoadOnScroll fix. Never published alone; ships in 5.0.0 (#2032).
   {
     version: '4.2.0',
     kind: 'minor',
