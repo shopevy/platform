@@ -142,7 +142,7 @@ describe('a live picture that fails to load', () => {
     return found
   }
   const resizedOf = (address: string, width = 640) => `/cdn-cgi/image/width=${width},quality=82,format=auto,onerror=redirect/${address}`
-  let complete = { mockReturnValue: (_: boolean): unknown => undefined }
+  let complete: { mockReturnValue: (value: boolean) => unknown }
   beforeEach(() => {
     complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false)
   })
