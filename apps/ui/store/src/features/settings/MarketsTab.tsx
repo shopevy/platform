@@ -1,4 +1,3 @@
-import { minorOf, moneyText } from '@dripfunnel/shared/format'
 import { isApiError } from '@dripfunnel/shared/graphql'
 import { ConfirmDialog, type ConfirmDialogProps } from '@dripfunnel/shared/ui'
 import { useId, useState } from 'react'
@@ -39,9 +38,6 @@ export interface MarketDraft {
   products: 'all' | 'some'
   /** `gone`: deleted since, shown so the merchant knows, and left out of the save (the API refuses an id it can't find). */
   excluded: { id: string; name: string; gone?: boolean }[]
-  duties: 'none' | 'by_code' | 'flat'
-  dutyRate: string
-  dutyThreshold: string
 }
 
 export const draftOfMarket = (m: Market): MarketDraft => ({
@@ -64,9 +60,6 @@ export const draftOfMarket = (m: Market): MarketDraft => ({
     const named = m.excludedProducts.find((p) => p.id === pid)
     return named ? { id: pid, name: named.name } : { id: pid, name: words.deletedProduct, gone: true }
   }),
-  duties: m.duties.mode,
-  dutyRate: m.duties.rateBps === null ? '' : String(m.duties.rateBps / 100),
-  dutyThreshold: m.duties.thresholdAmount ? moneyText({ amount: Number(m.duties.thresholdAmount), currency: m.currency }) : '',
 })
 
 /** One that isn't selling needs no path, so a market saved on the main address can still be switched off. */
@@ -79,30 +72,26 @@ export const marketProblem = (d: MarketDraft, parentCountries: readonly string[]
   if (parentCountries && d.countries.some((c) => !parentCountries.includes(c))) return 'parentCountries'
   if (d.adjust.trim() !== '' && !/^-?\d+(\.\d{1,2})?$/.test(d.adjust.trim())) return 'adjust'
   if (d.webMode === 'path' && !savesOnMain(d) && !/^[a-z0-9][a-z0-9-]{0,19}$/.test(d.pathPrefix.trim())) return 'path'
-  if (d.duties === 'flat' && !/^\d+(\.\d{1,2})?$/.test(d.dutyRate.trim())) return 'dutyRate'
-  if (d.duties !== 'none' && d.dutyThreshold.trim() !== '' && typeof minorOf(d.dutyThreshold, d.currency) !== 'number') return 'dutyThreshold'
   return null
 }
 
-const inputOf = (d: MarketDraft) => {
-  const threshold = d.duties !== 'none' && d.dutyThreshold.trim() !== '' ? minorOf(d.dutyThreshold, d.currency) : null
-  return {
-    name: d.name.trim(),
-    parentId: d.parentId,
-    active: d.primary || d.active,
-    countries: d.countries,
-    currency: d.currency,
-    language: d.language,
-    priceAdjustmentBps: d.adjust.trim() === '' ? 0 : Math.round(Number(d.adjust) * 100),
-    webMode: savesOnMain(d) ? ('main' as const) : d.webMode,
-    pathPrefix: d.webMode === 'path' && !savesOnMain(d) ? d.pathPrefix.trim() : null,
-    products: d.products,
-    excludedProductIds: d.products === 'some' ? d.excluded.filter((p) => !p.gone).map((p) => p.id) : [],
-    dutiesMode: d.duties,
-    dutiesRateBps: d.duties === 'flat' ? Math.round(Number(d.dutyRate) * 100) : null,
-    dutiesThresholdAmount: typeof threshold === 'number' ? String(threshold) : null,
-  }
-}
+const inputOf = (d: MarketDraft) => ({
+  name: d.name.trim(),
+  parentId: d.parentId,
+  active: d.primary || d.active,
+  countries: d.countries,
+  currency: d.currency,
+  language: d.language,
+  priceAdjustmentBps: d.adjust.trim() === '' ? 0 : Math.round(Number(d.adjust) * 100),
+  webMode: savesOnMain(d) ? ('main' as const) : d.webMode,
+  pathPrefix: d.webMode === 'path' && !savesOnMain(d) ? d.pathPrefix.trim() : null,
+  products: d.products,
+  excludedProductIds: d.products === 'some' ? d.excluded.filter((p) => !p.gone).map((p) => p.id) : [],
+  // Hidden until checkout charges duties (docs/ui/store/FIRST-RELEASE.md §15), so a save clears any set before.
+  dutiesMode: 'none' as const,
+  dutiesRateBps: null,
+  dutiesThresholdAmount: null,
+})
 
 const refusalOf = refusalIn(words.refused)
 
@@ -163,7 +152,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
       confirmLabel: words.create,
       input: { label: words.name, type: 'text', initial: '', placeholder: words.namePlaceholder, error: (v) => (v.trim() === '' ? words.problems.name : null) },
       onConfirm: (_, value) => {
-        setDraft({ id: null, revision: null, name: (value ?? '').trim(), parentId: null, primary: false, active: true, countries: [], currency: loc.pricingCurrency ?? currencies[0] ?? '', language: loc.mainLanguage ?? languages[0] ?? '', adjust: '', webMode: 'path', pathPrefix: '', products: 'all', excluded: [], duties: 'none', dutyRate: '', dutyThreshold: '' })
+        setDraft({ id: null, revision: null, name: (value ?? '').trim(), parentId: null, primary: false, active: true, countries: [], currency: loc.pricingCurrency ?? currencies[0] ?? '', language: loc.mainLanguage ?? languages[0] ?? '', adjust: '', webMode: 'path', pathPrefix: '', products: 'all', excluded: [] })
         setTried(false)
         setRefusedPath(null)
       },
@@ -282,8 +271,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
           where: onPath ? `/${draft.pathPrefix || words.pathUnset}` : words.mainAddress,
         }) +
         (draft.adjust.trim() && Number(draft.adjust) !== 0 ? fill(words.previewAdjust, { adjust: `${Number(draft.adjust) > 0 ? '+' : ''}${draft.adjust}` }) : '') +
-        (draft.products === 'some' && draft.excluded.length > 0 ? fill(words.previewExcluded, { count: String(draft.excluded.length) }) : '') +
-        (draft.duties !== 'none' ? words.previewDuties : '')
+        (draft.products === 'some' && draft.excluded.length > 0 ? fill(words.previewExcluded, { count: String(draft.excluded.length) }) : '')
 
   const save = () => {
     if (problem) return setTried(true)
@@ -474,35 +462,6 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
               {canEdit && <ProductSearch label={words.findProduct} hide={draft.excluded.map((p) => p.id)} onPick={(p) => set({ excluded: [...draft.excluded, { id: p.id, name: p.name }] })} />}
               <span className="df-set-help">{words.excludedHelp}</span>
             </>
-          )}
-          <button type="button" role="switch" aria-checked={draft.duties !== 'none'} className="df-switch" disabled={ro} onClick={() => set({ duties: draft.duties === 'none' ? 'by_code' : 'none' })}>
-            <span aria-hidden="true" />
-            <span className="df-mkt-duty">
-              <span>{words.duties}</span>
-              <span className="df-set-help">{words.dutiesHelp}</span>
-            </span>
-          </button>
-          {draft.duties !== 'none' && (
-            <div className={`df-set-grid df-set-grid--aligned df-mkt-duties${draft.duties === 'flat' ? ' df-mkt-duties--flat' : ''}`}>
-              <div className="df-set-field">
-                <label htmlFor={`${id}-dmode`}>{words.dutyMode}</label>
-                <select id={`${id}-dmode`} value={draft.duties} disabled={ro} onChange={(e) => set({ duties: e.target.value === 'flat' ? 'flat' : 'by_code' })}>
-                  <option value="by_code">{words.byCode}</option>
-                  <option value="flat">{words.flat}</option>
-                </select>
-              </div>
-              {draft.duties === 'flat' && (
-                <div className="df-set-field">
-                  <label htmlFor={`${id}-drate`}>{words.dutyRate}</label>
-                  <input id={`${id}-drate`} inputMode="decimal" value={draft.dutyRate} readOnly={ro} placeholder={words.placeholders.dutyRate} aria-invalid={tried && problem === 'dutyRate'} onChange={(e) => set({ dutyRate: e.target.value.replace(/[^\d.]/g, '') })} />
-                </div>
-              )}
-              <div className="df-set-field">
-                <label htmlFor={`${id}-dmin`}>{fill(words.dutyMin, { currency: draft.currency })}</label>
-                <span className="df-set-help">{words.dutyMinHelp}</span>
-                <input id={`${id}-dmin`} inputMode="decimal" value={draft.dutyThreshold} readOnly={ro} placeholder={words.placeholders.dutyThreshold} aria-invalid={tried && problem === 'dutyThreshold'} onChange={(e) => set({ dutyThreshold: e.target.value })} />
-              </div>
-            </div>
           )}
         </section>
 

@@ -190,22 +190,19 @@ describe('Markets', () => {
     expect(asked(calls, 'mutation SaveMarket')[0]?.variables).toMatchObject({ input: { priceAdjustmentBps: 750 } })
   })
 
-  it('keeps a comma in a flat duty rate too, and refuses one above 100%', async () => {
-    const flat = { duties: { mode: 'flat', rateBps: 1200, thresholdAmount: null } }
+  it('shows no duties for a market that has them saved, opens it unchanged, and clears them on its next save', async () => {
+    const saved = { duties: { mode: 'flat', rateBps: 1200, thresholdAmount: '80000' } }
     const { renderer, calls } = await editor('mk-us', {
-      'query Markets(': () => ({ markets: paged([markets[0], { ...markets[1], ...flat }, markets[2]]) }),
+      'query Markets(': () => ({ markets: paged([markets[0], { ...markets[1], ...saved }, markets[2]]) }),
       'mutation SaveMarket': () => ({ saveMarket: market({ id: 'mk-us', name: 'United States', revision: 5 }) }),
     })
 
-    await type(renderer, 'Percentage', '1000')
-    await click(renderer, 'Save market')
-    expect(hasText(renderer, 'Type the duty percentage')).toBe(true)
-    expect(asked(calls, 'mutation SaveMarket')).toHaveLength(0)
-    await type(renderer, 'Percentage', '7,5')
-    expect((input(renderer, 'Percentage').props as { value: string }).value).toBe('7,5')
+    expect(texts(renderer).filter((text) => /dut(y|ies)/i.test(text))).toEqual([])
+    expect(pressablesNamed(renderer, 'Save market')).toHaveLength(0)
+    await type(renderer, 'Price adjustment, %', '5')
     await click(renderer, 'Save market')
 
-    expect(asked(calls, 'mutation SaveMarket')[0]?.variables).toMatchObject({ input: { dutiesMode: 'flat', dutiesRateBps: 750 } })
+    expect(asked(calls, 'mutation SaveMarket')[0]?.variables).toMatchObject({ input: { priceAdjustmentBps: 500, dutiesMode: 'none', dutiesRateBps: null, dutiesThresholdAmount: null } })
   })
 
   it('creates a new market named from the list, with no countries until they are picked, and says what is missing', async () => {

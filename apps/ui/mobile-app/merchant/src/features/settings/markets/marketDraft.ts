@@ -1,6 +1,5 @@
 import type { Market, MarketInput } from '../../../api/settingsMarkets'
 import type { StoreLocale } from '../../../api/settingsStore'
-import { minorOf, moneyText } from '@dripfunnel/mobile-shared/format'
 import { t } from '../../../messages'
 import { bpsOf } from '../percent'
 
@@ -21,9 +20,6 @@ export type MarketDraft = {
   products: 'all' | 'some'
   /** `gone`: deleted since, shown so the merchant knows, and left out of the save (the API refuses an id it can't find). */
   excluded: { id: string; name: string; gone?: boolean }[]
-  duties: 'none' | 'by_code' | 'flat'
-  dutyRate: string
-  dutyThreshold: string
 }
 
 export const draftOfMarket = (market: Market): MarketDraft => ({
@@ -46,9 +42,6 @@ export const draftOfMarket = (market: Market): MarketDraft => ({
     const named = market.excludedProducts.find((product) => product.id === id)
     return named ? { id, name: named.name } : { id, name: t('settings.markets.deletedProduct'), gone: true }
   }),
-  duties: market.duties.mode,
-  dutyRate: market.duties.rateBps === null ? '' : String(market.duties.rateBps / 100),
-  dutyThreshold: market.duties.thresholdAmount ? moneyText({ amount: market.duties.thresholdAmount, currency: market.currency }) : '',
 })
 
 /** A market not made yet: the main currency and language to start from, no countries until they are picked. */
@@ -67,24 +60,17 @@ export const blankMarket = (name: string, loc: StoreLocale): MarketDraft => ({
   pathPrefix: '',
   products: 'all',
   excluded: [],
-  duties: 'none',
-  dutyRate: '',
-  dutyThreshold: '',
 })
 
 export const isMarketDirty = (draft: MarketDraft, start: MarketDraft): boolean => JSON.stringify(draft) !== JSON.stringify(start)
 
-// The API's own limits (markets/rules.ts): an adjustment from -90% to +1,000%, and a flat duty rate above 0 up to 100%.
+// The API's own limits (markets/rules.ts): an adjustment from -90% to +1,000%.
 const adjustmentOf = (text: string): number | null => {
   const bps = bpsOf(text, true)
   return bps !== null && bps >= -9000 && bps <= 100000 ? bps : null
 }
-const dutyRateOf = (text: string): number | null => {
-  const bps = bpsOf(text)
-  return bps !== null && bps >= 1 ? bps : null
-}
 
-export type MarketProblem = 'name' | 'countries' | 'adjust' | 'path' | 'dutyRate' | 'dutyThreshold' | 'parentCountries'
+export type MarketProblem = 'name' | 'countries' | 'adjust' | 'path' | 'parentCountries'
 
 /** One that isn't selling needs no path, so a market saved on the main address can still be switched off. */
 const savesOnMain = (draft: MarketDraft): boolean => !draft.primary && !draft.active && draft.pathPrefix.trim() === ''
@@ -96,31 +82,27 @@ export const marketProblem = (draft: MarketDraft, parentCountries: readonly stri
   if (parentCountries && draft.countries.some((country) => !parentCountries.includes(country))) return 'parentCountries'
   if (draft.adjust.trim() !== '' && adjustmentOf(draft.adjust) === null) return 'adjust'
   if (draft.webMode === 'path' && !savesOnMain(draft) && !/^[a-z0-9][a-z0-9-]{0,19}$/.test(draft.pathPrefix.trim())) return 'path'
-  if (draft.duties === 'flat' && dutyRateOf(draft.dutyRate) === null) return 'dutyRate'
-  if (draft.duties !== 'none' && draft.dutyThreshold.trim() !== '' && minorOf(draft.dutyThreshold, draft.currency) === 'invalid') return 'dutyThreshold'
   return null
 }
 
-/** The draft as the API takes it. Money is minor units as a digit string; the adjustment and the duty rate are basis points. */
-export const marketInputOf = (draft: MarketDraft): MarketInput => {
-  const threshold = draft.duties !== 'none' && draft.dutyThreshold.trim() !== '' ? minorOf(draft.dutyThreshold, draft.currency) : null
-  return {
-    name: draft.name.trim(),
-    parentId: draft.parentId,
-    active: draft.primary || draft.active,
-    countries: draft.countries,
-    currency: draft.currency,
-    language: draft.language,
-    priceAdjustmentBps: draft.adjust.trim() === '' ? 0 : (adjustmentOf(draft.adjust) ?? 0),
-    webMode: savesOnMain(draft) ? 'main' : draft.webMode,
-    pathPrefix: draft.webMode === 'path' && !savesOnMain(draft) ? draft.pathPrefix.trim() : null,
-    products: draft.products,
-    excludedProductIds: draft.products === 'some' ? draft.excluded.filter((product) => !product.gone).map((product) => product.id) : [],
-    dutiesMode: draft.duties,
-    dutiesRateBps: draft.duties === 'flat' ? dutyRateOf(draft.dutyRate) : null,
-    dutiesThresholdAmount: typeof threshold === 'string' ? threshold : null,
-  }
-}
+/** The draft as the API takes it. The adjustment is basis points. */
+export const marketInputOf = (draft: MarketDraft): MarketInput => ({
+  name: draft.name.trim(),
+  parentId: draft.parentId,
+  active: draft.primary || draft.active,
+  countries: draft.countries,
+  currency: draft.currency,
+  language: draft.language,
+  priceAdjustmentBps: draft.adjust.trim() === '' ? 0 : (adjustmentOf(draft.adjust) ?? 0),
+  webMode: savesOnMain(draft) ? 'main' : draft.webMode,
+  pathPrefix: draft.webMode === 'path' && !savesOnMain(draft) ? draft.pathPrefix.trim() : null,
+  products: draft.products,
+  excludedProductIds: draft.products === 'some' ? draft.excluded.filter((product) => !product.gone).map((product) => product.id) : [],
+  // Hidden until checkout charges duties (docs/ui/store/FIRST-RELEASE.md §15), so a save clears any set before.
+  dutiesMode: 'none',
+  dutiesRateBps: null,
+  dutiesThresholdAmount: null,
+})
 
 /** Top-level markets with their sub-markets under each. */
 export const nested = (markets: readonly Market[]): Market[] => markets.filter((market) => market.parentId === null).flatMap((top) => [top, ...markets.filter((market) => market.parentId === top.id)])

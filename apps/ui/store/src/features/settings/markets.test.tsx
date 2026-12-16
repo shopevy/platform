@@ -305,17 +305,11 @@ describe('markets', () => {
     expect(dialog().getByLabelText(w.name)).toBeTruthy()
   })
 
-  it('collect duties as a flat rate above a threshold in the market’s currency, and leave some products out', async () => {
+  it('leave some products out', async () => {
     products.loadProducts.mockResolvedValue({ rows: [{ id: 'p1', name: 'Mara Linen Shirt' }], next: null, previous: null })
     vi.useFakeTimers({ shouldAdvanceTime: true })
     await show()
     open('United States')
-    fireEvent.click(screen.getByRole('switch', { name: new RegExp(w.duties) }))
-    fireEvent.change(screen.getByLabelText(w.dutyMode), { target: { value: 'flat' } })
-    save()
-    expect(screen.getByRole('alert').textContent).toBe(w.problems.dutyRate)
-    fireEvent.change(screen.getByLabelText(w.dutyRate), { target: { value: '12.5' } })
-    fireEvent.change(screen.getByLabelText('Don’t charge below (USD)'), { target: { value: '800' } })
     fireEvent.click(screen.getByRole('radio', { name: w.allExcept }))
     fireEvent.change(screen.getByLabelText(w.findProduct), { target: { value: 'mara' } })
     await act(async () => vi.advanceTimersByTimeAsync(350))
@@ -324,7 +318,19 @@ describe('markets', () => {
     expect(screen.getByRole('button', { name: 'Sell Mara Linen Shirt here again' })).toBeTruthy()
     save()
     await settle()
-    expect(api.saveMarket).toHaveBeenCalledWith('us', 3, expect.objectContaining({ dutiesMode: 'flat', dutiesRateBps: 1250, dutiesThresholdAmount: '80000', products: 'some', excludedProductIds: ['p1'] }))
+    expect(api.saveMarket).toHaveBeenCalledWith('us', 3, expect.objectContaining({ products: 'some', excludedProductIds: ['p1'] }))
+  })
+
+  it('show no duties for a market that has them saved, open it unchanged, and clear them on its next save', async () => {
+    api.loadAllMarkets.mockResolvedValue([india, { ...us, duties: { mode: 'flat', rateBps: 1250, thresholdAmount: '80000' } }, gulf])
+    await show()
+    open('United States')
+    expect(document.body.textContent).not.toMatch(/dut(y|ies)/i)
+    expect((screen.getByRole('button', { name: w.save }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText(w.currency), { target: { value: 'AED' } })
+    save()
+    await settle()
+    expect(api.saveMarket).toHaveBeenCalledWith('us', 3, expect.objectContaining({ currency: 'AED', dutiesMode: 'none', dutiesRateBps: null, dutiesThresholdAmount: null }))
   })
 
   it('copy a parent’s currency and language, offer only its countries, ask before leaving unsaved changes, and say why a save was refused', async () => {
