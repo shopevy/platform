@@ -2836,7 +2836,6 @@
       "preview": "A shopper in {country} sees {currency}, {language}, at {where}",
       "previewAdjust": ", prices {adjust}%",
       "previewExcluded": ", {count} products not sold",
-      "previewDuties": ", duties paid at checkout",
       "mainAddress": "your shop’s main address",
       "countries": "Countries",
       "addCountry": "Add a country",
@@ -2872,14 +2871,6 @@
       "sellAgain": "Sell {name} here again",
       "excludedHelp": "Crossed-out products show “Not available in your country” here. Press one to sell it here again.",
       "deletedProduct": "A product deleted since — dropped when you save",
-      "duties": "Collect duties and import taxes at checkout",
-      "dutiesHelp": "Shoppers pay the full cost up front — no surprise bill at the door.",
-      "dutyMode": "How duties are worked out",
-      "byCode": "From each product’s customs code",
-      "flat": "A flat percentage of the basket",
-      "dutyRate": "Percentage",
-      "dutyMin": "Don’t charge below ({currency})",
-      "dutyMinHelp": "Many countries waive duty on small parcels",
       "save": "Save market",
       "saved": "{name} saved — shoppers there see it within a minute",
       "created": "{name} added — shoppers there see it within a minute",
@@ -2899,15 +2890,11 @@
         "countries": "Pick at least one country",
         "adjust": "Type the adjustment as a percentage from -90 to 1,000, e.g. 10 or -5",
         "path": "Use a short path: lower-case letters, numbers and -, e.g. uk",
-        "dutyRate": "Type the duty percentage, above 0 and up to 100",
-        "dutyThreshold": "Type the amount below which no duty is charged",
         "parentCountries": "A sub-market sells in its parent’s countries only. Take out the ones marked."
       },
       "placeholders": {
         "adjust": "0",
-        "path": "uk",
-        "dutyRate": "12",
-        "dutyThreshold": "0"
+        "path": "uk"
       },
       "pathUnset": "…",
       "reread": "{refusal} It now shows what’s saved."

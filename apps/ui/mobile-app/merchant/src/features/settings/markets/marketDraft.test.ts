@@ -35,8 +35,8 @@ const us = market({
 })
 
 describe('a market as the editor holds it', () => {
-  it('shows the adjustment, the duty rate and the threshold in the units a person types', () => {
-    expect(draftOfMarket(us)).toMatchObject({ adjust: '10.5', dutyRate: '12', dutyThreshold: '800.00', pathPrefix: 'us', revision: 3 })
+  it('shows the adjustment in the units a person types', () => {
+    expect(draftOfMarket(us)).toMatchObject({ adjust: '10.5', pathPrefix: 'us', revision: 3 })
   })
 
   it('keeps a product deleted since, named as such, and leaves it out of the save', () => {
@@ -48,7 +48,7 @@ describe('a market as the editor holds it', () => {
     expect(marketInputOf(draft).excludedProductIds).toEqual(['p1'])
   })
 
-  it('goes back to the API in basis points and minor units', () => {
+  it('goes back to the API in basis points, with any duties saved before cleared', () => {
     expect(marketInputOf(draftOfMarket(us))).toEqual({
       name: 'United States',
       parentId: null,
@@ -61,20 +61,19 @@ describe('a market as the editor holds it', () => {
       pathPrefix: 'us',
       products: 'some',
       excludedProductIds: ['p1'],
-      dutiesMode: 'flat',
-      dutiesRateBps: 1200,
-      dutiesThresholdAmount: '80000',
+      dutiesMode: 'none',
+      dutiesRateBps: null,
+      dutiesThresholdAmount: null,
     })
   })
 
-  it('sends no path for the main address, no exclusions for all products and no duty figures for none', () => {
-    const sent = marketInputOf({ ...draftOfMarket(us), webMode: 'main', products: 'all', duties: 'none' })
-    expect(sent).toMatchObject({ pathPrefix: null, excludedProductIds: [], dutiesMode: 'none', dutiesRateBps: null, dutiesThresholdAmount: null })
+  it('sends no path for the main address and no exclusions for all products', () => {
+    const sent = marketInputOf({ ...draftOfMarket(us), webMode: 'main', products: 'all' })
+    expect(sent).toMatchObject({ pathPrefix: null, excludedProductIds: [] })
   })
 
-  it('reads a comma as the decimal point in the adjustment and the duty rate, as it does in the tax rate', () => {
-    const sent = marketInputOf({ ...draftOfMarket(us), adjust: '-7,5', dutyRate: '7,5' })
-    expect([sent.priceAdjustmentBps, sent.dutiesRateBps]).toEqual([-750, 750])
+  it('reads a comma as the decimal point in the adjustment, as it does in the tax rate', () => {
+    expect(marketInputOf({ ...draftOfMarket(us), adjust: '-7,5' }).priceAdjustmentBps).toBe(-750)
   })
 
   it('keeps the primary market on, whatever the switch says', () => {
@@ -114,11 +113,7 @@ describe('what can’t be saved yet', () => {
     [{ adjust: '1.234' }, 'adjust'],
     [{ adjust: '-91' }, 'adjust'],
     [{ adjust: '1001' }, 'adjust'],
-    [{ dutyRate: '0' }, 'dutyRate'],
     [{ pathPrefix: 'Not Ok' }, 'path'],
-    [{ dutyRate: '' }, 'dutyRate'],
-    [{ dutyRate: '1000' }, 'dutyRate'],
-    [{ dutyThreshold: '1,000.00' }, 'dutyThreshold'],
   ])('%j is %s', (change, expected) => {
     expect(marketProblem({ ...draft, ...change })).toBe(expected)
   })
@@ -128,8 +123,6 @@ describe('what can’t be saved yet', () => {
     expect(marketProblem({ ...draft, adjust: '-5' })).toBeNull()
     expect(marketProblem({ ...draft, adjust: '-90' })).toBeNull()
     expect(marketProblem({ ...draft, adjust: '1000' })).toBeNull()
-    expect(marketProblem({ ...draft, dutyRate: '0.01' })).toBeNull()
-    expect(marketProblem({ ...draft, dutyRate: '100' })).toBeNull()
   })
 
   it('says a sub-market may sell only in its parent’s countries', () => {

@@ -209,7 +209,7 @@ the missing backend.
   - ~~There are no read-only checks.~~
 - **Markets (SetMarkets):**
   - ~~"Its own domain (Business)" has no domain field (:41).~~
-  - ~~The duties toggle has no settings behind it.~~
+  - ~~The duties toggle has no settings behind it.~~ Both apps hide it until checkout charges duties (docs/ui/store/FIRST-RELEASE.md §15).
   - ~~The country list is hard-coded to 13 countries.~~
 
 ### Billing and plan changes (PortalBilling, PortalKeep)

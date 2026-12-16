@@ -837,50 +837,8 @@
   cursor: pointer;
 }
 
-.df-mkt-duty {
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-}
-
-/* The choice's column is never narrower than its longest option; the other fields share the rest (#1877). */
-.df-mkt-duties {
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr);
-  margin-bottom: 0;
-  padding: 12px 12px 0;
-  border: 1px solid var(--df-color-border);
-  border-radius: var(--df-radius);
-  background: var(--df-color-page);
-}
-
-.df-mkt-duties--flat {
-  grid-template-columns: minmax(max-content, 1fr) repeat(2, minmax(0, 1fr));
-}
-
-.df-mkt-edit {
-  container-type: inline-size;
-}
-
-/* Too narrow to keep every field beside the choice: the others wrap under it. */
-@container (max-width: 599px) {
-  .df-mkt-duties--flat {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .df-mkt-duties--flat > :first-child {
-    grid-column: 1 / -1;
-  }
-}
-
-@container (max-width: 479px) {
-  .df-mkt-duties {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 720px) {
-  .df-mkt,
-  .df-mkt-duties {
+  .df-mkt {
     grid-template-columns: minmax(0, 1fr);
   }
 
