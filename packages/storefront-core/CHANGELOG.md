@@ -1,5 +1,18 @@
 # @shopevy/storefront-core
 
+## 4.1.1
+
+### Patch Changes
+
+- 2b30712: `useLoadOnScroll` no longer stops loading when a page it added pushed the list's end off the screen and the shopper scrolled back to it within the same frame: the observer reports only changes, so it now observes again and loads once the end is near. A blog or order list could stop at its second page (24 of 30 posts in the theme tests).
+- 92e43cc: A test's unused parameter is gone, so core's lint passes. Nothing a store runs changes.
+- bc618d8: Shiprocket Checkout ("Fastrr") beside a store's own checkout. `useFastrr()` says whether the store offers it (the Shop API's `fastrrCheckout`) and opens it for the cart (`startFastrrCheckout`, with `ageConfirmed` once an age-restricted cart's box is ticked), loading Fastrr's script and stylesheet only then and never in the studio frame. `<FastrrButton>` is "Checkout with Shiprocket" in core's words (`checkout.fastrr.*`), drawing nothing where the store doesn't offer it and saying why when Fastrr refuses the cart (a gift card, tax added on top or a delivery offer: the shopper uses the store's own checkout). Core's baseline checkout shows it above its steps, and every starting theme beside Checkout on the cart page and above the steps at checkout.
+  
+  Fastrr's webhook places the order a few seconds after the shopper lands on `/order/{id}/`, so `useOrder()` gains `awaitingOrder`: for a page reached from Fastrr (its `oid` parameter, or this tab having opened it for that cart) a missing order is asked again every 2.5 s for up to 90 s while `status` stays `loading`; the starting themes show "Confirming your order…" meanwhile (`order.confirming`, `order.confirmingLead`). A store's own theme needs no change: it shows its loading state while it waits.
+  
+  The store CSP takes `fastrr` among `payments`, adding Fastrr's host (`checkout-ui.shiprocket.com`; live only, no test host) to `script-src`, `style-src` and `frame-src`.
+- 4dc69e4: A live page loads each catalogue picture at a size stored when the store was published, and a picture that fails to load is asked for again: from Cloudflare's resizer, then as the original. Before, a used-up Cloudflare limit left the picture blank. `Storefront` gains an optional `photoBase`. Cloudflare is asked for three sizes of a picture, where it was six. No theme changes.
+
 ## 4.1.0
 
 ### Minor Changes

@@ -1,5 +1,5 @@
 import type { RecordedAnswer } from './catalogue'
-import { mediaFile, mediaFolder } from './layout'
+import { mediaFile, mediaFolder, photoSizeFile, photoUnsizedFile } from './layout'
 
 // The catalogue's pictures on the asset host (LIVE-SHOP §2, §4 step 3): a live build names each one's public copy, so
 // no Worker or database serves them.
@@ -16,6 +16,10 @@ const copiesAtOnce = 8
 // Each new copy is a lookup, a read and a write within one Workflow step's limits; the rest keep their Shop API
 // address until a later publish copies them.
 export const maxCopiesPerStep = 200
+/** The sizes stored of each copy, as storefront-core's `storedWidths` asks for them. */
+export const photoWidths = [320, 640, 1280] as const
+// About half a second's CPU each at worst, within a step's 30 seconds.
+export const photosPerStep = 10
 
 export interface PictureCopies {
   /** The media library (`ASSETS`), which holds each picture's file. */
@@ -64,18 +68,27 @@ const idsIn = (answers: readonly RecordedAnswer[], pattern: RegExp): Set<string>
 /** The asset ids of the pictures `answers` name, at the Shop API's address or as a copy. */
 export const pictureIds = (answers: readonly RecordedAnswer[]): Set<string> => idsIn(answers, namedPicture)
 
-/** The asset ids already copied for the store: one listing, rather than a request per picture. */
-export const copiedIds = async (bucket: Pick<PictureCopies['published'], 'list'>, storeId: string): Promise<Set<string>> => {
-  const prefix = mediaFolder(storeId)
-  const ids = new Set<string>()
+type Listed = Pick<PictureCopies['published'], 'list'>
+
+/** Every key in the store's media folder: one listing, rather than a request per picture. */
+const mediaKeys = async (bucket: Listed, storeId: string): Promise<Set<string>> => {
+  const keys = new Set<string>()
   let cursor: string | undefined
   do {
-    const page = await bucket.list({ prefix, ...(cursor ? { cursor } : {}) })
-    for (const object of page.objects) ids.add(object.key.slice(prefix.length))
+    const page = await bucket.list({ prefix: mediaFolder(storeId), ...(cursor ? { cursor } : {}) })
+    for (const object of page.objects) keys.add(object.key)
     cursor = page.truncated ? page.cursor : undefined
   } while (cursor)
-  return ids
+  return keys
 }
+
+/** The asset ids already copied for the store. */
+export const copiedIds = async (bucket: Listed, storeId: string): Promise<Set<string>> =>
+  new Set([...(await mediaKeys(bucket, storeId))].map((key) => key.slice(mediaFolder(storeId).length)).filter((name) => !name.includes('/')))
+
+/** The asset ids with any file kept, so a size stored as its copy was deleted is found and deleted too. */
+export const keptIds = async (bucket: Listed, storeId: string): Promise<Set<string>> =>
+  new Set([...(await mediaKeys(bucket, storeId))].map((key) => key.slice(mediaFolder(storeId).length).split('/')[0] ?? ''))
 
 /** The snapshot's store with its logo and favicon at the copies the `Brand` answer names, when those copy the same files. */
 export const withBrandCopies = (store: Record<string, unknown>, answers: readonly RecordedAnswer[]): Record<string, unknown> => {
@@ -91,9 +104,36 @@ export const withBrandCopies = (store: Record<string, unknown>, answers: readonl
   return { ...store, logo: copied('logo'), favicon: copied('favicon') }
 }
 
-/** Deletes the store's copies of these files, in R2's batches of at most 1,000 keys. */
+/** Deletes the store's copies of these files with their stored sizes, in R2's batches of at most 1,000 keys. */
 export const deleteCopies = async (bucket: { delete: (keys: string[]) => Promise<unknown> }, storeId: string, ids: readonly string[]): Promise<void> => {
-  for (let i = 0; i < ids.length; i += maxKeysPerDelete) await bucket.delete(ids.slice(i, i + maxKeysPerDelete).map((id) => mediaFile(storeId, id)))
+  const keys = ids.flatMap((id) => [mediaFile(storeId, id), ...photoWidths.map((width) => photoSizeFile(storeId, id, width)), photoUnsizedFile(storeId, id)])
+  for (let i = 0; i < keys.length; i += maxKeysPerDelete) await bucket.delete(keys.slice(i, i + maxKeysPerDelete))
+}
+
+export interface PhotoSizes {
+  /** `storefront-assets`, whose copies are already only of files shoppers may see. */
+  published: Listed & {
+    get: (key: string) => Promise<{ arrayBuffer: () => Promise<ArrayBuffer> } | null>
+    put: (key: string, value: ArrayBuffer, options: { httpMetadata: { contentType: string; cacheControl: string } }) => Promise<unknown>
+  }
+  /** A photo as a JPEG at each width, or null for one that keeps its original. */
+  resize: (bytes: ArrayBuffer, widths: readonly number[]) => Promise<ArrayBuffer[] | null>
+}
+
+/** Stores the sizes of the next copies without them, one at a time for memory's sake, and says how many still wait. */
+export const storePhotoSizes = async ({ published, resize }: PhotoSizes, storeId: string): Promise<number> => {
+  const keys = await mediaKeys(published, storeId)
+  const ids = [...keys].map((key) => key.slice(mediaFolder(storeId).length)).filter((name) => !name.includes('/'))
+  const waiting = ids.filter((id) => !keys.has(photoUnsizedFile(storeId, id)) && photoWidths.some((width) => !keys.has(photoSizeFile(storeId, id, width))))
+  const put = (key: string, value: ArrayBuffer, contentType: string) => published.put(key, value, { httpMetadata: { contentType, cacheControl } })
+  for (const id of waiting.slice(0, photosPerStep)) {
+    const copy = await published.get(mediaFile(storeId, id))
+    if (!copy) continue
+    const sizes = await resize(await copy.arrayBuffer(), photoWidths)
+    if (!sizes) await put(photoUnsizedFile(storeId, id), new ArrayBuffer(0), 'application/octet-stream')
+    for (const [n, size] of (sizes ?? []).entries()) await put(photoSizeFile(storeId, id, photoWidths[n] ?? 0), size, 'image/jpeg')
+  }
+  return Math.max(0, waiting.length - photosPerStep)
 }
 
 /** Copies the answers' pictures not yet on the asset host, at most `maxCopiesPerStep`, then names every copy in their place. */

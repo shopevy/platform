@@ -2,11 +2,12 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloud
 import type postgres from 'postgres'
 import { parseConfig } from '#core/config'
 import { fetchCommitBundle, githubFor, storeRepos } from '#integrations/github/index'
+import { resizePhoto } from '#integrations/images/resizePhoto'
 import { httpEdgeProbe, type EdgeProbe } from '#integrations/http/edgeProbe'
 import { localEdgeProbe } from '#integrations/local/edgeProbe'
 import { anthropicProvider, localAiProvider } from '#integrations/ai/index'
 import { designModel, repairBrief } from '#saas/ai-designer/index'
-import { lookupLiveHost, pushToRepo, runPublish, sameWorkflow, type PublishParams, type RemovedImage, type RepoFile, type RepoImage } from '#saas/storefronts/index'
+import { lookupLiveHost, pushToRepo, refreshWorkflow, runPublish, sameWorkflow, type PublishParams, type RemovedImage, type RepoFile, type RepoImage } from '#saas/storefronts/index'
 import { studioForJob } from '#saas/studio/index'
 import type { StudioSessionObject } from '#jobs/durable/studio'
 import { shopCatalogueRecorder } from '#apis/shop/record'
@@ -72,6 +73,7 @@ export const runPublishWorkflow = async (env: PublishStorefrontEnv, connect: Con
         const main = await repos.head(repo)
         return main !== null && sameWorkflow(repos, repo, known, main)
       },
+      refreshWorkflow: (storeId: string) => refreshWorkflow({ sql, repos, sites, now: () => new Date() }, storeId),
       catalogue: shopCatalogueRecorder(sql, shopDomain, () => new Date(), env.ASSETS ? { library: env.ASSETS, published: assets, origin: assetOrigin } : null),
       now: () => new Date(),
       probe,
@@ -79,6 +81,7 @@ export const runPublishWorkflow = async (env: PublishStorefrontEnv, connect: Con
       wait,
       push: (input: { storeId: string; buildId: string; version: number; files: RepoFile[]; media: RepoImage[]; mediaRemoved: RemovedImage[] }) =>
         pushToRepo({ sql, repos, now: () => new Date() }, { storeId: input.storeId, key: `publish:${input.buildId}`, reason: { kind: 'publish', version: input.version, buildId: input.buildId }, files: input.files, media: input.media, mediaRemoved: input.mediaRemoved }),
+      photoSizes: { published: assets, resize: resizePhoto },
       ...(env.ASSETS ? { repoMedia: { read: repos.themeMedia, files: env.ASSETS } } : {}),
       ...(studio && provider ? { repair: (storeId: string, failing: string[], key: string) => studioForJob(studio, storeId).repair(storeId, { failing, key }, designModel(provider, repairBrief)) } : {}),
     }

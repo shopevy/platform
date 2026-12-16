@@ -8,7 +8,7 @@ import { sealedProblemWords } from '@shopevy/storefront-core/testing'
 import { budgetedRoutes, edgeCases, fontsIn, gateWidths, pageName, runGate, themeCssPath, validateTheme, type CatalogueSnapshot, type GateReport, type PageRead, type PageVisit, type PageWeight, type ThemeFile } from '@shopevy/storefront-core/guard'
 import { runtimeFolder } from '../gate/bundle'
 import { edgeFolder } from './build'
-import { checkedPages, fileOf, itemFacts, languagePrefix, plan, type PlannedPage } from './pages'
+import { checkedPages, fileOf, itemFacts, languagePrefix, photoBaseOf, plan, type PlannedPage } from './pages'
 import { fileFor, serveFolders, shopFixture, typeOf, type Served, type ShopReport } from './serve'
 
 // Step `check` (storefront LIVE-SHOP §4 step 7): a fresh process serves the built files to its own headless browser and
@@ -97,6 +97,9 @@ const wire = async (page: Page, served: Served, s: CatalogueSnapshot, roots: { a
       const found = await fileFor([roots.assets], url.pathname.slice(base.pathname.length))
       return found ? answerAsset(route, found) : route.fulfill({ status: 404 })
     }
+    // The store's own picture copies are live files the gate doesn't hold, as `/cdn-cgi/image/` is on the page's host.
+    const photos = photoBaseOf(s)
+    if (photos && url.href.startsWith(photos)) return route.fulfill({ status: 404 })
     net.errors.push(`It tried to reach ${url.origin}, outside the store.`)
     return route.abort('blockedbyclient')
   })

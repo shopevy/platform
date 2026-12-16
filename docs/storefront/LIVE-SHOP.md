@@ -20,7 +20,7 @@ the workflow's `upload` step (§4 step 8) and the one-read verify and copy befor
 (§4 steps 3–7). On #484: the post-deploy checks and the automatic rollback (§4 step 10). On #968: a push to a store
 repo's `main` builds that commit and goes live (§4, "A push to `main`"). The rest is specification.
 
-Last updated: 2026-12-03 (#1869: `PUBLISH_CHECKS=off` never passes a build that wrote no site, §4 step 7). Before: 2026-11-17 (#1292: `/shop-api/*` goes to the API's default fetch, §5). Before: 2026-11-11 (#1415: a live push's theme images are copied into Storefront › Assets, §4 "A push to `main`" step 7). Before: 2026-11-11 (#1405: the theme's own images in the build and on the asset host, §2, §4 steps 6 and 9). Before: 2026-11-04 (#1211: a design Publish keeps a push that went live after its draft started, §4). Before: 2026-11-02 (#1169: the asset host's Cache Rule, §4 step 3). Before: 2026-11-02 (#1164: `PUBLISH_CHECKS`, §4 step 7). Before: 2026-11-01 (the store's logo and favicon copied to the asset host too, §4 step 3). Before: 2026-11-01 (#1105: the catalogue's pictures copied to the asset host, §2, §4 step 3, §5 step 7). Before: 2026-10-31 (#1011: the version 2 snapshot carries the catalogue, §4 steps 3 and 6). Before: 2026-10-28 (#974: run `pnpm check` before pushing, §4). Before: 2026-10-28 (#968: a push to `main` builds and goes live, §1, §4, §9). Before: 2026-10-27 (the repo gets a generated `.env.development` for a clone's `next dev`, §3). Before: 2026-10-20 (#809: the asset host is `sf-assets.<SHOP_DOMAIN>`, §2, §5, §6). Before: 2026-10-18 (#790: the build image's package is private and a store's build pulls it with the org secret `GHCR_PULL_TOKEN`, §1, §3 step 3). Before: 2026-10-15 (with Gaurav: every store's live address `{slug}.my-store.one`, §6, and preview on `my-store.one`, USERS-AND-DOMAINS §2; built on #744, and #745 took out #519's per-store hostnames). Before: 2026-10-12 (#485: the upgrade bot's private commits and push, §8). Before: 2026-10-12 (#471: the redirect to the primary address, §5 step 1). Before: 2026-10-11 (#484: the post-deploy checks and the rollback; #517: the build calls, the digest's form, the build id's lifetime, the upload step and the copy; #317: bucket names, the host lookup and the purge). Before: 2026-10-09 (decided with Gaurav: public store repos built by GitHub Actions, the
+Last updated: 2026-12-16 (#2041: catalogue pictures' sizes stored at publish, §4 step 12, §5 step 7). Before: 2026-12-16 (#2035: a build first updates an outdated locked workflow, §3 step 4, §4 step 4). Before: 2026-12-03 (#1869: `PUBLISH_CHECKS=off` never passes a build that wrote no site, §4 step 7). Before: 2026-11-17 (#1292: `/shop-api/*` goes to the API's default fetch, §5). Before: 2026-11-11 (#1415: a live push's theme images are copied into Storefront › Assets, §4 "A push to `main`" step 7). Before: 2026-11-11 (#1405: the theme's own images in the build and on the asset host, §2, §4 steps 6 and 9). Before: 2026-11-04 (#1211: a design Publish keeps a push that went live after its draft started, §4). Before: 2026-11-02 (#1169: the asset host's Cache Rule, §4 step 3). Before: 2026-11-02 (#1164: `PUBLISH_CHECKS`, §4 step 7). Before: 2026-11-01 (the store's logo and favicon copied to the asset host too, §4 step 3). Before: 2026-11-01 (#1105: the catalogue's pictures copied to the asset host, §2, §4 step 3, §5 step 7). Before: 2026-10-31 (#1011: the version 2 snapshot carries the catalogue, §4 steps 3 and 6). Before: 2026-10-28 (#974: run `pnpm check` before pushing, §4). Before: 2026-10-28 (#968: a push to `main` builds and goes live, §1, §4, §9). Before: 2026-10-27 (the repo gets a generated `.env.development` for a clone's `next dev`, §3). Before: 2026-10-20 (#809: the asset host is `sf-assets.<SHOP_DOMAIN>`, §2, §5, §6). Before: 2026-10-18 (#790: the build image's package is private and a store's build pulls it with the org secret `GHCR_PULL_TOKEN`, §1, §3 step 3). Before: 2026-10-15 (with Gaurav: every store's live address `{slug}.my-store.one`, §6, and preview on `my-store.one`, USERS-AND-DOMAINS §2; built on #744, and #745 took out #519's per-store hostnames). Before: 2026-10-12 (#485: the upgrade bot's private commits and push, §8). Before: 2026-10-12 (#471: the redirect to the primary address, §5 step 1). Before: 2026-10-11 (#484: the post-deploy checks and the rollback; #517: the build calls, the digest's form, the build id's lifetime, the upload step and the copy; #317: bucket names, the host lookup and the purge). Before: 2026-10-09 (decided with Gaurav: public store repos built by GitHub Actions, the
 built files in R2, one edge Worker for every store, the publish checks inside the workflow).
 
 ---
@@ -70,7 +70,7 @@ Decided 2026-10-09 with Gaurav unless the row says otherwise.
 | **Store repo** | The published theme code, the generated files and the locked workflow (ARCHITECTURE §2.2) | The public, free place to build. It holds only what is already live. |
 | **API Worker** | Starts builds, checks OIDC tokens, mints R2 credentials, records `publish_run`, moves the live pointer | Every credential and every decision stays on the platform, never in a repo or a runner. |
 | **`storefront-sites` bucket** (decided on #317: `storefront-sites` on prod, `-dev` and `-local` elsewhere) | Each build's HTML and data files, the preview files ([PREVIEW.md](PREVIEW.md) §3), and the short-lived staging folders every upload lands in, its JS and CSS included (§4 step 8) | Never public. The edge Worker reads build and preview folders; the API reads staging folders and writes build folders (§4 step 9); the studio's Durable Object writes preview folders (PREVIEW §4); an upload credential writes one staging folder only. |
-| **`storefront-assets` bucket** (decided on #317, named as above; served at `sf-assets.<SHOP_DOMAIN>`) | Each build's content-hashed JS and CSS, and *since #1405* the theme's own images, under its own build folder (`stores/{id}/builds/{b}/assets/`), *since #1105* the catalogue pictures live builds name (`stores/{id}/media/{asset id}`, one copy per file shared by every build), and each core version's shared runtime (`core/{version}/`, written only by the release workflow) | Public and immutable, so the asset host serves it straight from cache with no Worker. |
+| **`storefront-assets` bucket** (decided on #317, named as above; served at `sf-assets.<SHOP_DOMAIN>`) | Each build's content-hashed JS and CSS, and *since #1405* the theme's own images, under its own build folder (`stores/{id}/builds/{b}/assets/`), *since #1105* the catalogue pictures live builds name (`stores/{id}/media/{asset id}`, one copy per file shared by every build, *since #2041* with its sizes beside it, §4 step 12), and each core version's shared runtime (`core/{version}/`, written only by the release workflow) | Public and immutable, so the asset host serves it straight from cache with no Worker. |
 | **`storefront-drafts` bucket** (decided on #317, named as above), private | `drafts/{store}.bundle`, unpublished drafts ([AI-STUDIO.md](AI-STUDIO.md) §3); `sources/{store}/{build id}.bundle`, each build's source (§4 step 3); the snapshots | Source code that isn't public yet must never share a bucket with files that are served. Only the platform touches it: the studio's Durable Object reads and writes `drafts/` and reads `sources/`; the API writes `sources/` and the snapshots and hands a run 15-minute read links to its own build's files; nothing else reads it. |
 | **Edge Worker** | Answers every storefront request | One code path for every store; nothing per store to deploy. |
 | **Postgres** | `storefront`, `publish_run`, `design_version`: which build is live, and the history (DATA-MODEL §7) | The live pointer is state the consoles show, not a file. |
@@ -109,6 +109,11 @@ template.
 4. **The AI can never change the workflow.** `.github/**` is outside the file allowlist
    (ARCHITECTURE §3.4), and the GitHub App is its only writer: since #968 a person's push that changes it never builds,
    and no build is dispatched while `main`'s differs (§4, "A push to `main`").
+   **It follows the current template** (decided on #2035, 2026-12-16, Kshitij Raj): before each build the platform compares
+   the repo's file with the current core's and, if it differs, commits the template's as "Update the build workflow"
+   (`saas/storefronts/buildWorkflow.ts`; `storefront.workflow_updated` in the activity log). It does so only while `main` is at `repo_head`, so a person's push is never
+   written over; until that push is live, builds run the file that is there. So does a build whose update GitHub refuses
+   (a 4xx) or whose template can't be read; while GitHub is down the step is retried, as the dispatch needs it too.
    *Why:* a workflow the AI could edit could leak or skip anything.
 5. **The first preview** comes from the template's ready-made preview bundle ([PREVIEW.md](PREVIEW.md)
    §4). The first live build is the merchant's first Publish (SAAS §5).
@@ -176,14 +181,14 @@ checking, deploying, live, failed, rolled back).
    §2.8 item 1; #1169), for the hour their `cache-control` gives, since nothing purges the asset host. The `snapshot`
    step notes the copies shoppers can no longer see (DATA-MODEL §7.11), unless this build's answers name them (a renamed product): for a page run, those only
    its dropped products showed (a picture the live build's kept answers still show, such as a listing's, stays until a
-   full publish); for a full publish whose every question was answered, every copy its answers no longer name. A full
+   full publish); for a full publish whose every question was answered, every copy its answers no longer name. A copy goes with its sizes (step 12). A full
    publish that missed an answer notes none. A `prune` step deletes them only once the build is live (after `confirm`),
    so a publish that fails leaves the live build's pictures as they were. A deleted copy stops being served within the hour. A page run (§7) keeps the live build's
    answers and records only its own products, so it republishes no other item and uses no allowance for one. The
    live build's files the run fetches for the visual diff leave out its product and collection pages. *Decided on #483:* the bundle isn't trimmed to the one commit, since the Worker has no git;
    it stays as private as the draft it copies.
 4. **The platform starts the workflow** with `workflow_dispatch`, passing a **single-use build
-   id**, through the GitHub App.
+   id**, through the GitHub App, after updating the workflow if it is outdated (§3 step 4).
    *Why:* the build id ties the run to this `publish_run`, so a run can't upload into another
    build, and an old id is refused.
    **Built on #483**: `POST /repos/{org}/{repo}/actions/workflows/build.yml/dispatches` on `main` with the inputs
@@ -372,6 +377,14 @@ checking, deploying, live, failed, rolled back).
     store is SAAS §4.2's "closed, then deleted after 90 days", so a store closed for 90 days loses all its files in the
     three buckets once (`storefront.files_deleted_at`); a deletion request reaches the same function when that flow is
     built.
+12. **Picture sizes** (#2041, `saas/storefronts/media.ts`, `integrations/images/resizePhoto.ts`). Once the build is live, the publish
+    Workflow's last steps (`sizes:{n}`, ten pictures each, at most 1,000 a run) store a JPEG of each copied picture at 320, 640
+    and 1,280 px wide, never enlarged, at `stores/{id}/media/{asset id}/{width}.jpg`. Every store's existing pictures
+    get theirs at its next publish or core upgrade. Steps that keep failing are logged as `storefront_photo_sizes_failed` and
+    leave the store live; the next publish makes what is missing. An empty `{asset id}/none` marks a picture that keeps its
+    original: one with transparency, a WebP or progressive JPEG over 6 megapixels, any photo over 50 (the Worker's 128 MB
+    is shared with live requests), or an unreadable one. Those, and a new picture in the minutes before its sizes exist, load
+    as §5 step 7 says. The sizes are JPEG, not WebP, since a WebP encoder holds the whole picture in memory.
 
 **The build calls** (built on #517, `apps/api/src/apis/builds.ts`). The workflow's runner steps call
 `POST https://<hooks host>/builds/<step>` with a fresh OIDC token for the audience `https://<hooks host>` in
@@ -520,8 +533,10 @@ What the edge Worker does on each request to a storefront host.
    the path, kept immutably (a build never changes) and sent with the build's own cache rules.
 7. **JS, CSS and images** load from the shared asset host (`storefront-assets` through its own
    domain, outside the catch-all route; it holds only verified build folders, the copied catalogue pictures (§4 step 3)
-   and `core/`) and from Cloudflare image resizing, never through this Worker. A built page's pictures are resized from
-   their copies there, so neither the API Worker nor the database serves them.
+   and `core/`) and from Cloudflare image resizing, never through this Worker. *Since #2041* a catalogue picture loads at the sizes stored
+   beside its copy (§4 step 12), also where the Shop API's fresh answer names it (search, filters, load more): the page
+   carries the store's `media/` address (`photoBase` in `df-page`). One with no size there is resized by Cloudflare from
+   its copy, and one Cloudflare can't resize loads as the original (ARCHITECTURE §2.1), so a used-up limit never blanks a page.
 
 ---
 
@@ -686,10 +701,10 @@ Checked against the providers' pages on 2026-10-09. The estimates are ours, not 
 - The GitHub org's plan for Actions concurrency *(decide on #287)*.
 - A fallback build runner if GitHub limits Actions on the org *(decide)*.
 - ~~Where single-page renders run~~: the store's workflow with a one-page input (decided on #484, §7).
-- **Image resizing cost** *(ask)*. Cloudflare image resizing (decided 2026-10-05 on #337) bills
-  each unique transformation again every calendar month. For 5,000 stores with 1,000 images in 4
-  sizes, that is about 20 million transformations, roughly $10,000 a month at list price.
-  Resizing once at upload and storing the sizes in R2 would cost a small fraction of that.
+- ~~Image resizing cost~~ Catalogue pictures are resized once and their sizes stored in R2 (decided on #2041, §4 step 12).
+  Cloudflare image resizing (#337) stays for banners, theme images and pictures without stored sizes. It bills each
+  unique transformation again every calendar month; the free plan's 5,000 a month, shared by every store in the account,
+  ran out in December 2026 and then answered `429` (`err=9422`).
 - ~~How many builds a store keeps~~ 20, beyond any a kept version names (decided on #317, §4 step 11); ~~the bucket names~~ `storefront-sites`, `storefront-assets`
   and `storefront-drafts`, with `-dev` and `-local` on dev and locally (decided on #317: the environments are separate
   Cloudflare accounts, and prod's names match `ASSETS`' unsuffixed `dripfunnel-assets`); the asset host is

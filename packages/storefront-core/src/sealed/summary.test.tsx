@@ -77,7 +77,7 @@ describe('OrderSummary', () => {
     const original = 'https://shop.example/shop-api/assets/a'
     const cart = shownCart(cartOf([{ ...line('v1', 1), photoUrl: original }]))
     const summary = <OrderSummary cart={cart} at="checkout" locale="en-US" t={t} />
-    expect(renderToStaticMarkup(<Provided mode="live">{summary}</Provided>)).toContain(`src="/cdn-cgi/image/width=320,quality=82,format=auto/${original}"`)
+    expect(renderToStaticMarkup(<Provided mode="live">{summary}</Provided>)).toContain(`src="/cdn-cgi/image/width=320,quality=82,format=auto,onerror=redirect/${original}"`)
     expect(renderToStaticMarkup(<Provided mode="preview">{summary}</Provided>)).toContain(`src="${original}"`)
     expect(renderToStaticMarkup(summary)).toContain(`src="${original}"`)
   })

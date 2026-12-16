@@ -2,7 +2,7 @@
 
 import { z } from 'zod'
 import { useShopData } from '../render/data'
-import { Image } from './media'
+import { Picture } from './media'
 import { imageSchema } from './photo'
 
 // A picture the merchant chose in Storefront › Assets (AI-STUDIO §8): the theme names it by id, from its content, and
@@ -26,5 +26,5 @@ export const MerchantImage = ({ asset, alt, ratio, sizes, className }: MerchantI
   const loaded = useShopData(valid ? JSON.stringify(['asset', asset]) : null, (c) => c.query(query, schema, { id: asset }))
   const photo = loaded.data?.shopAsset ?? null
   if (!valid || !photo) return null
-  return <Image image={photo} alt={alt} ratio={ratio} {...(sizes ? { sizes } : {})} {...(className ? { className } : {})} />
+  return <Picture stored={false} image={photo} alt={alt} ratio={ratio} {...(sizes ? { sizes } : {})} {...(className ? { className } : {})} />
 }

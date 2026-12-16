@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext, type ReactNode } from 'react'
-import { Image } from './media'
+import { Picture } from './media'
 import { photoOf } from './photo'
 
 // An image the store repo's theme holds in src/theme/media/ (#1405): the theme names the file, and the build gives core
@@ -27,5 +27,5 @@ export const ThemeImage = ({ src, alt, ratio, sizes, className }: ThemeImageProp
   const media = useContext(ThemeMediaContext)
   const address = Object.hasOwn(media, src) ? media[src] : undefined
   if (!address) return null
-  return <Image image={photoOf(address, null)} alt={alt} ratio={ratio} {...(sizes ? { sizes } : {})} {...(className ? { className } : {})} />
+  return <Picture stored={false} image={photoOf(address, null)} alt={alt} ratio={ratio} {...(sizes ? { sizes } : {})} {...(className ? { className } : {})} />
 }

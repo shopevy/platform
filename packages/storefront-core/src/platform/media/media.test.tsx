@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Provided, store } from '../../../test/shop'
 import { createShopClient } from '../api/client'
 import { StorefrontProvider, type RenderMode } from '../store/context'
-import { frameAddress, Image, StoreLogo, Video } from './media'
+import { frameAddress, Image, Picture, SmallPhoto, StoreLogo, Video } from './media'
 import { asMain, photoSchema, videoSchema } from './photo'
 
 const photo = photoSchema.parse({ alt: 'Front', image: { url: 'https://shop.example/shop-api/assets/a' } })
@@ -34,7 +34,7 @@ describe('Image', () => {
   it('is resized in modern formats on the live site, with its width and height always set', () => {
     if (!photo) throw new Error('no photo')
     const live = html('live', <Image image={photo} alt="Front" ratio={0.8} sizes="50vw" />)
-    expect(live).toContain('src="/cdn-cgi/image/width=960,quality=82,format=auto/https://shop.example/shop-api/assets/a"')
+    expect(live).toContain('src="/cdn-cgi/image/width=640,quality=82,format=auto,onerror=redirect/https://shop.example/shop-api/assets/a"')
     expect(live).toContain('320w')
     expect(live).toContain('width="1200" height="1500"')
     expect(live).toContain('loading="lazy"')
@@ -90,7 +90,9 @@ describe('photo.ts', () => {
 
 // Card #1105: a built page names a picture's copy on the asset host, and the Shop API's fresh answer names the same file.
 describe('Image after a fresh answer', () => {
-  afterEach(cleanup)
+  // happy-dom calls every picture complete at no width, which a browser says only of one that failed.
+  beforeEach(() => void vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false))
+  afterEach(() => (cleanup(), vi.restoreAllMocks()))
   const at = (url: string) => photoSchema.parse({ alt: null, image: { url } })
   const copy = 'https://sf-assets.my-store.one/stores/s1/media/0b6f6a52-1c1e-4d8a-9b6e-6f1d0c2a3b4c'
   const shown = (container: HTMLElement) => container.querySelector('img')?.getAttribute('src')
@@ -102,7 +104,7 @@ describe('Image after a fresh answer', () => {
     if (!built || !fresh || !other) throw new Error('no photo')
     const { container, rerender } = render(<Provided mode="live"><Image image={built} alt="" ratio={1} /></Provided>)
     rerender(<Provided mode="live"><Image image={fresh} alt="" ratio={1} /></Provided>)
-    expect(shown(container)).toBe(`/cdn-cgi/image/width=960,quality=82,format=auto/${copy}`)
+    expect(shown(container)).toBe(`${copy}/640.jpg`)
     rerender(<Provided mode="live"><Image image={other} alt="" ratio={1} /></Provided>)
     expect(shown(container)).toContain('/shop-api/assets/9a8b7c6d-')
   })
@@ -117,6 +119,88 @@ describe('Image after a fresh answer', () => {
       rerender(<Provided mode="preview"><Image image={photo} alt="" ratio={1} /></Provided>)
       expect(shown(container)).toBe(steps[n])
     }
+  })
+})
+
+// Card #2041: Cloudflare stops resizing once the account's monthly limit is used up (429, err=9422).
+describe('a live picture that fails to load', () => {
+  const id = '0b6f6a52-1c1e-4d8a-9b6e-6f1d0c2a3b4c'
+  const photoBase = 'https://sf-assets.my-store.one/stores/s1/media/'
+  const copy = `${photoBase}${id}`
+  const fresh = `https://shop.example/shop-api/assets/${id}`
+  const at = (url: string) => {
+    const found = photoSchema.parse({ alt: null, image: { url } })
+    if (!found) throw new Error('no photo')
+    return found
+  }
+  const live = (node: React.ReactNode, base: string | null = photoBase) => (
+    <StorefrontProvider value={{ client: createShopClient(), store, locale: 'en-US', mode: 'live', poweredBy: null, photoBase: base }}>{node}</StorefrontProvider>
+  )
+  const img = (container: HTMLElement) => {
+    const found = container.querySelector('img')
+    if (!found) throw new Error('no img')
+    return found
+  }
+  const resizedOf = (address: string, width = 640) => `/cdn-cgi/image/width=${width},quality=82,format=auto,onerror=redirect/${address}`
+  let complete: { mockReturnValue: (value: boolean) => unknown }
+  beforeEach(() => {
+    complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false)
+  })
+  afterEach(() => (cleanup(), vi.restoreAllMocks()))
+
+  it('goes from its stored size to Cloudflare’s, then to the original, and stays there', () => {
+    const { container } = render(live(<Image image={at(copy)} alt="" ratio={1} sizes="50vw" />))
+    expect(img(container).getAttribute('src')).toBe(`${copy}/640.jpg`)
+    expect(img(container).getAttribute('srcset')).toBe(`${copy}/320.jpg 320w, ${copy}/640.jpg 640w, ${copy}/1280.jpg 1280w`)
+    fireEvent.error(img(container))
+    expect(img(container).getAttribute('src')).toBe(resizedOf(copy))
+    fireEvent.error(img(container))
+    expect(img(container).getAttribute('src')).toBe(copy)
+    expect(img(container).hasAttribute('srcset')).toBe(false)
+    expect(img(container).hasAttribute('sizes')).toBe(false)
+    fireEvent.error(img(container))
+    expect(img(container).getAttribute('src')).toBe(copy)
+  })
+
+  it('moves on when it failed before the page’s script ran', () => {
+    complete.mockReturnValue(true)
+    const { container } = render(live(<Image image={at(copy)} alt="" ratio={1} />))
+    expect(img(container).getAttribute('src')).toBe(resizedOf(copy))
+  })
+
+  it('starts again for another picture', () => {
+    const other = `${photoBase}9a8b7c6d-1c1e-4d8a-9b6e-6f1d0c2a3b4c`
+    const { container, rerender } = render(live(<Image image={at(copy)} alt="" ratio={1} />))
+    fireEvent.error(img(container))
+    rerender(live(<Image image={at(other)} alt="" ratio={1} />))
+    expect(img(container).getAttribute('src')).toBe(`${other}/640.jpg`)
+  })
+
+  it('finds the stored sizes of a picture the Shop API names, as search, filters and load more do', () => {
+    expect(img(render(live(<Image image={at(fresh)} alt="" ratio={1} />)).container).getAttribute('src')).toBe(`${copy}/640.jpg`)
+    cleanup()
+    // A page built by an older core names no folder.
+    expect(img(render(live(<Image image={at(fresh)} alt="" ratio={1} />, null)).container).getAttribute('src')).toBe(resizedOf(fresh))
+  })
+
+  it('asks Cloudflare for three sizes only, a catalogue picture’s the same as its stored ones', () => {
+    const widthsOf = (container: HTMLElement) => [...(img(container).getAttribute('srcset') ?? '').matchAll(/width=(\d+)/g)].map((m) => Number(m[1]))
+    expect(widthsOf(render(live(<Image image={at(fresh)} alt="" ratio={1} />, null)).container)).toEqual([320, 640, 1280])
+    cleanup()
+    expect(widthsOf(render(live(<Picture stored={false} image={at(fresh)} alt="" ratio={1} />)).container)).toEqual([640, 1280, 1920])
+  })
+
+  it('asks for no stored size of a picture a publish stores none of', () => {
+    expect(img(render(live(<Picture stored={false} image={at(fresh)} alt="" ratio={1} />)).container).getAttribute('src')).toBe(resizedOf(fresh))
+  })
+
+  it('falls back the same way for the small pictures of core’s sealed parts', () => {
+    const { container } = render(live(<SmallPhoto address={fresh} alt="" />))
+    expect(img(container).getAttribute('src')).toBe(`${copy}/320.jpg`)
+    fireEvent.error(img(container))
+    expect(img(container).getAttribute('src')).toBe(resizedOf(fresh, 320))
+    fireEvent.error(img(container))
+    expect(img(container).getAttribute('src')).toBe(fresh)
   })
 })
 
