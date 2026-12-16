@@ -1036,6 +1036,8 @@ Markets: the list with each market's countries, currency and state, "everywhere 
 beside with what a shopper there sees; countries already in another market can't be picked; a market inside
 another copies its currency and language; price adjustment, web address (the main address or a path on it,
 never a market's own domain, decided on #337), and products not sold there (`Market.excludedProducts`, named).
+A price adjustment outside -90% to +1,000% is refused under its box before anything is sent, and a failed save,
+delete or "everywhere else" choice scrolls its message into view.
 Duties are hidden here and in the mobile app until checkout charges them (decided 2026-12-16); saving a market
 clears any set before. The prototype's delivery charge, tax registration and ways to pay per
 market wait for SAPI 23, SAPI 7's follow-up and SAPI 10, which own them; they aren't drawn until those give the

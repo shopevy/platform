@@ -293,6 +293,74 @@ describe('markets', () => {
     expect(box().getAttribute('aria-invalid')).toBe('false')
   })
 
+  it.each(['-95', '1001'])('refuse a price adjustment of %s under its box, naming the limits once, with nothing sent', async (typed) => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    await show()
+    open('United States')
+    const box = screen.getByLabelText(w.adjust)
+    fireEvent.change(box, { target: { value: typed } })
+    save()
+    expect(api.saveMarket).not.toHaveBeenCalled()
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toBe('Type the adjustment as a percentage from -90 to 1,000, e.g. 10 or -5')
+    expect([box.getAttribute('aria-invalid'), box.getAttribute('aria-describedby')]).toEqual(['true', alert.id])
+    expect(scrolled.mock.contexts).toEqual([alert])
+    // Scrolled away and tried again, it comes back into view.
+    save()
+    expect(scrolled).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['-90', -9000],
+    ['1000', 100000],
+  ])('save a price adjustment at the limit, %s', async (typed, bps) => {
+    await show()
+    open('United States')
+    fireEvent.change(screen.getByLabelText(w.adjust), { target: { value: typed } })
+    save()
+    await settle()
+    expect(api.saveMarket).toHaveBeenCalledWith('us', 3, expect.objectContaining({ priceAdjustmentBps: bps }))
+  })
+
+  it.each([
+    ['DUPLICATE_NAME', w.refused.DUPLICATE_NAME],
+    ['STALE_REVISION', fill(w.reread, { refusal: w.refused.STALE_REVISION })],
+    ['DUPLICATE_PATH', w.refused.DUPLICATE_PATH],
+  ])('bring the message of a save refused as %s into view', async (code, text) => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    api.saveMarket.mockRejectedValueOnce(new ApiError(code, 'refused'))
+    await show()
+    open('United States')
+    fireEvent.change(screen.getByLabelText(w.name), { target: { value: 'India' } })
+    save()
+    await settle()
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toBe(text)
+    expect(scrolled.mock.contexts).toEqual([alert])
+  })
+
+  it('say why a delete or an “Everywhere else” choice failed, in view, even once the market it was for is gone', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    await show()
+    open('UAE')
+    api.deleteMarket.mockRejectedValueOnce(new ApiError('NOT_FOUND', 'gone'))
+    api.loadAllMarkets.mockResolvedValueOnce([india, us])
+    fireEvent.click(screen.getByRole('button', { name: w.delete }))
+    fireEvent.click(dialog().getByRole('button', { name: w.delete }))
+    await settle()
+    expect(screen.getByText(w.pickOne)).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toBe(fill(w.reread, { refusal: w.refused.NOT_FOUND }))
+    expect(scrolled.mock.contexts).toEqual([screen.getByRole('alert')])
+    api.setEverywhereElse.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.change(screen.getByLabelText(w.elseTitle), { target: { value: '' } })
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe(w.refused.other)
+    expect(scrolled).toHaveBeenCalledTimes(2)
+  })
+
   it('ask before a new market replaces unsaved changes', async () => {
     await show()
     fireEvent.change(screen.getByLabelText(w.name), { target: { value: 'India and Nepal' } })

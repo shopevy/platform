@@ -805,6 +805,10 @@
   background: var(--df-color-surface);
 }
 
+.df-mkt-suffix:has([aria-invalid='true']) {
+  border-color: var(--df-color-danger);
+}
+
 .df-mkt-suffix input {
   flex: 1;
   min-width: 0;
