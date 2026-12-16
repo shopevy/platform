@@ -98,6 +98,7 @@ Module details: `../storefront/ARCHITECTURE.md` §2.1. Its Shop API operations a
   *One exception, 4.1.1* (decided on #2049, 2026-12-16, Kshitij Raj): released from a branch of `main`, as a patch, though
   Shiprocket Checkout (#2012) and stored picture sizes (#2041) are minors. `dev` already numbered the market dropdown's
   codemods 4.2.0, and a store on a published 4.2.0 would skip them on its way to 5.0.0.
+  The starting themes gain Shiprocket's button; a store's own theme needs no change, and its upgrade's visual diff blocks as a minor's does.
 - **A release is a card.** Its pull request runs `pnpm changeset version` on its own
   `#<issue>/task/release-core-<version>` branch, which consumes the pending changesets, bumps
   the version and writes the changelog, and goes through review, gates and naming like any

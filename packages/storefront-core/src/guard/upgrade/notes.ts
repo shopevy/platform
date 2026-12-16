@@ -39,6 +39,18 @@ export type UpgradeNote = z.infer<typeof upgradeNoteSchema>
  * "Releases"); a release with no entry needs no codemod.
  */
 export const coreUpgradeNotes: readonly UpgradeNote[] = [
+  // #2049: 4.1.1 ships #2041's stored picture sizes, #2012's Shiprocket Checkout and a useLoadOnScroll fix, from `main`.
+  {
+    version: '4.1.1',
+    kind: 'patch',
+    security: false,
+    notes: [
+      'A catalogue picture loads at a size stored when the store was published, then through Cloudflare, then as the original (#2041). `<Image>` does it, so no theme changes.',
+      'Shiprocket Checkout (#2012) needs no theme change. A theme that draws its own cart or checkout can place `<FastrrButton>` beside its Checkout button; it draws nothing where the store does not offer it.',
+      'useLoadOnScroll no longer stops at the second page of a list. No theme has to change.',
+    ].join('\n'),
+    codemods: [],
+  },
   // #2003: 4.1.0 ships #1953's market paths, #1993's Shopevy mark and #1996's new package name with its import codemod.
   {
     version: '4.1.0',
