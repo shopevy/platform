@@ -55,6 +55,13 @@ const skeletonOf = async (bucket: SitesBucket, core: string): Promise<RepoFiles>
   return skeleton
 }
 
+/** The locked workflow every new repo starts with, from the current core's skeleton. */
+export const templateWorkflow = async (bucket: SitesBucket): Promise<string> => {
+  const file = (await skeletonOf(bucket, await currentCore(bucket))).find((f) => f.path === lockedWorkflowFile)
+  if (!file) throw new TemplateMissing('the skeleton lacks its workflow')
+  return file.content
+}
+
 /** The template's own theme files, its images as base64. */
 export const templateTheme = async (bucket: SitesBucket, core: string, template: string): Promise<RepoFiles> => (await readJson(bucket, `${templateRoot(core, template)}source.json`, sourceSchema)).files
 
