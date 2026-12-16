@@ -1,6 +1,6 @@
 import { isApiError } from '@dripfunnel/shared/graphql'
 import { ConfirmDialog, type ConfirmDialogProps } from '@dripfunnel/shared/ui'
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { deleteMarket, loadAllMarkets, saveMarket, setEverywhereElse, type Market } from '../../api/markets'
 import type { StoreLocale } from '../../api/settings'
 import { fill, formatList, locale, messages } from '../../messages'
@@ -65,12 +65,15 @@ export const draftOfMarket = (m: Market): MarketDraft => ({
 /** One that isn't selling needs no path, so a market saved on the main address can still be switched off. */
 const savesOnMain = (d: MarketDraft) => !d.primary && !d.active && d.pathPrefix.trim() === ''
 
+// The API's own limits (markets/rules.ts): an adjustment from -90% to +1,000%.
+const adjustable = (text: string) => /^-?\d+(\.\d{1,2})?$/.test(text) && Number(text) >= -90 && Number(text) <= 1000
+
 /** What can't be saved yet, said before the API would refuse it; a sub-market sells in its parent's countries only. */
 export const marketProblem = (d: MarketDraft, parentCountries: readonly string[] | null = null): keyof typeof words.problems | null => {
   if (d.name.trim() === '') return 'name'
   if (d.countries.length === 0) return 'countries'
   if (parentCountries && d.countries.some((c) => !parentCountries.includes(c))) return 'parentCountries'
-  if (d.adjust.trim() !== '' && !/^-?\d+(\.\d{1,2})?$/.test(d.adjust.trim())) return 'adjust'
+  if (d.adjust.trim() !== '' && !adjustable(d.adjust.trim())) return 'adjust'
   if (d.webMode === 'path' && !savesOnMain(d) && !/^[a-z0-9][a-z0-9-]{0,19}$/.test(d.pathPrefix.trim())) return 'path'
   return null
 }
@@ -123,6 +126,12 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   /** The path the API refused and why; it stops showing once the path is another. */
   const [refusedPath, setRefusedPath] = useState<{ path: string; text: string } | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
+  const tab = useRef<HTMLDivElement>(null)
+  const [refusals, setRefusals] = useState(0)
+  // The form is taller than most screens and Save is at its end: bring each refusal's message into view.
+  useEffect(() => {
+    if (refusals > 0) tab.current?.querySelector('[role="alert"]')?.scrollIntoView?.({ block: 'center' })
+  }, [refusals])
   const ro = !canEdit || busy
   const tops = markets.filter((m) => m.parentId === null)
   const fallback = markets.find((m) => m.everywhereElse)?.id ?? ''
@@ -188,6 +197,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
         if (text) setRefusedPath({ path, text })
         else setFailure(refusalOf(error))
       }
+      setRefusals((n) => n + 1)
     } finally {
       setBusy(false)
     }
@@ -241,11 +251,20 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
     </div>
   )
 
+  const failed = failure && (
+    <p className="df-set-failure" role="alert">
+      {failure}
+    </p>
+  )
+
   if (!draft)
     return (
-      <div className="df-mkt">
+      <div className="df-mkt" ref={tab}>
         {list}
-        <p className="df-set-pick">{words.pickOne}</p>
+        <div className="df-mkt-edit">
+          {failed}
+          <p className="df-set-pick">{words.pickOne}</p>
+        </div>
         {ask && <ConfirmDialog key={`${ask.title}|${ask.target}`} {...ask} open cancelLabel={words.cancel} onCancel={() => setAsk(null)} onConfirm={(...args) => { setAsk(null); ask.onConfirm(...args) }} />}
       </div>
     )
@@ -254,6 +273,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const parent = markets.find((m) => m.id === draft.parentId) ?? null
   const problem = marketProblem(draft, parent?.countries ?? null)
   const pathProblem = tried && problem === 'path' ? words.problems.path : refusedPath?.path === draft.pathPrefix ? refusedPath.text : null
+  const adjustProblem = tried && problem === 'adjust'
   const outsideParent = (c: string) => parent !== null && !parent.countries.includes(c)
   const related = (m: Market) => m.id === draft.id || (draft.id !== null && m.parentId === draft.id) || m.id === draft.parentId
   const taken = new Map(markets.filter((m) => !related(m)).flatMap((m) => m.countries.map((c) => [c, m.name] as const)))
@@ -274,7 +294,13 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
         (draft.products === 'some' && draft.excluded.length > 0 ? fill(words.previewExcluded, { count: String(draft.excluded.length) }) : '')
 
   const save = () => {
-    if (problem) return setTried(true)
+    if (problem) {
+      setFailure(null)
+      setRefusedPath(null)
+      setTried(true)
+      setRefusals((n) => n + 1)
+      return
+    }
     void run(async () => {
       const stored = await saveMarket(draft.id, draft.revision, inputOf(draft))
       setMarkets((list) => (list.some((m) => m.id === stored.id) ? list.map((m) => (m.id === stored.id ? stored : m)) : [...list, stored]))
@@ -302,14 +328,10 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
     })
 
   return (
-    <div className="df-mkt">
+    <div className="df-mkt" ref={tab}>
       {list}
       <div className="df-mkt-edit">
-        {failure && (
-          <p className="df-set-failure" role="alert">
-            {failure}
-          </p>
-        )}
+        {failed}
         <section className="df-set-card" aria-labelledby={`${id}-name`}>
           <div className="df-mkt-top">
             <label htmlFor={`${id}-name`} className="df-visually-hidden">
@@ -415,9 +437,14 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
             <label htmlFor={`${id}-adjust`}>{words.adjust}</label>
             <span className="df-set-help">{words.adjustHelp}</span>
             <span className="df-mkt-suffix">
-              <input id={`${id}-adjust`} inputMode="decimal" value={draft.adjust} readOnly={ro} placeholder={words.placeholders.adjust} aria-invalid={tried && problem === 'adjust'} onChange={(e) => set({ adjust: e.target.value.replace(/[^\d.-]/g, '') })} />
+              <input id={`${id}-adjust`} inputMode="decimal" value={draft.adjust} readOnly={ro} placeholder={words.placeholders.adjust} aria-invalid={adjustProblem} aria-describedby={adjustProblem ? `${id}-adjust-problem` : undefined} onChange={(e) => set({ adjust: e.target.value.replace(/[^\d.-]/g, '') })} />
               <span aria-hidden="true">{words.percent}</span>
             </span>
+            {adjustProblem && (
+              <p id={`${id}-adjust-problem`} className="df-set-problem" role="alert">
+                {words.problems.adjust}
+              </p>
+            )}
           </div>
           <div className="df-set-field">
             <label htmlFor={`${id}-web`}>{words.web}</label>
@@ -465,7 +492,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
           )}
         </section>
 
-        {tried && problem && problem !== 'path' && (
+        {tried && problem && problem !== 'path' && problem !== 'adjust' && (
           <p className="df-set-problem" role="alert">
             {words.problems[problem]}
           </p>
