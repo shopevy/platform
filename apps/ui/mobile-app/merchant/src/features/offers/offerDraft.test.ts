@@ -20,8 +20,8 @@ describe('the name a discount suggests (#2058)', () => {
     expect(suggestedName({ ...products, kind: 'fixed' }, 'delivery')).toBe('Money off')
   })
 
-  it('suggests nothing while the percentage is empty', () => {
-    expect(suggestedName({ ...order, percent: '' }, 'delivery')).toBeNull()
+  it('suggests nothing while the percentage is empty or outside 1–100', () => {
+    for (const percent of ['', '0', '101']) expect(suggestedName({ ...order, percent }, 'delivery')).toBeNull()
   })
 })
 

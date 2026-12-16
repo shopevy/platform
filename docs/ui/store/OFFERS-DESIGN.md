@@ -505,7 +505,7 @@ Items marked `(release: decide)` are engine requirements whose release is open (
   merchant types their own, which is then kept (#2058): "25% off your order" on an order, "25% off" on
   products, and a recipe's own words around its percentage ("Welcome 15% off"). A fixed amount gives
   "Money off your order" or "Money off", with no figure, because one name is shown in every currency.
-  While the percentage is empty the name keeps its last value. Editing a saved offer never changes
+  While the percentage is empty or outside 1–100 the name keeps its last value. Editing a saved offer never changes
   its name.
 - C4. Save and turn on / Save as off / Schedule, and Save changes on an edit, are disabled
   until the form differs from how it opened (#1661). Unsaved-changes guard, and the draft kept

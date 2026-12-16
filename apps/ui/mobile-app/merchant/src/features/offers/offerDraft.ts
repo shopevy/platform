@@ -235,10 +235,10 @@ const codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 /** A readable code, with no 0/O or 1/I to confuse. A shared code is public by design; single-use codes are the API's to make. */
 export const generateCode = (length = 8): string => Array.from({ length }, () => codeAlphabet[Math.floor(Math.random() * codeAlphabet.length)] ?? 'A').join('')
 
-/** The name shoppers see that a draft's discount suggests (OFFERS-DESIGN C3), or null while its percentage is empty. */
+/** The name shoppers see that a draft's discount suggests (OFFERS-DESIGN C3), or null while its percentage isn't one from 1 to 100. */
 export const suggestedName = (d: OfferDraft, ship: string): string | null => {
   if (d.kind === 'fixed' && (d.type === 'products' || d.type === 'order')) return t(`offers.editor.fixedNames.${d.type}`)
-  return d.percent ? t(`offers.editor.defaultNames.${d.type}`, { percent: Number(d.percent), ship }) : null
+  return between(d.percent, 1, 100) ? t(`offers.editor.defaultNames.${d.type}`, { percent: Number(d.percent), ship }) : null
 }
 
 /** A new offer of a kind, named as its discount suggests. */

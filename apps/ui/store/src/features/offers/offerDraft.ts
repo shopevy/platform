@@ -288,11 +288,11 @@ export interface RecipeContext {
   season: { name: string; on: Date } | null
 }
 
-/** The name shoppers see that a draft's discount suggests (OFFERS-DESIGN C3), or null while its percentage is empty. */
+/** The name shoppers see that a draft's discount suggests (OFFERS-DESIGN C3), or null while its percentage isn't one from 1 to 100. */
 export const suggestedName = (d: OfferDraft, recipe: Recipe | null, { ship, season }: Pick<RecipeContext, 'ship' | 'season'>): string | null => {
   const { recipeNames, defaultNames, fixedNames } = messages.offers.editor
   if (d.kind === 'fixed' && (d.type === 'products' || d.type === 'order')) return fixedNames[d.type]
-  if (!d.percent) return null
+  if (!between(d.percent, 1, 100)) return null
   const text = recipe === null ? defaultNames[d.type] : recipe === 'seasonal' && !season ? recipeNames.sale : recipeNames[recipe]
   return fill(text, { percent: String(Number(d.percent)), ship, season: season?.name ?? '' })
 }
