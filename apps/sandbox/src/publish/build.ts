@@ -4,7 +4,7 @@ import { themeRoutesSchema, type AnsweredPage } from '@shopevy/storefront-core'
 import { checkValidator, edgeCases, gateCheck, gateReport, pageName, validateTheme, type CatalogueSnapshot, type GateCheckName, type GateReport, type ThemeFile } from '@shopevy/storefront-core/guard'
 import { bundle, runtimeFolder } from '../gate/bundle'
 import { typecheck } from '../gate/typecheck'
-import { checkedPages, directionOf, edgeRules, fileOf, pageDocument, pageLinks, plan, robots, sitemap, type PlannedPage } from './pages'
+import { checkedPages, directionOf, edgeRules, fileOf, pageDocument, pageLinks, photoBaseOf, plan, robots, sitemap, type PlannedPage } from './pages'
 import { serverTheme, type ServerTheme } from './render'
 
 // Step `build` (storefront LIVE-SHOP §4 step 6): the validator over the whole theme, then the static build from the
@@ -32,7 +32,7 @@ const renderPages = async (server: ServerTheme, pages: readonly PlannedPage[], s
     if (!Page) continue
     let rendered: AnsweredPage
     try {
-      rendered = await server.render(Page, { store, poweredBy: s.poweredBy, path: page.path, answers: s.catalogue?.answers ?? null })
+      rendered = await server.render(Page, { store, poweredBy: s.poweredBy, photoBase: photoBaseOf(s), path: page.path, answers: s.catalogue?.answers ?? null })
     } catch {
       thrown.push(`The ${pageName(page)} (${page.path}) failed while rendering.`)
       continue

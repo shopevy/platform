@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mp4MoovLast, mp4Of, mp4WithoutLength, webmOf, webmWithoutLength } from '../../tests/support/video'
-import { checkDownload, checkMedia, checkProductVideo, maxDownloadBytes, maxImageBytes, maxProductVideoBytes, sniffDownload, sniffMedia } from './media'
+import { checkDownload, checkMedia, checkProductVideo, isProgressiveJpeg, maxDownloadBytes, maxImageBytes, maxProductVideoBytes, sniffDownload, sniffMedia } from './media'
 
 const bytes = (...parts: (number[] | string)[]) => new Uint8Array(parts.flatMap((p) => (typeof p === 'string' ? [...p].map((c) => c.charCodeAt(0)) : p)))
 
@@ -14,6 +14,12 @@ const mp4 = bytes([0, 0, 0, 24], 'ftyp', 'isom', [0, 0, 2, 0])
 const avif = bytes([0, 0, 0, 24], 'ftyp', 'avif', [0, 0, 0, 0])
 
 describe('media', () => {
+  it('tells a progressive JPEG from a baseline one', () => {
+    expect(isProgressiveJpeg(jpeg)).toBe(false)
+    expect(isProgressiveJpeg(jpeg.map((b) => (b === 0xc0 ? 0xc2 : b)))).toBe(true)
+    expect(isProgressiveJpeg(png)).toBe(false)
+  })
+
   it('reads the type from the bytes, with an image’s size', () => {
     expect(sniffMedia(png)).toEqual({ kind: 'image', ext: 'png', mime: 'image/png', width: 640, height: 480 })
     expect(sniffMedia(jpeg)).toEqual({ kind: 'image', ext: 'jpg', mime: 'image/jpeg', width: 400, height: 300 })

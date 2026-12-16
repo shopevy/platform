@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { catalogueSnapshotSchema } from '@shopevy/storefront-core/guard'
-import { checkedPages, edgeRules, itemFacts, pageDocument, pageLinks, plan, sitemap } from './pages'
+import { checkedPages, edgeRules, itemFacts, pageDocument, pageLinks, photoBaseOf, plan, sitemap } from './pages'
 
 // Card #324: the build plans a page for each of the store's content pages, and the blog's, once the theme maps them.
 
 const store = { name: 'Juniper & Co.', description: null, language: 'en', mainLanguage: 'en', languages: ['en', 'hi'], currency: 'USD', pricingCurrency: 'USD', currencies: [{ code: 'USD' }], pricesIncludeTax: false, timeZone: 'UTC', contactEmail: null, contactPhone: null, logo: null, address: null, favicon: null, tagline: null, social: [], seo: null }
 const core = { home: 'HomePage', notFound: 'NotFoundPage' }
+
+// Card #2041: a live page finds the stored sizes of a picture the Shop API names.
+describe('photoBaseOf', () => {
+  it('is the store’s own media folder beside its builds, and nothing without an asset host', () => {
+    expect(photoBaseOf({ assetBase: 'https://sf-assets.example.com/stores/s1/builds/b1/assets/' })).toBe('https://sf-assets.example.com/stores/s1/media/')
+    expect(photoBaseOf({ assetBase: null })).toBeNull()
+  })
+})
 
 describe('the build’s page plan', () => {
   it('gives each content page its own page in every language, and the blog its page and post fallback', () => {
