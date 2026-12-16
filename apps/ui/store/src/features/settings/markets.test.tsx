@@ -228,6 +228,19 @@ describe('markets', () => {
     expect(screen.getByText(fill(w.created, { name: 'Europe' }))).toBeTruthy()
   })
 
+  it('offer a new market no country another market holds, naming that market, until it’s placed inside it', async () => {
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: w.add }))
+    fireEvent.change(dialog().getByLabelText(w.name), { target: { value: 'Asia' } })
+    fireEvent.click(dialog().getByRole('button', { name: w.create }))
+    const country = (name: string | RegExp) => within(screen.getByRole('group', { name: w.countries })).getByRole('button', { name }) as HTMLButtonElement
+    expect(country(/India · in India/).disabled).toBe(true)
+    fireEvent.click(country('Germany'))
+    expect(country('Germany').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.change(screen.getByLabelText(w.parent), { target: { value: 'in' } })
+    expect(country('India').disabled).toBe(false)
+  })
+
   it('keep the primary at the main address, and ask a market saved there for a path before its next save', async () => {
     api.loadAllMarkets.mockResolvedValue([india, { ...us, webMode: 'main', pathPrefix: null }, gulf])
     await show()
