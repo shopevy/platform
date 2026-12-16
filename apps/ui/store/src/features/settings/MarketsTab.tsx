@@ -266,7 +266,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const problem = marketProblem(draft, parent?.countries ?? null)
   const pathProblem = tried && problem === 'path' ? words.problems.path : refusedPath?.path === draft.pathPrefix ? refusedPath.text : null
   const outsideParent = (c: string) => parent !== null && !parent.countries.includes(c)
-  const related = (m: Market) => m.id === draft.id || m.parentId === draft.id || m.id === draft.parentId
+  const related = (m: Market) => m.id === draft.id || (draft.id !== null && m.parentId === draft.id) || m.id === draft.parentId
   const taken = new Map(markets.filter((m) => !related(m)).flatMap((m) => m.countries.map((c) => [c, m.name] as const)))
   // A sub-market picks from its parent's countries; the rest are offered only where it already has them, marked.
   const offered = [...new Set([...(parent ? parent.countries : featured), ...draft.countries])]
