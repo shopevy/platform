@@ -16,7 +16,7 @@ import { fill, formatCount, messages, plural } from '../../messages'
 import { seasonalDatesFor } from '../collections/seasonal'
 import { offerAccessOf } from './offerAccess'
 import { offerRefusal } from './offerActions'
-import { blankDraft, draftOf, errorsOf, fitsDraft, inputOf, localOf, offerLimits, offerOf, recipes, type Field, type OfferDraft, type StoreFacts } from './offerDraft'
+import { blankDraft, draftOf, errorsOf, fitsDraft, inputOf, localOf, offerLimits, offerOf, recipes, suggestedName, type Field, type OfferDraft, type Recipe, type StoreFacts } from './offerDraft'
 import { editorSample, editorStates } from './offerStates'
 import { OfferForm, typedMoney, type FormLists } from './OfferForm'
 import { zoneName } from '../orders/orderView'
@@ -52,11 +52,15 @@ type Picking = 'productIds' | 'buyIds' | 'getIds' | null
 
 // Unsaved work survives a reload or a lost session in this tab (C4), tied to its store and the revision it started from.
 const draftKey = (storeId: string, id: string | null) => `${draftPrefix}offer:${storeId}:${id ?? 'new'}`
-const keptSchema = z.object({ revision: z.number().nullable(), draft: z.record(z.string(), z.unknown()) })
-const keptDraft = (storeId: string, id: string | null, revision: number | null, template: OfferDraft): OfferDraft | null => {
+const namingSchema = z.object({ recipe: z.enum(recipes).nullable(), name: z.string() })
+/** The last name suggested for a new offer, and the recipe it came from: while the offer still has it, it follows the discount (C3). */
+type Naming = z.infer<typeof namingSchema>
+const namingOf = (d: OfferDraft | null, recipe: Recipe | null | undefined): Naming | null => d && { recipe: recipe ?? null, name: d.name }
+const keptSchema = z.object({ revision: z.number().nullable(), draft: z.record(z.string(), z.unknown()), naming: namingSchema.nullable().default(null) })
+const keptDraft = (storeId: string, id: string | null, revision: number | null, template: OfferDraft): { draft: OfferDraft; naming: Naming | null } | null => {
   try {
     const kept = keptSchema.safeParse(JSON.parse(sessionStorage.getItem(draftKey(storeId, id)) ?? 'null'))
-    if (kept.success && kept.data.revision === revision && fitsDraft(kept.data.draft, template)) return kept.data.draft
+    if (kept.success && kept.data.revision === revision && fitsDraft(kept.data.draft, template)) return { draft: kept.data.draft, naming: kept.data.naming }
   } catch {
     // Unreadable storage is as good as nothing kept.
   }
@@ -79,6 +83,7 @@ export const OfferEditor = () => {
 
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' })
   const [draft, setDraft] = useState<OfferDraft | null>(null)
+  const [naming, setNaming] = useState<Naming | null>(null)
   const [orig, setOrig] = useState('')
   const [revision, setRevision] = useState<number | null>(null)
   const [restored, setRestored] = useState(false)
@@ -107,6 +112,7 @@ export const OfferEditor = () => {
       setProductNames(new Map(sample.productNames))
       const d = sample.offer ? draftOf(sample.offer, sample.facts) : sample.pick ? null : blankDraft(asked.type ?? 'order', asked.recipe ?? null, { facts: sample.facts, now: new Date(), ship: regionWords(sample.facts.country).ship, season: null })
       setDraft(d)
+      setNaming(namingOf(d, asked.recipe))
       setOrig(JSON.stringify(d))
       setRevision(sample.offer?.revision ?? null)
       return
@@ -121,7 +127,7 @@ export const OfferEditor = () => {
         const season = next ? { name: messages.collections.seasonal.names[next.key], on: next.on } : null
         const fresh = offer ? draftOf(offer, facts) : asked.type || asked.recipe ? blankDraft(asked.type ?? 'order', asked.recipe ?? null, { facts, now: new Date(), ship: regionWords(facts.country).ship, season }) : null
         const kept = keptDraft(storeId, offerId, offer?.revision ?? null, blankDraft('order', null, { facts, now: new Date(), ship: '', season: null }))
-        const d = kept ?? fresh
+        const d = kept?.draft ?? fresh
         const named = await Promise.all([loadProductNames([...new Set([...(d?.productIds ?? []), ...(d?.buyIds ?? []), ...(d?.getIds ?? [])])]), loadCustomerNames(d?.customerIds ?? [])]).catch(() => null)
         if (!live) return
         // Unnamed chips could be saved over unseen, so names that can't be read are the editor's error.
@@ -130,6 +136,7 @@ export const OfferEditor = () => {
         setProductNames(names)
         setCustomerNames(people)
         setDraft(d)
+        setNaming(kept ? kept.naming : namingOf(fresh, asked.recipe))
         setOrig(JSON.stringify(fresh))
         setRestored(kept !== null)
         setRevision(offer?.revision ?? null)
@@ -145,9 +152,9 @@ export const OfferEditor = () => {
   const dirty = draft !== null && JSON.stringify(draft) !== orig
   useEffect(() => {
     if (sample || !draft) return
-    if (dirty) sessionStorage.setItem(draftKey(storeId, offerId), JSON.stringify({ revision, draft }))
+    if (dirty) sessionStorage.setItem(draftKey(storeId, offerId), JSON.stringify({ revision, draft, naming }))
     else sessionStorage.removeItem(draftKey(storeId, offerId))
-  }, [draft, dirty, storeId, offerId, revision, sample])
+  }, [draft, naming, dirty, storeId, offerId, revision, sample])
 
   useBlocker({ shouldBlockFn: () => dirty && !leaving.current && !window.confirm(words.leave), enableBeforeUnload: () => dirty && !leaving.current })
 
@@ -192,6 +199,7 @@ export const OfferEditor = () => {
           onPick={(type, recipe) => {
             const d = blankDraft(type, recipe, { facts, now, ship: region.ship, season })
             setDraft(d)
+            setNaming(namingOf(d, recipe))
             setOrig(JSON.stringify(d))
           }}
         />
@@ -204,7 +212,9 @@ export const OfferEditor = () => {
   const errorList = Object.values(errors)
   const set = (patch: Partial<OfferDraft>) => {
     if ('code' in patch) setCodeTaken(null)
-    setDraft((d) => (d ? { ...d, ...patch } : d))
+    const name = isNew && naming && ('kind' in patch || 'percent' in patch) ? suggestedName({ ...draft, ...patch }, naming.recipe, { ship: region.ship, season }) : null
+    if (naming && name !== null) setNaming({ ...naming, name })
+    setDraft((d) => (d ? { ...d, ...patch, ...(name !== null && d.name === naming?.name ? { name } : {}) } : d))
   }
   const startsLater = shaped.startsAt !== null && new Date(shaped.startsAt) > now
   const wasLive = offer !== null && offer.enabled && (offer.status === 'live')
@@ -319,7 +329,9 @@ export const OfferEditor = () => {
           <button type="button" className="df-button" onClick={() => {
               sessionStorage.removeItem(draftKey(storeId, offerId))
               setRestored(false)
-              setDraft(JSON.parse(orig) as OfferDraft)
+              const opened = JSON.parse(orig) as OfferDraft | null
+              setDraft(opened)
+              setNaming(namingOf(opened, asked.recipe))
             }}>
             {words.kept.discard}
           </button>

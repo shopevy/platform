@@ -10,7 +10,7 @@ The vocabulary, principles, parts, scenarios, states, "never do" rules and open 
 carry over. Where this document disagrees with [docs/ARCHITECTURE.md](../../ARCHITECTURE.md)
 or [docs/USERS-AND-DOMAINS.md](../../USERS-AND-DOMAINS.md), those two win.
 
-Last updated: 2026-12-08 (#1948: each step of a step offer has its own name shoppers see, per language; empty step rows are dropped, E4, S2). Before: 2026-12-08 (#1842: a downgrade pauses the live offers over the plan, under Off as "Paused — over your plan", U3). Before: 2026-12-02 (#1861: a plan without Offer results leaves the Results section out, U4). Before: 2026-11-26 (#1751: the steps' × is disabled at two steps, with a hint, E4). Before: 2026-11-25 (#1694: taking out the cart's last line takes its codes off, §3.1). Before: 2026-11-24 (#1644: a code whose conditions the cart does not meet when it is applied is not added). Before: 2026-11-20 (#1661: the save buttons stay disabled until something changes, C4). Before: 2026-11-09 (#1370: an edit without the switch keeps its stored value, §3.1). Before: 2026-11-09 (#1367: "Include customisation extras", §3.1, D7, E6, F7). Before: 2026-11-03 (#1186: "first order only" counts the guest orders a sign-in linked, §3 fact 8). Before: 2026-10-05.
+Last updated: 2026-12-16 (#2058: a new offer's name follows its discount until the merchant types one, C3). Before: 2026-12-08 (#1948: each step of a step offer has its own name shoppers see, per language; empty step rows are dropped, E4, S2). Before: 2026-12-08 (#1842: a downgrade pauses the live offers over the plan, under Off as "Paused — over your plan", U3). Before: 2026-12-02 (#1861: a plan without Offer results leaves the Results section out, U4). Before: 2026-11-26 (#1751: the steps' × is disabled at two steps, with a hint, E4). Before: 2026-11-25 (#1694: taking out the cart's last line takes its codes off, §3.1). Before: 2026-11-24 (#1644: a code whose conditions the cart does not meet when it is applied is not added). Before: 2026-11-20 (#1661: the save buttons stay disabled until something changes, C4). Before: 2026-11-09 (#1370: an edit without the switch keeps its stored value, §3.1). Before: 2026-11-09 (#1367: "Include customisation extras", §3.1, D7, E6, F7). Before: 2026-11-03 (#1186: "first order only" counts the guest orders a sign-in linked, §3 fact 8). Before: 2026-10-05.
 
 It is written for stores anywhere in the world, with region-driven tax, currency and pricing
 law (PLATFORM-PROMPT §2 item 9). It expands [DESIGN-BRIEF.md](DESIGN-BRIEF.md) §1 fact 11 and
@@ -500,8 +500,13 @@ Items marked `(release: decide)` are engine requirements whose release is open (
   card sticky on desktop and a collapsible bar on phone.
 - C2. **How shoppers get it**: "Automatic at checkout" or "With a coupon code". Switching keeps
   everything else.
-- C3. **Name shoppers see** (§3 fact 13), prefilled from the offer ("20% off Summer"), with a
-  cart-line preview, and a separate internal note `(release: decide)`.
+- C3. **Name shoppers see** (§3 fact 13), prefilled from the offer, with a cart-line preview, and a
+  separate internal note `(release: decide)`. On a new offer the name follows the discount until the
+  merchant types their own, which is then kept (#2058): "25% off your order" on an order, "25% off" on
+  products, and a recipe's own words around its percentage ("Welcome 15% off"). A fixed amount gives
+  "Money off your order" or "Money off", with no figure, because one name is shown in every currency.
+  While the percentage is empty or outside 1–100 the name keeps its last value. Editing a saved offer never changes
+  its name.
 - C4. Save and turn on / Save as off / Schedule, and Save changes on an edit, are disabled
   until the form differs from how it opened (#1661). Unsaved-changes guard, and the draft kept
   locally after a lost connection or session expiry.

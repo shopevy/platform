@@ -288,34 +288,45 @@ export interface RecipeContext {
   season: { name: string; on: Date } | null
 }
 
+/** The name shoppers see that a draft's discount suggests (OFFERS-DESIGN C3), or null while its percentage isn't one from 1 to 100. */
+export const suggestedName = (d: OfferDraft, recipe: Recipe | null, { ship, season }: Pick<RecipeContext, 'ship' | 'season'>): string | null => {
+  const { recipeNames, defaultNames, fixedNames } = messages.offers.editor
+  if (d.kind === 'fixed' && (d.type === 'products' || d.type === 'order')) return fixedNames[d.type]
+  if (!between(d.percent, 1, 100)) return null
+  const text = recipe === null ? defaultNames[d.type] : recipe === 'seasonal' && !season ? recipeNames.sale : recipeNames[recipe]
+  return fill(text, { percent: String(Number(d.percent)), ship, season: season?.name ?? '' })
+}
+
 /** A recipe fills the form and leaves the merchant to adjust (V1–V7). */
 export const blankDraft = (type: OfferKind, recipe: Recipe | null, ctx: RecipeContext): OfferDraft => {
+  const d = unnamedDraft(type, recipe, ctx)
+  return { ...d, name: suggestedName(d, recipe, ctx) ?? '' }
+}
+
+const unnamedDraft = (type: OfferKind, recipe: Recipe | null, ctx: RecipeContext): OfferDraft => {
   const d = blank(recipe ? recipeType[recipe] : type)
   const zone = ctx.facts.timeZone
   const local = (t: number) => localOf(new Date(t).toISOString(), zone)
-  const names = messages.offers.editor.recipeNames
   switch (recipe) {
     case 'welcome':
-      return { ...d, code: 'WELCOME10', name: names.welcome, who: 'first' }
+      return { ...d, code: 'WELCOME10', who: 'first' }
     case 'freeShipping':
-      return { ...d, minimum: 'amount', name: fill(names.freeShipping, { ship: ctx.ship }) }
+      return { ...d, minimum: 'amount' }
     case 'seasonal': {
       const season = ctx.season
-      if (!season) return { ...d, percent: '20', name: names.sale }
+      if (!season) return { ...d, percent: '20' }
       const day = local(season.on.getTime()).slice(0, 10)
       const start = new Date(season.on.getTime() - 7 * 86_400_000)
-      return { ...d, percent: '20', code: seasonCode(season.name), name: fill(names.seasonal, { season: season.name }), startsAt: `${local(start.getTime()).slice(0, 10)}T00:00`, endsAt: `${day}T23:59` }
+      return { ...d, percent: '20', code: seasonCode(season.name), startsAt: `${local(start.getTime()).slice(0, 10)}T00:00`, endsAt: `${day}T23:59` }
     }
-    case 'buy2get1':
-      return { ...d, name: names.buy2get1 }
     case 'flash':
-      return { ...d, target: 'filter', percent: '20', code: 'FLASH20', name: names.flash, startsAt: local(ctx.now.getTime()), endsAt: local(ctx.now.getTime() + 24 * 3_600_000) }
+      return { ...d, target: 'filter', percent: '20', code: 'FLASH20', startsAt: local(ctx.now.getTime()), endsAt: local(ctx.now.getTime() + 24 * 3_600_000) }
     case 'vip':
-      return { ...d, percent: '15', code: 'VIP15', name: names.vip, who: 'groups' }
+      return { ...d, percent: '15', code: 'VIP15', who: 'groups' }
     case 'winBack':
-      return { ...d, percent: '15', code: `COMEBACK-${generateCode(5)}`, name: names.winBack, who: 'customers', totalLimited: true, totalUses: '1' }
+      return { ...d, percent: '15', code: `COMEBACK-${generateCode(5)}`, who: 'customers', totalLimited: true, totalUses: '1' }
     default:
-      return { ...d, name: fill(messages.offers.editor.defaultNames[d.type], { ship: ctx.ship }) }
+      return d
   }
 }
 

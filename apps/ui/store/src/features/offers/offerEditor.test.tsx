@@ -433,6 +433,66 @@ describe('a new offer', () => {
   })
 })
 
+describe('the name shoppers see follows the discount (#2058)', () => {
+  const nameBox = () => screen.getByRole('textbox', { name: words.name }) as HTMLInputElement
+  const percent = (value: string) => fireEvent.change(screen.getByLabelText(new RegExp(`^${words.percentLabel}`)), { target: { value } })
+  const pickKind = (name: string) => fireEvent.click(screen.getByRole('radio', { name }))
+
+  it('changes with the percentage and the kind, and keeps its last value while the percentage is empty', async () => {
+    await show(owner, '/offers/new?type=order')
+    percent('')
+    expect(nameBox().value).toBe('10% off your order')
+    percent('25')
+    expect(nameBox().value).toBe('25% off your order')
+    pickKind(words.fixed)
+    expect(nameBox().value).toBe('Money off your order')
+    pickKind(words.percentage)
+    expect(nameBox().value).toBe('25% off your order')
+  })
+
+  it('keeps a name the merchant typed', async () => {
+    await show(owner, '/offers/new?type=order')
+    fireEvent.change(nameBox(), { target: { value: 'Spring sale' } })
+    percent('25')
+    pickKind(words.fixed)
+    expect(nameBox().value).toBe('Spring sale')
+  })
+
+  it('follows a recipe picked on the page, after a reload too', async () => {
+    await show(owner, '/offers/new')
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${words.recipes.welcome.title}`) }))
+    await settle()
+    percent('15')
+    expect(nameBox().value).toBe('Welcome 15% off')
+    percent('')
+    await settle()
+    cleanup()
+    await show(owner, '/offers/new')
+    expect(nameBox().value).toBe('Welcome 15% off')
+    percent('30')
+    expect(nameBox().value).toBe('Welcome 30% off')
+  })
+
+  it('follows again from the start once restored work is discarded', async () => {
+    await show(owner, '/offers/new?type=order')
+    percent('25')
+    await settle()
+    cleanup()
+    await show(owner, '/offers/new?type=order')
+    fireEvent.click(screen.getByRole('button', { name: words.kept.discard }))
+    percent('30')
+    expect(nameBox().value).toBe('30% off your order')
+  })
+
+  it('never changes a saved offer’s name', async () => {
+    api.loadOffer.mockResolvedValue({ ...welcome, name: '10% off your order' })
+    await show(owner, '/offers/o1/edit')
+    percent('25')
+    pickKind(words.fixed)
+    expect(nameBox().value).toBe('10% off your order')
+  })
+})
+
 describe('a new customer group in the offer editor', () => {
   const openGroups = async () => {
     await show(owner, '/offers/new?type=order')

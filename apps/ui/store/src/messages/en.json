@@ -6023,18 +6023,22 @@
     },
     "editor": {
       "recipeNames": {
-        "welcome": "Welcome 10% off",
+        "welcome": "Welcome {percent}% off",
         "freeShipping": "Free {ship}",
-        "seasonal": "{season} 20% off",
-        "sale": "Sale 20% off",
+        "seasonal": "{season} {percent}% off",
+        "sale": "Sale {percent}% off",
         "buy2get1": "Buy 2, get 1 free",
-        "flash": "Flash sale 20% off",
-        "vip": "VIP 15% off",
-        "winBack": "We miss you: 15% off"
+        "flash": "Flash sale {percent}% off",
+        "vip": "VIP {percent}% off",
+        "winBack": "We miss you: {percent}% off"
+      },
+      "fixedNames": {
+        "products": "Money off",
+        "order": "Money off your order"
       },
       "defaultNames": {
-        "products": "20% off",
-        "order": "10% off your order",
+        "products": "{percent}% off",
+        "order": "{percent}% off your order",
         "bxgy": "Buy 2, get 1 free",
         "shipping": "Free {ship}"
       },
