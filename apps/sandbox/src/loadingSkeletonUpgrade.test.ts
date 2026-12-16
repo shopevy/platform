@@ -12,6 +12,7 @@ const walk = (dir: string, rel = ''): string[] =>
   })
 const codemods = notesBetween('1.0.0', '2.0.0', coreUpgradeNotes).flatMap((n) => n.codemods)
 const laterCodemods = notesBetween('2.0.0', '3.0.0', coreUpgradeNotes).flatMap((n) => n.codemods)
+const signInSkeleton = notesBetween('4.2.0', '4.3.0', coreUpgradeNotes).flatMap((n) => n.codemods)
 
 /** The theme with `list` undone, last first. */
 const undoing = (list: typeof codemods, theme: ReadonlyMap<string, string>) => {
@@ -28,10 +29,10 @@ const undoing = (list: typeof codemods, theme: ReadonlyMap<string, string>) => {
 // #1698's cart offers came with no codemod, so stores made before it never get them.
 const withoutCartOffers = (text: string) => text.replace(/^ *\{offers\.status === 'loading'[\s\S]*?\) : null\}\n(?= *<CodeField)/m, '')
 
-// The themes as 2.0.0 left them: what a later release added (#1570, #1698) is undone first.
+// The themes as 2.0.0 left them: what a later release added (#1570, #1698, #2028) is undone first.
 const shipped = (theme: string) =>
   undoing(
-    laterCodemods,
+    [...laterCodemods, ...signInSkeleton],
     new Map(
       [...walk(themeDir(theme), 'src/theme'), ...walk(themeDir(theme), 'content')]
         .filter((path) => /\.(tsx|css|json)$/.test(path))
