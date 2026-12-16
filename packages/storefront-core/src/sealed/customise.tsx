@@ -6,7 +6,7 @@ import { useCart, type GiftRecipient } from '../cart/cart'
 import { removeAnswerFile, uploadAnswerFile } from '../cart/uploads'
 import type { AnswerProblem } from '../platform/api/client'
 import { navigate } from '../platform/browser/router'
-import { smallPhotoAddress } from '../platform/media/media'
+import { SmallPhoto } from '../platform/media/media'
 import { useStorefront } from '../platform/store/context'
 import { formatMoney, moneySchema, type Money } from '../pricing/money'
 import { moneyFields } from '../products/summary'
@@ -61,7 +61,7 @@ type FormProps = Omit<CustomiseProps, 'intent' | 'onClose'>
 
 /** The questions, the live total and what went wrong, shared by the modal and the block above the buy buttons (#1827). */
 const useCustomise = ({ product, versionId, quantity, initial, gift }: FormProps) => {
-  const { client, locale, t, mode } = useStorefront()
+  const { client, locale, t } = useStorefront()
   const cart = useCart()
   const titleId = useId()
   const [answers, setAnswers] = useState<Answer[]>(() => initial.map((a) => ({ ...a })))
@@ -253,7 +253,7 @@ const useCustomise = ({ product, versionId, quantity, initial, gift }: FormProps
                     return (
                       <label key={c.id} part="choice" aria-disabled={unavailable || undefined}>
                         <input type="checkbox" name={q.id} {...invalid} checked={picked > 0} disabled={unavailable} onChange={(e) => pick(e.target.checked ? 1 : 0)} />
-                        {c.photoUrl && <img part="photo" src={smallPhotoAddress(c.photoUrl, mode, 80)} alt="" width={40} height={40} />}
+                        {c.photoUrl && <SmallPhoto part="photo" address={c.photoUrl} alt="" width={40} height={40} />}
                         <span part="name">{c.label}</span>
                         {c.maxQuantity > 1 && picked > 0 && (
                           <input type="number" min={1} max={c.maxQuantity} value={picked} aria-label={t('customise.quantity', { name: c.label })} onChange={(e) => pick(Math.max(1, Math.min(c.maxQuantity, Number(e.target.value) || 1)))} />
@@ -361,7 +361,7 @@ const useCustomise = ({ product, versionId, quantity, initial, gift }: FormProps
 
 /** The modal Add to cart, Buy now and a cart line's Edit open (ARCHITECTURE §3.5). */
 export const CustomiseModal = ({ intent, onClose, ...form }: CustomiseProps) => {
-  const { t, mode } = useStorefront()
+  const { t } = useStorefront()
   const { body, total, titleId, busy, uploading, confirm, discard } = useCustomise(form)
   const dialog = useRef<HTMLDialogElement>(null)
   const opener = useRef<Element | null>(null)
@@ -409,7 +409,7 @@ export const CustomiseModal = ({ intent, onClose, ...form }: CustomiseProps) => 
           }}
         >
           <div part="head">
-            {form.product.photo && <img part="thumb" src={smallPhotoAddress(form.product.photo, mode, 112)} alt="" width={52} height={52} />}
+            {form.product.photo && <SmallPhoto part="thumb" address={form.product.photo} alt="" width={52} height={52} />}
             <h2 id={titleId} part="title">
               <span part="lead">{t(intent.kind === 'edit' ? 'customise.editLead' : 'customise.lead')}</span> <span part="product">{form.product.name}</span>
             </h2>

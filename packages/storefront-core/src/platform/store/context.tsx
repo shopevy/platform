@@ -20,6 +20,8 @@ export type Storefront = {
   mode: RenderMode
   /** The brand's name when its rule shows "Powered by" (CONSOLE-DESIGN §3 fact 18), else null. */
   poweredBy: string | null
+  /** The live site's folder of catalogue picture copies on the asset host (LIVE-SHOP §4 step 3), ending in `/`. */
+  photoBase?: string | null
 }
 
 const StorefrontContext = createContext<Storefront | null>(null)

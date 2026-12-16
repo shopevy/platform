@@ -194,6 +194,37 @@ describe('go back', () => {
   })
 })
 
+describe('picture sizes', () => {
+  // Card #2041: the sizes are made after the switch, so they can neither hold up nor fail a publish (LIVE-SHOP §4 step 12).
+  it('stores its pictures’ sizes once live, and stays live when that fails', async () => {
+    const [store] = await db.sql<{ id: string }[]>`insert into store (partner_id, name, code, status) values (${t.partnerA}, 'Photos', 'photos', 'active') returning id`
+    const storeId = store?.id ?? ''
+    const copy = `stores/${storeId}/media/${crypto.randomUUID()}`
+    await putText(assets, copy, 'a photo')
+    let liveWhenResized: string | null = null
+    const withSizes = (resize: NonNullable<PublishDeps['photoSizes']>['resize']): PublishDeps => ({
+      ...deps(),
+      photoSizes: {
+        published: { list: (o) => assets.list(o), get: (key) => assets.get(key), put: (key, value) => putText(assets, key, new TextDecoder().decode(value)) },
+        resize,
+      },
+    })
+    const failing = runIdOf(await start(storeId, 400))
+    await uploaded(storeId, failing)
+    expect(await runPublish(withSizes(async () => Promise.reject(new Error('out of memory'))), { runId: failing, storeId }, steps)).toBe('live')
+    expect(assets.keys(copy)).toEqual([copy])
+    const next = runIdOf(await start(storeId, 401))
+    await uploaded(storeId, next)
+    const resize = async (_: ArrayBuffer, widths: readonly number[]) => {
+      liveWhenResized = await live(storeId)
+      return widths.map(() => new ArrayBuffer(1))
+    }
+    expect(await runPublish(withSizes(resize), { runId: next, storeId }, steps)).toBe('live')
+    expect(liveWhenResized).toBe(next)
+    expect(assets.keys(copy)).toEqual([copy, `${copy}/1280.jpg`, `${copy}/320.jpg`, `${copy}/640.jpg`])
+  })
+})
+
 describe('the storefront.publish deliverer', () => {
   const effect = (payload: unknown): Effect => ({ id: 'e', kind: 'storefront.publish', idempotencyKey: 'k', payload, partnerId: null, storeId: null, attempt: 1 })
 

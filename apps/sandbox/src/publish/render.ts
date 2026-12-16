@@ -13,7 +13,7 @@ import { imageMapSource, readImages, themeImagePlugin } from '../gate/media'
 // core and libraries the client bundle loads, then rendered to HTML once per page from the frozen snapshot.
 
 /** `answers`: the snapshot's catalogue (version 2), or null for one without it, which renders each page once as before. */
-export type PageValue = { store: ShopStoreSettings; poweredBy: string | null; path: string; answers: readonly RecordedAnswer[] | null }
+export type PageValue = { store: ShopStoreSettings; poweredBy: string | null; photoBase?: string | null; path: string; answers: readonly RecordedAnswer[] | null }
 
 export interface ServerTheme {
   page: (route: ThemeRoute | null, custom: string | null) => ComponentType | undefined
@@ -61,7 +61,7 @@ const entrySource = (routesJson: string, content: unknown, media: string): strin
     `const media = ${media}`,
     `export const page = (route, path) => (path ? custom[path] : routes[route])`,
     // The same provider value the page's script hydrates with (runtime/boot.tsx); no request is made while rendering.
-    `const tree = (Page, { store, poweredBy, path }, client, prefilled) => jsx(StorefrontProvider, { value: { client, store, locale: store.language, t: createI18n(store.language, content).t, mode: 'live', poweredBy }, address: path, children: jsx(ThemeMediaProvider, { media, children: prefilled ? jsx(PrefilledProvider, { value: prefilled, children: jsx(Page, {}) }) : jsx(Page, {}) }) })`,
+    `const tree = (Page, { store, poweredBy, photoBase, path }, client, prefilled) => jsx(StorefrontProvider, { value: { client, store, locale: store.language, t: createI18n(store.language, content).t, mode: 'live', poweredBy, photoBase }, address: path, children: jsx(ThemeMediaProvider, { media, children: prefilled ? jsx(PrefilledProvider, { value: prefilled, children: jsx(Page, {}) }) : jsx(Page, {}) }) })`,
     // A catalogue snapshot's page is rendered from its recorded answers (core's answeredRender); one without, once.
     `export const render = async (Page, value) => value.answers ? answeredRender(value.answers, (client, prefilled) => renderToString(tree(Page, value, client, prefilled))) : { html: renderToString(tree(Page, value, createShopClient({}), null)), answers: {}, unexpected: [] }`,
   ].join('\n')

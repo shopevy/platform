@@ -101,7 +101,7 @@ const render = async (pages: ThemePages): Promise<void> => {
 }
 
 /** A live page carries the store it was built with and its route (publish/pages.ts), so it hydrates the same tree. */
-const livePage = (): { route: ThemeRoute | null; custom: string | null; path: string; store: ShopStoreSettings; poweredBy: string | null; answers?: Record<string, unknown> } | null => {
+const livePage = (): { route: ThemeRoute | null; custom: string | null; path: string; store: ShopStoreSettings; poweredBy: string | null; photoBase?: string; answers?: Record<string, unknown> } | null => {
   const text = document.getElementById('df-page')?.textContent
   return text ? (JSON.parse(text) as ReturnType<typeof livePage>) : null
 }
@@ -111,7 +111,7 @@ type LivePage = NonNullable<ReturnType<typeof livePage>>
 const liveTree = (pages: ThemePages, live: LivePage, Page: ComponentType, settings: ShopStoreSettings, answers: Record<string, unknown> | undefined) => {
   const { t } = createI18n(settings.language, pages.content as Record<string, Catalogue>)
   return (
-    <StorefrontProvider value={{ client, store: settings, locale: settings.language, t, mode: 'live', poweredBy: live.poweredBy }} address={live.path}>
+    <StorefrontProvider value={{ client, store: settings, locale: settings.language, t, mode: 'live', poweredBy: live.poweredBy, photoBase: live.photoBase ?? null }} address={live.path}>
       <ThemeMediaProvider media={pages.media}>
         {answers ? <PrefilledProvider value={{ answers: new Map(Object.entries(answers)) }}>{routed(Page, live.route)}</PrefilledProvider> : routed(Page, live.route)}
       </ThemeMediaProvider>

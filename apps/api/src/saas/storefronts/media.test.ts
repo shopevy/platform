@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RecordedAnswer } from './catalogue'
-import { copiedIds, deleteCopies, maxCopiesPerStep, pictureIds, publishPictures, withBrandCopies, type PictureCopies } from './media'
+import { copiedIds, deleteCopies, keptIds, maxCopiesPerStep, photosPerStep, pictureIds, publishPictures, storePhotoSizes, withBrandCopies, type PhotoSizes, type PictureCopies } from './media'
 
 // Card #1105: a live build's pictures are copied to the asset host and named there (LIVE-SHOP §2, §4 step 3).
 
@@ -99,16 +99,70 @@ describe('the copies a run keeps track of', () => {
     expect(pictureIds(named)).toEqual(new Set([shirt, mug]))
   })
 
-  it('lists every page of a store’s copies, and deletes them in R2’s batches of 1,000', async () => {
+  it('lists every page of a store’s copies, and deletes them with their sizes in R2’s batches of 1,000', async () => {
     const keys = Array.from({ length: 2500 }, (_, n) => `stores/${store}/media/${idOf(n)}`)
     const list = async ({ cursor }: { prefix: string; cursor?: string }) => {
       const from = Number(cursor ?? 0)
       return { objects: keys.slice(from, from + 1000).map((key) => ({ key })), truncated: from + 1000 < keys.length, cursor: String(from + 1000) }
     }
     expect((await copiedIds({ list }, store)).size).toBe(2500)
-    const batches: number[] = []
-    await deleteCopies({ delete: async (k: string[]) => void batches.push(k.length) }, store, keys.map((_, n) => idOf(n)))
-    expect(batches).toEqual([1000, 1000, 500])
+    const batches: string[][] = []
+    await deleteCopies({ delete: async (k: string[]) => void batches.push(k) }, store, keys.map((_, n) => idOf(n)))
+    expect(batches.map((b) => b.length)).toEqual([...Array.from({ length: 12 }, () => 1000), 500])
+    expect(batches[0]?.slice(0, 5)).toEqual(['', '/320.jpg', '/640.jpg', '/1280.jpg', '/none'].map((end) => `stores/${store}/media/${idOf(0)}${end}`))
+  })
+
+  it('counts a picture once whatever sizes it has, and one whose copy is gone only as kept', async () => {
+    const names = [shirt, `${shirt}/320.jpg`, `${shirt}/640.jpg`, `${mug}/none`]
+    const bucket = { list: async () => ({ objects: names.map((name) => ({ key: `stores/${store}/media/${name}` })), truncated: false }) }
+    expect(await copiedIds(bucket, store)).toEqual(new Set([shirt]))
+    expect(await keptIds(bucket, store)).toEqual(new Set([shirt, mug]))
+  })
+})
+
+// Card #2041: the sizes live pages load, so no picture needs Cloudflare's resizer.
+describe('storePhotoSizes', () => {
+  const folder = `stores/${store}/media/`
+  /** The store's copies in memory, each `bytes` long; `resize` answers null for a one-byte one. */
+  const copied = (bytes: Record<string, number>) => {
+    const files = new Map(Object.entries(bytes).map(([id, length]) => [`${folder}${id}`, { bytes: new ArrayBuffer(length), type: 'image/png' }]))
+    const resized: number[] = []
+    const sizes: PhotoSizes = {
+      published: {
+        list: async ({ prefix }) => ({ objects: [...files.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
+        get: async (key) => {
+          const found = files.get(key)
+          return found ? { arrayBuffer: async () => found.bytes } : null
+        },
+        put: async (key, value, { httpMetadata }) => void files.set(key, { bytes: value, type: httpMetadata.contentType }),
+      },
+      resize: async (photo, widths) => (resized.push(photo.byteLength), photo.byteLength === 1 ? null : widths.map((w) => new ArrayBuffer(w))),
+    }
+    return { sizes, files, resized }
+  }
+
+  it('stores each size of a copy beside it once, and notes a picture that keeps its original', async () => {
+    const { sizes, files, resized } = copied({ [shirt]: 2, [mug]: 1 })
+    expect(await storePhotoSizes(sizes, store)).toBe(0)
+    expect([320, 640, 1280].map((w) => files.get(`${folder}${shirt}/${w}.jpg`))).toEqual([320, 640, 1280].map((w) => ({ bytes: new ArrayBuffer(w), type: 'image/jpeg' })))
+    expect([...files.keys()].filter((k) => k.startsWith(`${folder}${mug}`))).toEqual([`${folder}${mug}`, `${folder}${mug}/none`])
+    expect(await storePhotoSizes(sizes, store)).toBe(0)
+    expect(resized).toEqual([2, 1])
+  })
+
+  it('makes a picture’s sizes again when an earlier step stopped part way', async () => {
+    const { sizes, files } = copied({ [shirt]: 2 })
+    files.set(`${folder}${shirt}/320.jpg`, { bytes: new ArrayBuffer(320), type: 'image/jpeg' })
+    await storePhotoSizes(sizes, store)
+    expect(files.has(`${folder}${shirt}/1280.jpg`)).toBe(true)
+  })
+
+  it('does a step’s share and says how many wait', async () => {
+    const { sizes, resized } = copied(Object.fromEntries(Array.from({ length: photosPerStep + 3 }, (_, n) => [idOf(n), 2])))
+    expect(await storePhotoSizes(sizes, store)).toBe(3)
+    expect(resized).toHaveLength(photosPerStep)
+    expect(await storePhotoSizes(sizes, store)).toBe(0)
+    expect(resized).toHaveLength(photosPerStep + 3)
   })
 })
 

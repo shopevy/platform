@@ -1,19 +1,20 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react'
 import { useInView, useReducedMotion } from '../browser/hooks'
 import { studioBasePath } from '../render/studio'
-import { useStorefront } from '../store/context'
+import { useOptionalStorefront, useStorefront, type RenderMode } from '../store/context'
 import type { Photo, VideoFile } from './photo'
 
 // Next inlines this literal in every bundle; core's tsconfig loads no Node types.
 declare const process: { env: { NODE_ENV?: string } }
 
-const widths = [320, 480, 640, 960, 1280, 1920] as const
-// Cloudflare image resizing on the live site (decided 2026-10-05 on #337); a preview shows the original, and so does a
-// clone's `next dev`, which has no Cloudflare in front of it (storefront ARCHITECTURE §2.1).
-export const resized = (source: string, width: number) =>
-  process.env.NODE_ENV === 'development' ? source : `/cdn-cgi/image/width=${width},quality=82,format=auto/${source}`
+/** The sizes a publish stores beside each catalogue picture's copy (LIVE-SHOP §4 step 12), as apps/api's `photoWidths`. */
+const storedWidths = [320, 640, 1280] as const
+// Cloudflare bills each size of each picture every month, so it is asked for three (#2041); banners run wider than products.
+const wideWidths = [640, 1280, 1920] as const
+// `onerror=redirect` answers with the original when Cloudflare can't resize, but only within the asset host's own zone (#2041).
+const resized = (source: string, width: number) => `/cdn-cgi/image/width=${width},quality=82,format=auto,onerror=redirect/${source}`
 
 /** In the studio frame the shop's files are asked for under `/__studio/{session}/`, since the frame carries no cookie (AI-STUDIO §3 step 6). */
 export const frameAddress = (address: string, base: string | null): string => {
@@ -25,10 +26,6 @@ export const frameAddress = (address: string, base: string | null): string => {
     return address
   }
 }
-
-/** A small picture's address as <Image> would give it: resized live, under the frame's path in the studio. */
-export const smallPhotoAddress = (address: string, mode: string | undefined, width: number): string =>
-  mode === 'live' ? resized(address, width) : mode === 'studio' ? frameAddress(address, studioBasePath(import.meta.url)) : address
 
 // The catalogue file the Shop API's `/shop-api/assets/{id}` and a built page's copy of it name (LIVE-SHOP §5 step 7).
 const catalogueFile = /(?:\/shop-api\/assets|\/media)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
@@ -43,6 +40,52 @@ const useSteadyAddress = (address: string): string => {
   return same ? kept : address
 }
 
+type Source = { src: string; srcSet?: string }
+
+/**
+ * Where a picture is asked for, in order (ARCHITECTURE §2.1): the size the publish stored, Cloudflare's resizer, the
+ * original. A preview shows the original, and so does a clone's `next dev`, which has no Cloudflare in front of it.
+ */
+const sourcesOf = (address: string, mode: RenderMode | undefined, photoBase: string | null, stored: boolean, small: boolean): Source[] => {
+  if (mode === 'studio') return [{ src: frameAddress(address, studioBasePath(import.meta.url)) }]
+  if (mode !== 'live' || process.env.NODE_ENV === 'development') return [{ src: address }]
+  const file = stored ? fileOf(address) : null
+  const copy = file === null ? null : address.includes('/shop-api/assets/') ? photoBase && `${photoBase}${file}` : address
+  const set = (sizes: readonly number[], at: (width: number) => string) => sizes.map((w) => `${at(w)} ${w}w`).join(', ')
+  const storedAt = (width: number) => `${copy}/${width}.jpg`
+  const resizedAt = (width: number) => resized(address, width)
+  const inSizes = (sizes: readonly number[], at: (width: number) => string): Source => (small ? { src: at(storedWidths[0]) } : { src: at(640), srcSet: set(sizes, at) })
+  return [
+    ...(copy ? [inSizes(storedWidths, storedAt)] : []),
+    inSizes(stored ? storedWidths : wideWidths, resizedAt),
+    { src: address },
+  ]
+}
+
+/** The first of `sources` that loads: each failure moves to the next, and the last one stays. */
+const useLoadingSource = (address: string, sources: readonly Source[]) => {
+  const ref = useRef<HTMLImageElement>(null)
+  const [failed, setFailed] = useState({ address, count: 0 })
+  const at = Math.min(failed.address === address ? failed.count : 0, sources.length - 1)
+  const onError = () => {
+    if (at + 1 < sources.length) setFailed({ address, count: at + 1 })
+  }
+  const failedEarly = useRef(onError)
+  // A built page's picture may fail before React listens, and its error event is gone by then.
+  useEffect(() => {
+    const img = ref.current
+    if (img?.currentSrc && img.complete && img.naturalWidth === 0) failedEarly.current()
+  }, [])
+  return { source: sources[at] ?? { src: address }, ref, onError }
+}
+
+/** A small picture core draws in its own sealed parts: the smallest size live, then as <Image> falls back. */
+export const SmallPhoto = ({ address, ...img }: { address: string } & Omit<ComponentPropsWithoutRef<'img'>, 'src' | 'srcSet' | 'onError'>) => {
+  const storefront = useOptionalStorefront()
+  const { source, ref, onError } = useLoadingSource(address, sourcesOf(address, storefront?.mode, storefront?.photoBase ?? null, true, true))
+  return <img {...img} {...source} ref={ref} onError={onError} />
+}
+
 export type ImageProps = {
   image: Photo
   alt: string
@@ -53,18 +96,18 @@ export type ImageProps = {
   className?: string
 }
 
-/** Width and height always set, resized and in modern formats on the live site, lazy unless it is the page's main picture. */
-export const Image = ({ image, alt, ratio, sizes = '100vw', className }: ImageProps) => {
-  const { mode } = useStorefront()
-  const live = mode === 'live'
+/** `stored`: whether a publish stores sizes of this picture, as it does of the catalogue's and not of the theme's or a merchant's choice. */
+export const Picture = ({ image, alt, ratio, sizes = '100vw', className, stored }: ImageProps & { stored: boolean }) => {
+  const { mode, photoBase } = useStorefront()
   const address = useSteadyAddress(image.url)
-  const source = mode === 'studio' ? frameAddress(address, studioBasePath(import.meta.url)) : address
+  const { source, ref, onError } = useLoadingSource(address, sourcesOf(address, mode, photoBase ?? null, stored, false))
   const height = Math.round(1200 / (ratio > 0 ? ratio : 1))
   return (
     <img
-      src={live ? resized(address, 960) : source}
-      srcSet={live ? widths.map((w) => `${resized(address, w)} ${w}w`).join(', ') : undefined}
-      sizes={live ? sizes : undefined}
+      {...source}
+      ref={ref}
+      onError={onError}
+      sizes={source.srcSet ? sizes : undefined}
       width={1200}
       height={height}
       alt={alt}
@@ -75,6 +118,9 @@ export const Image = ({ image, alt, ratio, sizes = '100vw', className }: ImagePr
     />
   )
 }
+
+/** Width and height always set, resized on the live site, lazy unless it is the page's main picture. */
+export const Image = (props: ImageProps) => <Picture {...props} stored />
 
 /**
  * The store's logo from Site settings › Brand, or its name while it has none. Loaded at once and never resized (a logo

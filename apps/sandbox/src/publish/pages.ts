@@ -8,9 +8,15 @@ import { fallbackPath, indexable, isVersionPath, type CatalogueSnapshot, type Pa
 export type PlannedPage = { path: string; route: PageRoute; language: string; custom: string | null }
 
 /** What the page's script reads to hydrate the same tree the build rendered (runtime/boot.tsx), with its answers by question. */
-export type LivePage = { route: ThemeRoute | null; custom: string | null; path: string; store: CatalogueSnapshot['store']; poweredBy: string | null; answers?: Record<string, unknown> }
+export type LivePage = { route: ThemeRoute | null; custom: string | null; path: string; store: CatalogueSnapshot['store']; poweredBy: string | null; photoBase?: string; answers?: Record<string, unknown> }
 
 export const livePageId = 'df-page'
+
+/** The store's folder of catalogue picture copies (LIVE-SHOP §4 step 3), beside the builds `assetBase` is in; null without an asset host. */
+export const photoBaseOf = (s: Pick<CatalogueSnapshot, 'assetBase'>): string | null => {
+  const store = /^(.+\/stores\/[^/]+\/)builds\//.exec(s.assetBase ?? '')?.[1]
+  return store ? `${store}media/` : null
+}
 
 const rightToLeft = new Set(['ar', 'fa', 'he', 'ur'])
 export const directionOf = (language: string): 'ltr' | 'rtl' => (rightToLeft.has(language.split('-')[0] ?? language) ? 'rtl' : 'ltr')
@@ -206,7 +212,8 @@ export const pageDocument = (page: PlannedPage, s: CatalogueSnapshot, o: { body:
   const seo = article ?? item?.seo ?? seoFor({ store: site, url: `${s.origin}${page.path}`, title: head.title ?? o.store.name, description: head.description, image: storeImage, preview: false, ...extra })
   const indexed = indexable(page.route) && !page.path.includes('/_fallback/')
   const answers = o.answers && Object.keys(o.answers).length > 0 ? { answers: o.answers } : {}
-  const live: LivePage = { route: page.route === 'custom' ? null : page.route, custom: page.custom, path: page.path, store: o.store, poweredBy: s.poweredBy, ...answers }
+  const photoBase = photoBaseOf(s)
+  const live: LivePage = { route: page.route === 'custom' ? null : page.route, custom: page.custom, path: page.path, store: o.store, poweredBy: s.poweredBy, ...(photoBase ? { photoBase } : {}), ...answers }
   return [
     '<!doctype html>',
     `<html lang="${escapeHtml(page.language)}" dir="${o.dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`,
