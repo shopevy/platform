@@ -1,5 +1,6 @@
 export { createFailedMessage, runCreateStorefront, runUndoStorefront, type CreateDeps, type CreateParams, type StepRunner } from './create'
 export { commitToMain, pushToRepo, type PushDeps, type PushReason, type PushResult, type RemovedImage, type RepoFile, type RepoImage } from './push'
+export { refreshWorkflow, type WorkflowRefreshDeps } from './buildWorkflow'
 export { acceptRepoPush, handleRepoPush, repoPushParams, sameWorkflow, storefrontRepoPushKind, type RepoPush, type RepoPushDeps, type RepoPushOutcome } from './repoPush'
 export { coreVersionPattern, isThemeMediaPath } from './paths'
 export { skeletonRefresh, templateFiles, TemplateMissing, type SitesBucket } from './templates'

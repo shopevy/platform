@@ -40,6 +40,8 @@ export interface FreezeDeps {
   fetchSource?: (repo: string, commit: string) => Promise<ArrayBuffer | null>
   /** Whether `main`'s `.github` is still the one at `known` (repoPush `sameWorkflow`): the dispatch runs `main`'s workflow. */
   workflowIntact?: (repo: string, known: string) => Promise<boolean>
+  /** Updates an outdated locked workflow (`refreshWorkflow`), answering the commit the platform then knows on `main`. */
+  refreshWorkflow?: (storeId: string) => Promise<string | null>
   now: () => Date
 }
 
@@ -137,8 +139,9 @@ export const dispatchBuild = async (deps: FreezeDeps, storeId: string, buildId: 
   if (input?.dispatched_at || input?.reported) return 'skipped'
   if (!input?.repo) throw new FreezeRefused('no_repo')
   const repo = input.repo
+  const known = deps.refreshWorkflow ? await deps.refreshWorkflow(storeId) : input.repo_head
   // A hand push may have changed the workflow, whose run GitHub would give our OIDC token (LIVE-SHOP §4, "A push to `main`").
-  if (input.repo_head && deps.workflowIntact && !(await deps.workflowIntact(repo, input.repo_head))) throw new FreezeRefused('workflow_changed')
+  if (known && deps.workflowIntact && !(await deps.workflowIntact(repo, known))) throw new FreezeRefused('workflow_changed')
   if (!(await withSystemScope(deps.sql, (tx) => markDispatched(tx, storeId, buildId, deps.now())))) return 'skipped'
   let started: boolean
   try {
