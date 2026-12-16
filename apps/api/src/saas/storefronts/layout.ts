@@ -13,6 +13,9 @@ export const assetsFolder = (storeId: string, buildId: string) => `${buildFolder
 /** `storefront-assets`: the catalogue pictures a live build names, one copy per file, shared by every build. */
 export const mediaFolder = (storeId: string) => `${storePrefix(storeId)}media/`
 export const mediaFile = (storeId: string, assetId: string) => `${mediaFolder(storeId)}${assetId}`
+/** A copy's stored size beside it, and the empty file that says it has none (LIVE-SHOP §4 step 12). */
+export const photoSizeFile = (storeId: string, assetId: string, width: number) => `${mediaFile(storeId, assetId)}/${width}.jpg`
+export const photoUnsizedFile = (storeId: string, assetId: string) => `${mediaFile(storeId, assetId)}/none`
 
 /** `storefront-drafts` (private): the draft, each build's source bundle and catalogue snapshot (LIVE-SHOP §4 step 3). */
 export const draftBundle = (storeId: string) => `drafts/${storeId}.bundle`

@@ -18,17 +18,25 @@ const le24 = (b: Uint8Array, i: number) => at(b, i) | (at(b, i + 1) << 8) | (at(
 
 const size = (width: number, height: number) => (width > 0 && height > 0 ? { width, height } : { width: null, height: null })
 
-/** The first SOFn frame's size: markers C0–CF but C4 (tables), C8 (reserved) and CC (arithmetic). */
-const jpegSize = (b: Uint8Array) => {
+/** The first SOFn frame: markers C0–CF but C4 (tables), C8 (reserved) and CC (arithmetic). */
+const jpegFrame = (b: Uint8Array) => {
   let i = 2
   while (i + 9 < b.length) {
-    if (at(b, i) !== 0xff) return size(0, 0)
+    if (at(b, i) !== 0xff) return null
     const marker = at(b, i + 1)
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return size(be16(b, i + 7), be16(b, i + 5))
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return { marker, ...size(be16(b, i + 7), be16(b, i + 5)) }
     i += 2 + be16(b, i + 2)
   }
-  return size(0, 0)
+  return null
 }
+
+const jpegSize = (b: Uint8Array) => {
+  const frame = jpegFrame(b)
+  return size(frame?.width ?? 0, frame?.height ?? 0)
+}
+
+/** A JPEG stored in passes over the whole picture (SOF2 and its kin), so a decoder holds all of it at once. */
+export const isProgressiveJpeg = (bytes: Uint8Array): boolean => [0xc2, 0xc6, 0xca, 0xce].includes(jpegFrame(bytes)?.marker ?? 0)
 
 const webpSize = (b: Uint8Array) => {
   if (startsWith(b, ascii('VP8 '), 12)) return size((at(b, 26) | (at(b, 27) << 8)) & 0x3fff, (at(b, 28) | (at(b, 29) << 8)) & 0x3fff)

@@ -4,7 +4,7 @@ import { withSystemScope } from '#db/scoped/index'
 import { selectBuildInput } from '#db/scoped/publishing'
 import type { SitesBucket } from './templates'
 import { catalogueFolder, snapshotFile } from './layout'
-import { copiedIds, deleteCopies, pictureIds, withBrandCopies } from './media'
+import { deleteCopies, keptIds, pictureIds, withBrandCopies } from './media'
 
 // The catalogue a version 2 snapshot carries (storefront ARCHITECTURE §4.2), recorded after the freeze in steps of their
 // own (LIVE-SHOP §4 step 3), so no one Workflow step holds the whole catalogue or asks every question.
@@ -71,7 +71,7 @@ const droppedPictures = (live: readonly RecordedAnswer[], dropped: ReadonlySet<s
  */
 const prunable = async (deps: CatalogueDeps, storeId: string, prune: Prune | undefined, named: ReadonlySet<string>, complete: boolean): Promise<string[]> => {
   if (!prune || ('unnamed' in prune && !complete)) return []
-  const candidates = 'dropped' in prune ? prune.dropped : await copiedIds(deps.assets, storeId)
+  const candidates = 'dropped' in prune ? prune.dropped : await keptIds(deps.assets, storeId)
   return [...candidates].filter((id) => !named.has(id))
 }
 

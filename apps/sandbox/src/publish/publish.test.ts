@@ -161,7 +161,7 @@ describe('step build', () => {
       expect(copies).toHaveLength(1)
       expect(readFileSync(join(root, name, 'site/assets', copies[0] ?? ''))).toEqual(webp)
       const address = `${s.assetBase ?? `${s.origin}/`}assets/${copies[0]}`
-      expect(readFileSync(join(root, name, 'site/index.html'), 'utf8')).toContain(`/cdn-cgi/image/width=960,quality=82,format=auto/${address}`)
+      expect(readFileSync(join(root, name, 'site/index.html'), 'utf8')).toContain(`/cdn-cgi/image/width=640,quality=82,format=auto,onerror=redirect/${address}`)
     }
   })
 
@@ -464,6 +464,9 @@ describe.skipIf(!chrome)('step check', () => {
     // As if something slipped past the validator: the built cart page asks another host for an image.
     const cart = join(out, 'site/cart/index.html')
     writeFileSync(cart, readFileSync(cart, 'utf8').replace('<div id="root">', '<div id="root"><img alt="" src="https://tracker.example/pixel.gif">'))
+    // The home page asks for one of the store's own picture copies, a live file the gate doesn't hold (#2041).
+    const home = join(out, 'site/index.html')
+    writeFileSync(home, readFileSync(home, 'utf8').replace('<div id="root">', '<img alt="" src="https://sf-assets.example.com/stores/s1/media/0b6f6a52-1c1e-4d8a-9b6e-6f1d0c2a3b4c/640.jpg"><div id="root">'))
     // And the search page never settles: its script asks the Shop API every 200 ms, so the page fails, not the step.
     writeFileSync(join(out, 'site/assets/poll.js'), "setInterval(() => fetch('/shop-api', { method: 'POST', body: '{}' }), 200)\n")
     const search = join(out, 'site/search/index.html')

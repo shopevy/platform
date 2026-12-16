@@ -52,6 +52,7 @@ import { buildLifetimeMs } from './builds'
 import { attachCatalogue, pruneCatalogue, recordCatalogueBase, recordCatalogueProducts, type CatalogueRecorder } from './catalogue'
 import { dispatchBuild, freezeBuild, freezeRefusals, type FreezeDeps } from './freeze'
 import { buildFolder, manifestName, publishedTheme, stagingFolder } from './layout'
+import { storePhotoSizes, type PhotoSizes } from './media'
 import type { PushResult, RemovedImage, RepoFile, RepoImage } from './push'
 import { manifestSchema } from './manifest'
 import { failedCheck, runPostDeployChecks, type CheckResult } from './postDeploy'
@@ -168,6 +169,8 @@ export interface PublishDeps extends FreezeDeps {
   push?: (input: { storeId: string; buildId: string; version: number; files: RepoFile[]; media: RepoImage[]; mediaRemoved: RemovedImage[] }) => Promise<PushResult>
   /** A live push's `src/theme/media/` and the assets bucket its copies go to (#1415); absent, nothing is copied. */
   repoMedia?: { read: StoreRepos['themeMedia']; files: AssetStore }
+  /** Stores the catalogue pictures' sizes once the build is live (LIVE-SHOP §4 step 12); absent, pages fall back to Cloudflare's. */
+  photoSizes?: PhotoSizes
 }
 
 /**
@@ -574,6 +577,17 @@ const bisect = async (deps: PublishDeps, steps: PublishSteps, p: PublishParams):
   return bad > 0 ? first : null
 }
 
+// 1,000 photos a run; a larger catalogue's rest waits for its next publish.
+const maxSizeSteps = 100
+
+/** Steps `sizes:{n}`: after everything else, so no publish waits on them. */
+const sizeSteps = async (sizes: PhotoSizes, storeId: string, steps: PublishSteps): Promise<void> => {
+  for (let n = 0; n < maxSizeSteps; n += 1) {
+    const waiting = Number(await steps.do(`sizes:${n}`, async () => String(await storePhotoSizes(sizes, storeId))))
+    if (waiting === 0) return
+  }
+}
+
 /** A publish of any kind; a page run completes its folder from the live build's before the switch (LIVE-SHOP §7). */
 export const runPublish = async (deps: PublishDeps, p: PublishParams, steps: PublishSteps): Promise<'live' | 'checked' | 'failed' | 'rolled_back' | 'stopped'> => {
   let liveId = p.runId
@@ -607,6 +621,7 @@ export const runPublish = async (deps: PublishDeps, p: PublishParams, steps: Pub
     // Only a push's run is adopted, and only a push can add images to the repo (#1415).
     const media = deps.repoMedia
     if (media && pushed === 'adopted') await steps.do('media', () => mediaStep(deps, media, p, liveId)).catch((error: unknown) => logEvent({ event: 'storefront_repo_media_failed', api: 'system', storeId: p.storeId, code: failureCode(error) }))
+    if (deps.photoSizes) await sizeSteps(deps.photoSizes, p.storeId, steps).catch((error: unknown) => logEvent({ event: 'storefront_photo_sizes_failed', api: 'system', storeId: p.storeId, code: failureCode(error) }))
     return 'live'
   } catch (error) {
     const code = codeOf(error)
