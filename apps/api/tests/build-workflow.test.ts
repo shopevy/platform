@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { withSystemScope } from '#db/scoped/index'
-import { createGitHubApp, storeRepos, type StoreRepos } from '#integrations/github/index'
+import { createGitHubApp, GitHubUnavailable, storeRepos, type StoreRepos } from '#integrations/github/index'
 import { lockedWorkflowFile } from '#integrations/github/oidc'
 import { localGitHub, type LocalGitHub } from '#integrations/local/github'
 import { dispatchBuild, FreezeRefused, pushToRepo, refreshWorkflow, sameWorkflow, startPublish, type FreezeDeps } from '#saas/storefronts/index'
@@ -135,6 +135,24 @@ describe('a store whose build.yml is older than the template’s', () => {
     await sites.delete(['templates/current.json'])
     expect(await dispatchBuild(deps(), t.storeA1, await build(t.storeA1))).toBe('dispatched')
     expect(ran).toEqual([old])
+  })
+
+  it.each([['the tree', /POST .*\/git\/trees$/], ['the move of main', /PATCH .*\/git\/refs\/heads\/main$/]])('builds with the file it has when GitHub refuses %s, and updates it at the next build', async (_, request) => {
+    github.fail(request, 403)
+    expect(await dispatchBuild(deps(), t.storeA1, await build(t.storeA1))).toBe('dispatched')
+    expect(ran).toEqual([old])
+    expect(await dispatchBuild(deps(), t.storeA1, await build(t.storeA1))).toBe('dispatched')
+    expect(ran).toEqual([old, current])
+  })
+
+  it('starts no build while GitHub is down, and the retried step updates and builds', async () => {
+    const runId = await build(t.storeA1)
+    // The client's three attempts.
+    github.fail(/POST .*\/git\/trees$/, 503, 3)
+    await expect(dispatchBuild(deps(), t.storeA1, runId)).rejects.toThrow(GitHubUnavailable)
+    expect(ran).toEqual([])
+    expect(await dispatchBuild(deps(), t.storeA1, runId)).toBe('dispatched')
+    expect(ran).toEqual([current])
   })
 })
 
