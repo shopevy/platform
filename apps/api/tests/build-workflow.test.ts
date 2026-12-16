@@ -69,7 +69,7 @@ const push = async (repo: string, path: string, content: string) => {
 const build = async (storeId: string, kind: 'manual' | 'page' | 'upgrade' = 'manual') => {
   await db.sql`update publish_run set state = 'failed', error = 'deploy_failed' where store_id = ${storeId} and state <> 'failed'`
   const started = await withSystemScope(db.sql, (tx) =>
-    startPublish(tx, { storeId, kind, commit: 'a'.repeat(40), template: 'classic', coreVersion: '3.5.0', usesAllowance: false, startedBy: { kind: 'system', id: null }, at: new Date() }),
+    startPublish(tx, { storeId, kind, commit: 'a'.repeat(40), template: 'classic', coreVersion: '3.5.0', usesAllowance: false, startedBy: { kind: 'system', id: null }, at: new Date(), ...(kind === 'page' ? { render: { pages: ['/'], drop: [] } } : {}) }),
   )
   if (!started.ok) throw new Error('the publish did not start')
   return started.runId
@@ -115,7 +115,7 @@ describe('a store whose build.yml is older than the template’s', () => {
     await dispatchBuild(deps(), t.storeA1, await build(t.storeA1))
     await dispatchBuild(deps(), t.storeA1, await build(t.storeA1))
     const added = (await entries(t.storeA1)).slice(count)
-    expect(added).toEqual([{ actor_kind: 'job', result: 'success', reason: 'template_changed', changes: [{ field: 'commit', before, after: await repoHead(t.storeA1) }] }])
+    expect(added).toEqual([{ actor_kind: 'job', result: 'success', reason: 'template_changed', changes: [{ field: 'commit', before, after: await repoHead(t.storeA1), redacted: false }] }])
     expect(await entries(t.storeA2)).toEqual([])
   })
 
