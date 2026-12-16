@@ -1,5 +1,5 @@
 import type { Offer } from '../../api/offers'
-import { blankAction, blankCondition, blankDraft, convertedMinor, draftOf, endInstantOf, errorsOf, inputOf, instantOf, localOf, newTier, noTargets, tierProblemsOf, type OfferDraft, type StoreFacts } from './offerDraft'
+import { blankAction, blankCondition, blankDraft, convertedMinor, draftOf, endInstantOf, errorsOf, inputOf, instantOf, localOf, newTier, noTargets, suggestedName, tierProblemsOf, type OfferDraft, type StoreFacts } from './offerDraft'
 
 const facts: StoreFacts = { timeZone: 'Asia/Kolkata', country: 'IN', main: 'INR', others: [], perEuro: {}, mainLanguage: 'en-IN', otherLanguages: [] }
 const twoCurrencies: StoreFacts = { ...facts, others: ['USD'], perEuro: { INR: 90, USD: 1.1 } }
@@ -7,6 +7,23 @@ const twoCurrencies: StoreFacts = { ...facts, others: ['USD'], perEuro: { INR: 9
 const named = (draft: OfferDraft, patch: Partial<OfferDraft> = {}): OfferDraft => ({ ...draft, name: 'Test offer', ...patch })
 const inr = (amount: string) => ({ amount, currency: 'INR' })
 const step = (off: string, minimum: string, name = `${off} off`) => ({ ...newTier(off), minimum, name })
+
+describe('the name a discount suggests (#2058)', () => {
+  const order = blankDraft('order', 'delivery')
+  const products = blankDraft('products', 'delivery')
+
+  it('says the percentage, and no figure for a fixed amount', () => {
+    expect([order.name, products.name]).toEqual(['10% off your order', '20% off'])
+    expect(suggestedName({ ...order, percent: '25' }, 'delivery')).toBe('25% off your order')
+    expect(suggestedName({ ...products, percent: '25' }, 'delivery')).toBe('25% off')
+    expect(suggestedName({ ...order, kind: 'fixed' }, 'delivery')).toBe('Money off your order')
+    expect(suggestedName({ ...products, kind: 'fixed' }, 'delivery')).toBe('Money off')
+  })
+
+  it('suggests nothing while the percentage is empty', () => {
+    expect(suggestedName({ ...order, percent: '' }, 'delivery')).toBeNull()
+  })
+})
 
 describe('what each kind of form sends the API', () => {
   it('money off products by a filter value: a whole percent, only the targets it names, nothing left out by default', () => {

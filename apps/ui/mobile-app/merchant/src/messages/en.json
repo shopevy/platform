@@ -4612,9 +4612,13 @@
     "createPlus": "+ Create offer",
     "shareFailed": "Sharing didn’t open on this device.",
     "editor": {
+      "fixedNames": {
+        "products": "Money off",
+        "order": "Money off your order"
+      },
       "defaultNames": {
-        "products": "20% off",
-        "order": "10% off your order",
+        "products": "{percent}% off",
+        "order": "{percent}% off your order",
         "bxgy": "Buy 2, get 1 free",
         "shipping": "Free {ship}"
       },

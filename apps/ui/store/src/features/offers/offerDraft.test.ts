@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Offer, OfferTargets } from '../../api/offers'
 import { messages } from '../../messages'
-import { blankAction, blankCondition, blankDraft, seasonCode, convertedMinor, convertedText, draftOf, endInstantOf, errorsOf, inputOf, instantOf, localOf, newTier, noTargets, tierProblemsOf, type StoreFacts } from './offerDraft'
+import { blankAction, blankCondition, blankDraft, seasonCode, convertedMinor, convertedText, draftOf, endInstantOf, errorsOf, inputOf, instantOf, localOf, newTier, noTargets, suggestedName, tierProblemsOf, type StoreFacts } from './offerDraft'
 
 // The editor's form and the record it saves (OFFERS-DESIGN §3.1): the store's time zone, money per currency, what each
 // kind of offer sends, and what stops it saving.
@@ -38,6 +38,36 @@ describe('dates in the store’s time zone', () => {
   it('ends a day ending at 23:59 at its last second (fact 9)', () => {
     expect(endInstantOf('2026-10-31T23:59', 'Asia/Kolkata')).toBe('2026-10-31T18:29:59.000Z')
     expect(endInstantOf('2026-10-31T18:00', 'Asia/Kolkata')).toBe('2026-10-31T12:30:00.000Z')
+  })
+})
+
+describe('the name a discount suggests (#2058)', () => {
+  const c = ctx(india)
+  const order = blankDraft('order', null, c)
+  const products = blankDraft('products', null, c)
+
+  it('says the percentage, and no figure for a fixed amount', () => {
+    expect(suggestedName({ ...order, percent: '25' }, null, c)).toBe('25% off your order')
+    expect(suggestedName({ ...products, percent: '25' }, null, c)).toBe('25% off')
+    expect(suggestedName({ ...order, kind: 'fixed' }, null, c)).toBe('Money off your order')
+    expect(suggestedName({ ...products, kind: 'fixed' }, null, c)).toBe('Money off')
+  })
+
+  it('suggests nothing while the percentage is empty', () => {
+    expect(suggestedName({ ...order, percent: '' }, null, c)).toBeNull()
+    expect(suggestedName({ ...order, percent: '' }, 'welcome', c)).toBeNull()
+  })
+
+  it('keeps a recipe’s words around its percentage, and drops them for a fixed amount', () => {
+    const at25 = { ...order, percent: '25' }
+    expect((['welcome', 'seasonal', 'vip', 'winBack'] as const).map((r) => suggestedName(at25, r, c))).toEqual(['Welcome 25% off', 'Diwali 25% off', 'VIP 25% off', 'We miss you: 25% off'])
+    expect(suggestedName(at25, 'seasonal', { ...c, season: null })).toBe('Sale 25% off')
+    expect(suggestedName({ ...products, percent: '25' }, 'flash', c)).toBe('Flash sale 25% off')
+    expect(suggestedName({ ...order, kind: 'fixed' }, 'welcome', c)).toBe('Money off your order')
+  })
+
+  it('names each recipe as it opens', () => {
+    expect((['welcome', 'freeShipping', 'seasonal', 'buy2get1', 'flash', 'vip', 'winBack'] as const).map((r) => blankDraft('order', r, c).name)).toEqual(['Welcome 10% off', 'Free delivery', 'Diwali 20% off', 'Buy 2, get 1 free', 'Flash sale 20% off', 'VIP 15% off', 'We miss you: 15% off'])
   })
 })
 

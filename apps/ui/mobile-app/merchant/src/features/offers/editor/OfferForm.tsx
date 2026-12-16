@@ -15,7 +15,7 @@ import { StatusChip } from '../../products/StatusChip'
 import { useFeedback } from '../../shell/Feedback'
 import { ShellScreen } from '../../states/ShellScreen'
 import type { OffersAccess } from '../access'
-import { blankDraft, draftOf, errorsOf, inputOf, localOf, offerLimits, offerOf, type Field, type OfferDraft } from '../offerDraft'
+import { blankDraft, draftOf, errorsOf, inputOf, localOf, offerLimits, offerOf, suggestedName, type Field, type OfferDraft } from '../offerDraft'
 import { offerRefusal } from '../offerRefusal'
 import { dateTimeText, regionWords, sentence, statusKeyOf, statusTone, zoneName, type OfferNames } from '../offerView'
 import { offerHref } from '../routes'
@@ -62,6 +62,8 @@ export function OfferForm({ client, data, access, initialKind, onReload }: Props
 
   const [start, setStart] = useState<OfferDraft | null>(() => (offer ? draftOf(offer, facts) : initialKind ? blankDraft(initialKind, region.ship) : null))
   const [draft, setDraft] = useState<OfferDraft | null>(start)
+  /** The last name suggested: while a new offer still has it, it follows the discount (OFFERS-DESIGN C3). */
+  const [suggested, setSuggested] = useState(start?.name)
   const [revision, setRevision] = useState<number | null>(offer?.revision ?? null)
   const [productNames, setProductNames] = useState(data.productNames)
   const [customerNames, setCustomerNames] = useState(data.customerNames)
@@ -86,6 +88,7 @@ export function OfferForm({ client, data, access, initialKind, onReload }: Props
               const blank = blankDraft(kind, region.ship)
               setStart(blank)
               setDraft(blank)
+              setSuggested(blank.name)
             }}
           />
         </View>
@@ -104,7 +107,9 @@ export function OfferForm({ client, data, access, initialKind, onReload }: Props
   const errorList = Object.values(errors)
   const set = (patch: Partial<OfferDraft>) => {
     if ('code' in patch) setCodeTaken(null)
-    setDraft((d) => (d ? { ...d, ...patch } : d))
+    const name = isNew && ('kind' in patch || 'percent' in patch) ? suggestedName({ ...draft, ...patch }, region.ship) : null
+    if (name !== null) setSuggested(name)
+    setDraft((d) => (d ? { ...d, ...patch, ...(name !== null && d.name === suggested ? { name } : {}) } : d))
   }
   const startsLater = shaped.startsAt !== null && new Date(shaped.startsAt) > now
   const wasLive = offer !== null && offer.enabled && offer.status === 'live'
@@ -238,6 +243,7 @@ export function OfferForm({ client, data, access, initialKind, onReload }: Props
           busy={saving}
           onDiscard={() => {
             setDraft(start)
+            setSuggested(start?.name)
             setTried(false)
             setCodeTaken(null)
           }}
