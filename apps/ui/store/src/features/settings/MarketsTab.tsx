@@ -1,5 +1,6 @@
 import { isApiError } from '@dripfunnel/shared/graphql'
 import { ConfirmDialog, type ConfirmDialogProps } from '@dripfunnel/shared/ui'
+import { useBlocker } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState } from 'react'
 import { deleteMarket, loadAllMarkets, saveMarket, setEverywhereElse, type Market } from '../../api/markets'
 import type { StoreLocale } from '../../api/settings'
@@ -139,6 +140,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const languages = loc.languages.filter((l) => l.status === 'active').map((l) => l.code)
   const saved = draft?.id ? markets.find((m) => m.id === draft.id) : null
   const dirty = draft !== null && (saved ? JSON.stringify(draft) !== JSON.stringify(draftOfMarket(saved)) : true)
+  useBlocker({ shouldBlockFn: () => dirty && !window.confirm(words.leave), enableBeforeUnload: () => dirty })
 
   const pick = (m: Market) => {
     const go = () => {

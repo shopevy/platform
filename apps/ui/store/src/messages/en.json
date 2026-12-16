@@ -4032,6 +4032,7 @@
       "deleted": "{name} deleted",
       "leaveTitle": "Leave without saving?",
       "leaveBody": "Your changes to this market will be lost.",
+      "leave": "Leave without saving? Your changes to this market will be lost.",
       "discard": "Discard changes",
       "cancel": "Cancel",
       "problems": {

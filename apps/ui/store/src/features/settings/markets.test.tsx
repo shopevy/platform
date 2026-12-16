@@ -74,6 +74,7 @@ const show = async (readOnly = false) => {
   })
   await settle()
   await settle()
+  return router
 }
 
 const list = () => within(screen.getByRole('list', { name: w.title }))
@@ -91,6 +92,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('markets', () => {
@@ -424,6 +426,74 @@ describe('markets', () => {
     expect(dialog().getByText(w.leaveBody)).toBeTruthy()
     fireEvent.click(dialog().getByRole('button', { name: w.discard }))
     expect((screen.getByLabelText(w.name) as HTMLInputElement).value).toBe('India')
+  })
+
+  describe('left for another Settings tab', () => {
+    const name = () => screen.getByLabelText(w.name) as HTMLInputElement
+    const goTo = async (tab: 'store' | 'markets') => {
+      fireEvent.click(screen.getByRole('link', { name: messages.settings.tabs[tab] }))
+      await settle()
+      await settle()
+    }
+    const answering = (leave: boolean) => {
+      const ask = vi.fn(() => leave)
+      vi.stubGlobal('confirm', ask)
+      return ask
+    }
+
+    it('ask first with unsaved edits: staying keeps what was typed, agreeing leaves', async () => {
+      const ask = answering(false)
+      const router = await show()
+      open('United States')
+      fireEvent.change(name(), { target: { value: 'America' } })
+      await goTo('store')
+      expect(ask).toHaveBeenCalledExactlyOnceWith(w.leave)
+      expect(router.state.location.search).toEqual({ tab: 'markets' })
+      expect(name().value).toBe('America')
+      ask.mockReturnValue(true)
+      await goTo('store')
+      expect(router.state.location.search).toEqual({})
+      expect(screen.queryByLabelText(w.name)).toBeNull()
+    })
+
+    it('ask first for a new market never saved', async () => {
+      const ask = answering(false)
+      await show()
+      fireEvent.click(screen.getByRole('button', { name: w.add }))
+      fireEvent.change(dialog().getByLabelText(w.name), { target: { value: 'Europe' } })
+      fireEvent.click(dialog().getByRole('button', { name: w.create }))
+      await goTo('store')
+      expect(ask).toHaveBeenCalledOnce()
+      expect(name().value).toBe('Europe')
+    })
+
+    it('ask nothing when nothing changed, or once it’s saved', async () => {
+      const ask = answering(false)
+      const router = await show()
+      open('United States')
+      await goTo('store')
+      expect(router.state.location.search).toEqual({})
+      await goTo('markets')
+      open('United States')
+      fireEvent.change(name(), { target: { value: 'America' } })
+      save()
+      await settle()
+      await goTo('store')
+      expect(router.state.location.search).toEqual({})
+      expect(ask).not.toHaveBeenCalled()
+    })
+
+    it('ask nothing more once the edits were discarded for another market', async () => {
+      const ask = answering(false)
+      const router = await show()
+      open('United States')
+      fireEvent.change(name(), { target: { value: 'America' } })
+      open('India')
+      fireEvent.click(dialog().getByRole('button', { name: w.discard }))
+      await goTo('store')
+      expect(router.state.location.search).toEqual({})
+      expect(ask).not.toHaveBeenCalled()
+    })
   })
 
   it('set where everyone else goes, and delete a market saying who it leaves', async () => {
