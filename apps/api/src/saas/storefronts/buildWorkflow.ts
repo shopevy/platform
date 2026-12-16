@@ -1,14 +1,38 @@
 import { logEvent } from '#core/log'
 import { withSystemScope } from '#db/scoped/index'
 import { selectPush, selectRepoHead } from '#db/scoped/storefronts'
+import { partnerOfStore } from '#db/scoped/stores'
 import { GitHubRefused } from '#integrations/github/index'
 import { lockedWorkflowFile } from '#integrations/github/oidc'
+import { activityLog } from '#saas/activity/index'
 import { commitToMain, type PushDeps } from './push'
 import { TemplateMissing, templateWorkflow, type SitesBucket } from './templates'
 
 export interface WorkflowRefreshDeps extends PushDeps {
   sites: SitesBucket
 }
+
+const record = (deps: WorkflowRefreshDeps, storeId: string, before: string, after: string) =>
+  withSystemScope(deps.sql, async (tx) =>
+    activityLog.record(tx, {
+      category: 'system',
+      action: 'storefront.workflow_updated',
+      result: 'success',
+      actorKind: 'job',
+      actorId: 'publish-storefront',
+      actorLabel: 'Publishing',
+      partnerId: await partnerOfStore(tx, storeId),
+      storeId,
+      target: { type: 'storefront', id: storeId, label: 'storefront' },
+      changes: [{ field: 'commit', before, after }],
+      reason: 'template_changed',
+      api: 'system',
+      requestId: null,
+      ip: null,
+      userAgent: null,
+      visibility: 'partner',
+    }),
+  )
 
 const update = async (deps: WorkflowRefreshDeps, storeId: string, repo: string, head: string): Promise<string> => {
   // Named by the commit it replaces, so an update cut short is finished by whichever build comes next.
@@ -24,7 +48,9 @@ const update = async (deps: WorkflowRefreshDeps, storeId: string, repo: string, 
   }
   const pushed = await commitToMain(deps, storeId, key, 'Update the build workflow', ['ready'], async () => ({ replace: false, changes: [change] }))
   logEvent({ event: 'storefront_workflow_updated', api: 'system', storeId, code: pushed.ok ? 'ok' : pushed.code })
-  return pushed.ok ? pushed.commit : head
+  if (!pushed.ok) return head
+  await record(deps, storeId, head, pushed.commit)
+  return pushed.commit
 }
 
 /**

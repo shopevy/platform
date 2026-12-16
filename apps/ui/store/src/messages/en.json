@@ -7826,6 +7826,7 @@
       "storefront.publish_refused": "didn’t publish the shop: a check failed",
       "storefront.rolled_back": "put the shop back to the version before",
       "storefront.repo_publish": "pushed a change to the shop’s code on GitHub",
+      "storefront.workflow_updated": "updated the shop’s build file on GitHub",
       "storefront.core_pinned": "kept the shop on its current version: an upgrade didn’t work",
       "storefront.baseline_served": "switched the shop to the standard look: an upgrade didn’t work",
       "store.trial_extended": "extended the store’s trial",

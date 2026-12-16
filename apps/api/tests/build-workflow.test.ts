@@ -40,6 +40,9 @@ const workflowOf = (repo: string) => github.files(repo)?.get(lockedWorkflowFile)
 const commits = (repo: string) => github.history(repo).length
 const repoHead = async (storeId: string) => (await db.sql<{ repo_head: string }[]>`select repo_head from storefront where store_id = ${storeId}`)[0]?.repo_head
 
+const entries = (storeId: string) =>
+  db.sql<{ actor_kind: string; result: string; reason: string; changes: unknown }[]>`select actor_kind, result, reason, changes from activity_log where store_id = ${storeId} and action = 'storefront.workflow_updated' order by occurred_at`
+
 const release = async (workflow: string) => {
   await putText(sites, 'templates/current.json', JSON.stringify({ core }))
   await putText(sites, `templates/${core}/skeleton.json`, JSON.stringify({ files: [{ path: 'package.json', content: '{}\n' }, { path: lockedWorkflowFile, content: workflow }] }))
@@ -104,6 +107,16 @@ describe('a store whose build.yml is older than the template’s', () => {
     expect(commits(repoOf.A1)).toBe(before + 1)
     expect(github.files(repoOf.A1)?.get('package.json')).toBe('{"name":"store"}\n')
     expect(await repoHead(t.storeA1)).toBe(await repos.head(repoOf.A1))
+  })
+
+  it('records the update once in the store’s activity log, with the commits and never the file', async () => {
+    const count = (await entries(t.storeA1)).length
+    const before = await repoHead(t.storeA1)
+    await dispatchBuild(deps(), t.storeA1, await build(t.storeA1))
+    await dispatchBuild(deps(), t.storeA1, await build(t.storeA1))
+    const added = (await entries(t.storeA1)).slice(count)
+    expect(added).toEqual([{ actor_kind: 'job', result: 'success', reason: 'template_changed', changes: [{ field: 'commit', before, after: await repoHead(t.storeA1) }] }])
+    expect(await entries(t.storeA2)).toEqual([])
   })
 
   it('makes no commit once the file matches, and follows the next change to it', async () => {

@@ -111,7 +111,7 @@ template.
    and no build is dispatched while `main`'s differs (§4, "A push to `main`").
    **It follows the current template** (decided on #2035, 2026-12-16, Kshitij Raj): before each build the platform compares
    the repo's file with the current core's and, if it differs, commits the template's as "Update the build workflow"
-   (`saas/storefronts/buildWorkflow.ts`). It does so only while `main` is at `repo_head`, so a person's push is never
+   (`saas/storefronts/buildWorkflow.ts`; `storefront.workflow_updated` in the activity log). It does so only while `main` is at `repo_head`, so a person's push is never
    written over; until that push is live, builds run the file that is there. So does a build whose update GitHub refuses
    (a 4xx) or whose template can't be read; while GitHub is down the step is retried, as the dispatch needs it too.
    *Why:* a workflow the AI could edit could leak or skip anything.
