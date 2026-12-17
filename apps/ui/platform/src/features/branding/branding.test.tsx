@@ -127,6 +127,20 @@ describe('Branding', () => {
     expect(invalidFields(original)).toEqual([])
   })
 
+  it('marks a link that isn’t https or whose host can’t exist, in any of the five, with the message', async () => {
+    const original = draftOf(northstarBranding['partner-owner'])
+    for (const field of ['supportUrl', 'helpUrl', 'termsUrl', 'privacyUrl', 'dpaUrl'] as const) {
+      for (const link of ['https://.softobotics.com', 'https://a..b', 'https://localhost', 'http://northstar.com']) {
+        const draft = { ...original, words: { ...original.words, [field]: link } }
+        expect(invalidFields(draft), `${field} ${link}`).toEqual([field])
+        expect(await view({ draft, original, tab: 'words' })).toContain(`<p id="brand-${field}-error" class="df-field-hint df-brand-error">${words.words.urlInvalid}</p>`)
+      }
+      for (const link of ['', 'https://northstar.com', 'https://northstar.com/shops/help']) {
+        expect(invalidFields({ ...original, words: { ...original.words, [field]: link } }), `${field} ${link}`).toEqual([])
+      }
+    }
+  })
+
   it('disables the controls with the reason for Finance, Support and Read-only', async () => {
     for (const role of ['partner-finance', 'partner-support', 'partner-read-only'] as const) {
       const html = await view({}, role)
