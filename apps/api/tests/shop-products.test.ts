@@ -314,7 +314,9 @@ describe('a product page', () => {
   it('finds it by its web address in the shopper’s language, and says when the market can’t sell it', async () => {
     expect((await gql('{ product(slug: "kurta-hi") { name } }', { 'x-shop-language': 'hi-IN' })).data?.['product']).toEqual({ name: 'कुर्ता' })
     expect((await gql('{ product(slug: "shirt") { soldHere } }')).data?.['product']).toEqual({ soldHere: false })
-    expect((await gql('{ product(slug: "dress") { soldHere } }')).data?.['product']).toEqual({ soldHere: false })
+    expect((await gql('{ product(slug: "shirt") { soldHere } }', inUsd())).data?.['product']).toEqual({ soldHere: true })
+    // Missing legal details (the dress has no origin or MRP for India) don't stop a sale, as in the cart (#1990).
+    expect((await gql('{ product(slug: "dress") { soldHere } }')).data?.['product']).toEqual({ soldHere: true })
     expect((await gql('{ product(slug: "hidden-kurta") { name } }')).data?.['product']).toBeNull()
   })
 })

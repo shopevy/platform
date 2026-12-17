@@ -1816,7 +1816,7 @@
       "legalTag": "never a paid feature",
       "legalSummaryOk": "Nothing missing",
       "legalSummaryMissing": "{markets} need more",
-      "legalHelp": "Only what the countries you sell in ask for. Missing details stop sales in that country only. Not legal advice.",
+      "legalHelp": "Only what the countries you sell in ask for. Missing details don’t stop sales. Not legal advice.",
       "legalFields": {
         "fibre": "Fibre content",
         "origin": "Country of origin",
@@ -1853,7 +1853,7 @@
       "ready": "Ready to sell in",
       "readyOk": "Ready",
       "readyAdd": "Add: {missing}",
-      "readyNote": "Missing details only stop sales in that country.",
+      "readyNote": "Only a missing price stops sales in that country. Add the other details each country asks for.",
       "readyAfterSave": "Shown once the product is saved.",
       "preview": "Shopper sees",
       "previewPhoto": "Your main photo",

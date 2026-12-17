@@ -37,7 +37,6 @@ export { offeredLanguages, type CurrencyInput, type MarketInput } from './rules'
 export type { ConversionExample, CurrencyPrice, StorePricing, TypedPrice } from './pricing'
 export { moneyIn, priceInCurrency, priceInMarket } from './pricing'
 export type { ReadinessNeed } from './readiness'
-export { missingFor } from './readiness'
 
 export interface MarketReadiness {
   marketId: string

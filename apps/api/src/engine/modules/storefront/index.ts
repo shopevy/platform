@@ -33,7 +33,7 @@ import {
   type ShopSort,
   type ShopStoreRow,
 } from '#db/scoped/shop'
-import { missingFor, type StorePricing } from '#engine/modules/markets/index'
+import type { StorePricing } from '#engine/modules/markets/index'
 import { selectCartLineDisplays, selectCartVersions } from '#db/scoped/cart'
 import { textLimits } from '#engine/modules/catalog/index'
 import { selectCustomiseDisplays, selectProductQuestions, selectQuestionWords } from '#db/scoped/questions'
@@ -93,6 +93,7 @@ export interface ProductRequest extends PageRequest {
 /** A product page: the product, its sections by Settings › Catalogue, and whether this market sells it here and now. */
 export interface ShopProductPage {
   product: ShopProductView
+  /** The cart's own rule (`cartItemsIn`), so the page never refuses what the cart sells: missing legal details don't count. */
   soldHere: boolean
   extras: ShopProductExtrasRow
   related: ShopProductView[]
@@ -291,8 +292,6 @@ export const createStorefrontCatalog = ({ sql, context, language, currency, mark
       const [view] = await viewsOf(tx, [id], facts)
       if (!view) return null
       const sellable = await selectShopSellable(tx, storeId, { ...facts.query, collectionId: null, filterValueIds: [], search: null }, id)
-      const compliance = new Set(extras.compliance.filter((c) => c.value.trim() !== '').map((c) => `${c.region}:${c.field}`))
-      const ready = missingFor({ productType: view.productType, priced: view.price !== null, hasCompareAt: view.versions.some((v) => v.compareAt !== null), compliance }, facts.market.countries).length === 0
       // Sections the store has switched off are left out, so the storefront never draws them (CATALOG P1).
       const shown: ShopProductExtrasRow = {
         ...extras,
@@ -314,7 +313,7 @@ export const createStorefrontCatalog = ({ sql, context, language, currency, mark
       const related = shown.related.slice(0, maxRelated).flatMap((x) => views.get(x) ?? [])
       const [asked, displays] = await Promise.all([questionsIn(tx, [id]), selectCustomiseDisplays(tx, [id])])
       const customiseDisplay = displays.get(id) === 'product_page' ? 'product_page' : 'modal'
-      return { product: view, soldHere: sellable && ready, extras: shown, related, compared: views, questions: asked.get(id) ?? [], customiseDisplay }
+      return { product: view, soldHere: sellable, extras: shown, related, compared: views, questions: asked.get(id) ?? [], customiseDisplay }
     })
 
   /**

@@ -1852,7 +1852,7 @@
       "ok": "Ready",
       "add": "Add: {missing}",
       "afterSave": "Shown once the product is saved.",
-      "note": "Missing details only stop sales in that country.",
+      "note": "Only a missing price stops sales in that country. Add the other details each country asks for.",
       "onWeb": "Details like fibre content and care are added on the web for now."
     },
     "needs": {
