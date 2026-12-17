@@ -160,28 +160,31 @@ export const CheckoutView = () => {
     if (id === 'payment') {
       return (
         <>
-          <Form className={styles.form} onSubmit={() => void c.review()}>
-            {c.payments.length === 0 ? <p className={styles.note}>{t('shop.checkout.noPayment')}</p> : null}
-            <Choices
-              legend={t('shop.checkout.payment')}
-              value={c.chosen}
-              className={styles.choices}
-              optionClassName={styles.choice}
-              chosenClassName={clsx(styles.choiceBase, styles.chosen)}
-              onChange={c.choosePayment}
-              options={c.payments.map((p) => ({
-                value: p.provider,
-                content: (
-                  <span className={styles.choiceText}>
-                    <span className={styles.choiceName}><PaymentMethod provider={p.provider} /></span>
-                  </span>
-                ),
-              }))}
-            />
-            <SubmitButton className={shop.primary} disabled={c.busy || !c.chosen}>
-              {t('shop.checkout.continue')}
-            </SubmitButton>
-          </Form>
+          {c.payments.length === 0 ? (
+            <p className={styles.note}>{t('shop.checkout.noPayment')}</p>
+          ) : (
+            <Form className={styles.form} onSubmit={() => void c.review()}>
+              <Choices
+                legend={t('shop.checkout.payment')}
+                value={c.chosen}
+                className={styles.choices}
+                optionClassName={styles.choice}
+                chosenClassName={clsx(styles.choiceBase, styles.chosen)}
+                onChange={c.choosePayment}
+                options={c.payments.map((p) => ({
+                  value: p.provider,
+                  content: (
+                    <span className={styles.choiceText}>
+                      <span className={styles.choiceName}><PaymentMethod provider={p.provider} /></span>
+                    </span>
+                  ),
+                }))}
+              />
+              <SubmitButton className={shop.primary} disabled={c.busy || !c.chosen}>
+                {t('shop.checkout.continue')}
+              </SubmitButton>
+            </Form>
+          )}
           <GiftCard />
         </>
       )
