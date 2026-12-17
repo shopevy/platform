@@ -188,6 +188,24 @@ describe('useProduct', () => {
     expect([state('Sand'), state('S')]).toEqual(['on-ok', 'on-ok'])
   })
 
+  it('says a version with no price here can’t be bought, and still sells one that has a price (#2048)', async () => {
+    history.replaceState(null, '', '/products/organic-cotton-tee/')
+    const versions = tee.versions.map((v) => (v.id === 'v-sand-s' ? { ...v, price: null, compareAt: null } : v))
+    shopAnswering(() => answer({ ...tee, soldHere: true, versions }))
+    render(<Provided><Page /></Provided>)
+    await screen.findByText('Organic Cotton Tee')
+    expect(screen.getByTestId('sold-here').textContent).toBe('true')
+    act(() => screen.getByText('Sand').click())
+    act(() => screen.getByText('S').click())
+    expect(screen.getByTestId('sold-here').textContent).toBe('false')
+    expect(screen.getByTestId('stock').textContent).toBe('false:4')
+    expect(screen.getByTestId('price').textContent?.trim()).toBe('')
+    act(() => screen.getByText('M').click())
+    act(() => screen.getByText('Sage').click())
+    expect(screen.getByTestId('sold-here').textContent).toBe('true')
+    expect(screen.getByTestId('stock').textContent).toBe('true:null')
+  })
+
   it.each([true, undefined])('sells it as before when soldHere is %s: an answer recorded before #1990 has none', async (soldHere) => {
     history.replaceState(null, '', '/products/organic-cotton-tee/v-sand-s/')
     shopAnswering(() => answer({ ...tee, soldHere }))

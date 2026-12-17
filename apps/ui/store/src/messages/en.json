@@ -1268,6 +1268,8 @@
         "other": "{count} details missing"
       },
       "someReady": "{ready} of {count} markets",
+      "noCurrencyPrice": "No {currency} price",
+      "noPriceMarkets": "No price in {count} markets",
       "review": "Review",
       "close": "Close",
       "open": "Open {name}"

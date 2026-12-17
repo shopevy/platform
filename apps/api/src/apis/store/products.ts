@@ -138,6 +138,8 @@ export const registerProducts = (builder: StoreBuilder) => {
     fields: (t) => ({
       marketId: t.exposeID('marketId'),
       marketName: t.exposeString('marketName'),
+      // What the market charges in, so a missing price can be named (#2048).
+      currency: t.exposeString('currency'),
       ready: t.boolean({ resolve: (r) => r.missing.length === 0 }),
       // price | fibre | origin | care | compare (India's MRP): what it still needs there (CATALOG T2, fact 45).
       missing: t.stringList({ resolve: (r) => r.missing }),
