@@ -53,7 +53,7 @@ const row = (r: Partial<ProductRow> & Pick<ProductRow, 'id' | 'name'>): ProductR
   photoUrl: null,
   stock: 24,
   lowStock: false,
-  readiness: [{ marketName: 'India', ready: true, missing: [] }],
+  readiness: [{ marketName: 'India', currency: 'INR', ready: true, missing: [] }],
   ...r,
 })
 

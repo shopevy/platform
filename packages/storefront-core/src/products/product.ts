@@ -230,7 +230,7 @@ export type ProductPage = {
   choose: (optionId: string, valueId: string) => void
   /** The version every choice names, once each option is chosen. */
   version: Version | null
-  /** False when the shopper's market doesn't sell it; `stock` and `version` then say it can't be bought. */
+  /** False when the shopper's market doesn't sell it, or the chosen version has no price there; `stock` and `version` then say it can't be bought. */
   soldHere: boolean
   /** Options not chosen yet, which the buy button names ("Choose a size"). */
   missing: { id: string; name: string }[]
@@ -267,10 +267,11 @@ export const useProduct = (): ProductPage => {
     return picked && picked.productId === product.id && picked.versionId === versionId ? picked.chosen : chosenFrom(product, versionId)
   }, [product, versionId, picked])
 
-  const soldHere = product?.soldHere ?? true
+  const named = product && product.options.every((o) => chosen[o.id]) ? (product.versions.find((v) => matches(v, chosen)) ?? null) : null
+  // A version with no price in a currency the merchant prices by hand isn't buyable in it (CATALOG-DESIGN §3 fact 26).
+  const soldHere = (product?.soldHere ?? true) && named?.price !== null
   // Here and not on `product`, so the options aren't drawn as sold out.
   const buyable = (stock: Stock): Stock => (soldHere ? stock : stockSchema.parse({ ...stock, inStock: false }))
-  const named = product && product.options.every((o) => chosen[o.id]) ? (product.versions.find((v) => matches(v, chosen)) ?? null) : null
   const version = named && !soldHere ? { ...named, stock: buyable(named.stock) } : named
   const status = slug === null || (loaded.status === 'ready' && !product) ? 'missing' : loaded.status === 'ready' ? 'ready' : loaded.status === 'error' ? 'error' : 'loading'
   const firstPhoto = product?.photos[0]

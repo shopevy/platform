@@ -41,6 +41,7 @@ export type { ReadinessNeed } from './readiness'
 export interface MarketReadiness {
   marketId: string
   marketName: string
+  currency: string
   missing: ReadinessNeed[]
 }
 export type { RateRow } from '#db/scoped/rates'
@@ -316,6 +317,7 @@ export const createMarketsService = ({ sql, context, actor, activity, facts, now
           markets.filter((m) => !excluded.get(m.id)?.has(row.id)).map((m) => ({
             marketId: m.id,
             marketName: m.name,
+            currency: m.currency,
             missing: missingFor({ productType: row.product_type, priced: row.versions.some((v) => priceInMarket(v.prices, m, setting).amount !== null), hasCompareAt, compliance }, m.countries),
           })),
         )

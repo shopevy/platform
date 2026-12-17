@@ -1085,6 +1085,7 @@ type MarketPage {
 }
 
 type MarketReadiness {
+  currency: String
   marketId: ID
   marketName: String
   missing: [String!]
