@@ -310,7 +310,7 @@ export const BillingPage = () => {
         </>
       )}
       {change && sub && (
-        <ChangeDialog change={change} sub={sub} unpaid={unpaid} checkout={sub.collectedBy === 'partner' && payments?.available ? checkoutOf(payments) : null} busy={busy} error={changeError} onConfirm={confirmChange} onCancel={() => openChange(null)} />
+        <ChangeDialog change={change} sub={sub} unpaid={unpaid} picked={picked} checkout={sub.collectedBy === 'partner' && payments?.available ? checkoutOf(payments) : null} busy={busy} error={changeError} onConfirm={confirmChange} onCancel={() => openChange(null)} />
       )}
       {editing && read && <BillingDetailsDialog details={read.details} store={read.store} sample={Boolean(sample)} onSaved={savedDetails} onCancel={() => setEditing(false)} />}
       {closing && sub && (
@@ -349,7 +349,7 @@ const sampleQuotes = (plan: CataloguePlan, interval: BillingInterval, sub: Subsc
 type CheckoutKind = 'first' | 'change' | 'stripe' | null
 const checkoutOf = (p: PlanPayments): CheckoutKind => (p.provider === 'stripe' ? (p.subscribed ? null : 'stripe') : p.subscribed ? 'change' : 'first')
 
-const ChangeDialog = ({ change, sub, unpaid, checkout, busy, error, onConfirm, onCancel }: { change: Change; sub: Subscription; unpaid: boolean; checkout: CheckoutKind; busy: boolean; error: string | null; onConfirm: (when: PlanChangeWhen, pay: boolean) => void; onCancel: () => void }) => {
+const ChangeDialog = ({ change, sub, unpaid, picked, checkout, busy, error, onConfirm, onCancel }: { change: Change; sub: Subscription; unpaid: boolean; picked: Subscription['scheduled']; checkout: CheckoutKind; busy: boolean; error: string | null; onConfirm: (when: PlanChangeWhen, pay: boolean) => void; onCancel: () => void }) => {
   const w = words.change
   const per = w.per[change.interval]
   if ('keep' in change)
@@ -396,7 +396,7 @@ const ChangeDialog = ({ change, sub, unpaid, checkout, busy, error, onConfirm, o
   return (
     <ConfirmDialog
       open
-      title={fill(paying || settingUp ? w.titlePay : w.title, { plan: change.plan.name })}
+      title={fill(paying || (afterTrial && !picked) ? w.titlePay : w.title, { plan: change.plan.name })}
       target={fill(w.target, { plan: change.plan.name, price: next ? `${money(next)} ${per}` : '' })}
       consequence={(_, picks) => consequence(ways.find((when) => when === picks['when']) ?? first)}
       notes={[w.tax, ...(payWith(first) ? [payNote] : [])]}

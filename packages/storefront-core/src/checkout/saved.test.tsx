@@ -110,7 +110,7 @@ describe('the saved address at checkout (#2037)', () => {
     await press('Use a different address')
     expect(saved()).toBeNull()
     expect([country(), phoneCode(), field('City')]).toEqual(['GB', '+44', ''])
-    expect(document.activeElement).toBe(screen.getByLabelText('Country *'))
+    expect(document.activeElement).toBe(screen.getByLabelText('Full name *'))
     expect(screen.getByRole('checkbox', { name: 'Save this address to my account' })).toBeTruthy()
   })
 

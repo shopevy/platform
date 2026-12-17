@@ -505,7 +505,7 @@ describe('the Billing screen', () => {
 
     it('pays for the trial’s own plan when a move is scheduled, rather than offering to keep it', async () => {
       const scheduled = { plan: { id: 'pro', name: 'Growth Pro' }, interval: 'MONTH' as const, at: sub.periodEnd }
-      api.loadBilling.mockResolvedValue(read({ subscription: { ...sub, status: 'trial', trialEndsAt: sub.periodEnd, scheduled }, payments: stripePayments }))
+      api.loadBilling.mockResolvedValue(read({ subscription: { ...sub, status: 'trial', trialEndsAt: sub.periodEnd, scheduled, collectedBy: 'partner' }, payments: stripePayments }))
       api.quotePlanChange.mockResolvedValueOnce(inTrial)
       await show(owner)
       fireEvent.click(plan('Growth').getByRole('button', { name: 'Pay for Growth' }))
