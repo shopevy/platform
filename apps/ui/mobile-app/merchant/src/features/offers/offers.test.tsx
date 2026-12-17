@@ -469,6 +469,18 @@ describe('the offer editor', () => {
     expect(input(saved, 'Name shoppers see').props.value).toBe('10% off your order')
   })
 
+  it('warns about a fixed amount with no minimum only once the amount is above zero (#2063)', async () => {
+    const { renderer: shown } = await editor(null, {}, {}, 'order')
+
+    await click(shown, 'Show details')
+    await click(shown, 'Fixed amount')
+    expect(hasText(shown, 'off with no minimum means')).toBe(false)
+    await type(shown, 'Amount (INR)', '0')
+    expect(hasText(shown, 'off with no minimum means')).toBe(false)
+    await type(shown, 'Amount (INR)', '500')
+    expect(hasText(shown, '₹500.00 off with no minimum means a ₹500.00 product is free. Add a minimum order total.')).toBe(true)
+  })
+
   it('sends a new offer as the form says, started now, after saying what it will do', async () => {
     const { renderer: shown, calls } = await editor(null, { 'mutation SaveOffer(': () => ({ saveOffer: { id: 'o-new', revision: 1 } }) }, {}, 'order')
 
