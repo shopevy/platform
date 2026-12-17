@@ -107,6 +107,25 @@ describe('a sign-in view of every live version, upgraded to 4.3.0, draws a skele
   })
 })
 
+describe('a checkout of every live version, upgraded to 6.0.0, offers the saved address once (#2037)', () => {
+  const view = 'src/theme/components/interactive/CheckoutView.tsx'
+  const cases = liveVersions.flatMap((version) => Object.entries(readFixture(version).themes).filter(([, { files }]) => view in files).map(([theme, { files, media }]) => ({ version, theme, files, media })))
+
+  it.each(cases)('$theme from $version', async ({ version, files, media }) => {
+    const once = applyCodemods(new Map(Object.entries(files)), notesBetween(version, '6.0.0').flatMap((n) => n.codemods))
+    for (const text of ['<SavedAddressChoice ', 'SavedAddressChoice, SubmitButton', 'addressDraft(start, ']) expect((once.get(view) ?? '').split(text)).toHaveLength(2)
+    expect(once.get(view)).not.toContain('addressDraft(cart.shippingAddress')
+    expect(applyCodemods(once, notesBetween('5.0.0', '6.0.0').flatMap((n) => n.codemods))).toEqual(once)
+    const result = await validateTheme([...[...once].map(([path, content]) => ({ path, content })), ...media.map(image)], context)
+    expect(result.problems.map((p) => `${p.file ?? ''}:${p.line ?? ''} ${p.rule} ${p.message}`)).toEqual([])
+  })
+
+  it('leaves a delivery address step the store changed as it is', () => {
+    const own = "import { SubmitButton, TextField, addressDraft } from '@shopevy/storefront-core/theme'\nconst draft = addressDraft(cart.shippingAddress, 'GB')\n"
+    expect(applyCodemods(new Map([[view, own]]), notesBetween('5.0.0', '6.0.0').flatMap((n) => n.codemods)).get(view)).toBe(own)
+  })
+})
+
 describe('a Search page of every live version, upgraded to 5.0.0, leaves the store one search box', () => {
   const page = 'src/theme/pages/SearchPage.tsx'
   const layout = 'src/theme/components/Layout.tsx'
