@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
+import { loadMarkets } from '../../../api/settingsMarkets'
 import { saveCurrencies, type Rounding, type StoreCurrency, type StoreLocale } from '../../../api/settingsStore'
 import type { ApiClient } from '@dripfunnel/mobile-shared/graphql'
-import { formatDay } from '@dripfunnel/mobile-shared/format'
+import { formatDay, formatList } from '@dripfunnel/mobile-shared/format'
 import { locale, t } from '../../../messages'
 import { useTheme } from '@dripfunnel/mobile-shared/theme'
 import { Button } from '../../common/Button'
@@ -52,9 +53,32 @@ export function CurrenciesCard({ loc, client, canEdit }: Props) {
       onConfirm: () => setList((current) => current.filter((c) => c.code !== code)),
     })
 
-  const save = async () => {
-    if (await write.run(async () => (await saveCurrencies(client, list.map(({ code, mode, rounding }) => ({ code, mode, rounding }))), t('settings.store.savedCurrencies')))) setSaved(list)
+  const send = async () => {
+    await saveCurrencies(client, list.map(({ code, mode, rounding }) => ({ code, mode, rounding })))
+    setSaved(list)
+    return t('settings.store.savedCurrencies')
   }
+
+  /** The API moves a removed currency's markets to the main one (CATALOG O9), so the merchant agrees to that first. */
+  const save = () =>
+    write.run(async () => {
+      const removed = saved.map((c) => c.code).filter((code) => !list.some((c) => c.code === code))
+      const markets = removed.length > 0 ? await loadMarkets(client) : []
+      const moving = removed.flatMap((code) => {
+        const names = markets.filter((m) => m.currency === code).map((m) => m.name)
+        return names.length > 0 ? [t('settings.store.switchBody', { code, main, markets: formatList(names, locale) })] : []
+      })
+      if (moving.length === 0) return send()
+      feedback.sheet({
+        title: t('settings.store.switchTitle', { main }),
+        body: moving.join(' '),
+        confirm: t('settings.store.switchConfirm'),
+        danger: true,
+        saves: true,
+        onConfirm: async () => void (await write.run(send)),
+      })
+      return null
+    })
 
   return (
     <SectionCard title={t('settings.store.currencies')} sub={t('settings.store.currenciesSub')}>

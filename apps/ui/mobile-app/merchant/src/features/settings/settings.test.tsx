@@ -241,6 +241,61 @@ describe('Store info', () => {
     expect(hasText(renderer, 'Currencies saved')).toBe(true)
   })
 
+  describe('removing a currency (#2038)', () => {
+    const market = (id: string, name: string, currency: string) => ({
+      id, name, currency, parentId: null, primary: currency === 'INR', everywhereElse: false, active: true, countries: [], language: 'en-IN', priceAdjustmentBps: 0,
+      webMode: 'main', pathPrefix: null, products: 'all', excludedProductIds: [], excludedProducts: [], duties: { mode: 'none', rateBps: null, thresholdAmount: null }, revision: 1,
+    })
+    const selling = (...nodes: ReturnType<typeof market>[]) =>
+      store({
+        'query Markets(': () => ({ markets: { nodes, pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null } } }),
+        'mutation SaveCurrencies': () => ({ saveCurrencies: true }),
+      })
+    const removeAndSave = async (handlers: Handlers) => {
+      const shown = await show(<SettingsTabScreen tab="store" />, handlers)
+      await click(shown.renderer, 'Remove USD')
+      await click(shown.renderer, 'Remove')
+      await click(shown.renderer, 'Save currencies')
+      return shown
+    }
+
+    it('names the markets that will switch before saving, and saves only once that is agreed to', async () => {
+      const { renderer, calls } = await removeAndSave(selling(market('mk-in', 'India', 'INR'), market('mk-us', 'United States', 'USD')))
+
+      expect(hasText(renderer, 'Switch markets to INR?')).toBe(true)
+      expect(hasText(renderer, 'Markets selling in USD will switch to INR: United States.')).toBe(true)
+      expect(asked(calls, 'mutation SaveCurrencies')).toHaveLength(0)
+      await click(renderer, 'Remove and switch')
+      expect(asked(calls, 'mutation SaveCurrencies').map((call) => call.variables)).toEqual([{ c: [] }])
+      expect(hasText(renderer, 'Currencies saved')).toBe(true)
+      expect(hasText(renderer, 'Switch markets to INR?')).toBe(false)
+    })
+
+    it('saves with no question when no market sells in it', async () => {
+      const { renderer, calls } = await removeAndSave(selling(market('mk-in', 'India', 'INR')))
+
+      expect(hasText(renderer, 'Switch markets to INR?')).toBe(false)
+      expect(asked(calls, 'mutation SaveCurrencies')).toHaveLength(1)
+    })
+
+    it('saves nothing on Cancel', async () => {
+      const { renderer, calls } = await removeAndSave(selling(market('mk-us', 'United States', 'USD')))
+
+      await click(renderer, 'Cancel')
+      expect(hasText(renderer, 'Switch markets to INR?')).toBe(false)
+      expect(asked(calls, 'mutation SaveCurrencies')).toHaveLength(0)
+      expect(pressablesNamed(renderer, 'Remove USD')).toHaveLength(0)
+    })
+
+    it('saves nothing when the markets can’t be read', async () => {
+      const { renderer, calls } = await removeAndSave({ ...selling(), 'query Markets(': () => { throw new ApiError('NO_RESPONSE', 'x') } })
+
+      expect(hasText(renderer, 'Switch markets to INR?')).toBe(false)
+      expect(asked(calls, 'mutation SaveCurrencies')).toHaveLength(0)
+      expect(hasText(renderer, 'We couldn’t reach the server.')).toBe(true)
+    })
+  })
+
   it('saves languages with the main one, and asks before removing one', async () => {
     const two = { ...locale, languages: [{ code: 'en-IN', status: 'active' }, { code: 'hi-IN', status: 'active' }] }
     const { renderer, calls } = await show(

@@ -1221,7 +1221,9 @@ with validation before any write, partial-failure reports, and translation and c
 - O8. A currency added in Settings:
   - Automatic: nothing to do, and the product form says so.
   - Manual: a banner in Products says "214 products have no USD price yet", with bulk tools.
-- O9. A currency removed in Settings: its prices are kept but unused (decided 2026-10-05 on #337).
+- O9. A currency removed in Settings: its prices are kept but unused (decided 2026-10-05 on #337). Markets
+  selling in it move to the main currency, so saving first names them and asks, "Switch markets to INR?", in
+  the portal and the merchant app; Cancel saves nothing (#2038).
 - O10. A currency switched from manual to automatic, or back: typed prices are **kept as
   overrides** (decided 2026-10-05 on #337).
 - O11. The compare-at price (C4, `(release: decide)`) also exists per currency, converted by the
