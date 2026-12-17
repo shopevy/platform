@@ -517,7 +517,7 @@ export const offerLimits = { ids: offerIdLimit, code: [3, 32] as const, prefix: 
 const clock = /^([01]\d|2[0-3]):[0-5]\d$/
 const codePattern = new RegExp(`^[A-Z0-9][A-Z0-9_-]{${offerLimits.code[0] - 1},${offerLimits.code[1] - 1}}$`)
 
-const amountOk = (text: string, currency: string) => {
+export const amountOk = (text: string, currency: string) => {
   const minor = minorOf(text, currency)
   return minor !== null && minor > 0
 }

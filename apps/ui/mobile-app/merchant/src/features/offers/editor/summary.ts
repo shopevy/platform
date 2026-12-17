@@ -1,8 +1,8 @@
 import type { Offer } from '../../../api/offers'
-import { formatList, minorOf, moneyText } from '@dripfunnel/mobile-shared/format'
+import { formatList, minorOf } from '@dripfunnel/mobile-shared/format'
 import { locale, t } from '../../../messages'
-import { countryName, dateTimeText, statusKeyOf, timeLine, type RegionWords, type StatusKey } from '../offerView'
-import type { OfferDraft, StoreFacts } from '../offerDraft'
+import { countryName, dateTimeText, moneyText, statusKeyOf, timeLine, type RegionWords, type StatusKey } from '../offerView'
+import { amountOk, type OfferDraft, type StoreFacts } from '../offerDraft'
 
 // The editor's summary beside the form (OFFERS-DESIGN §1, C1): the offer in a sentence, what it will do, and the calm warnings. Words
 // only: every figure is what was typed, and the API decides what it comes to.
@@ -42,7 +42,7 @@ export const outlookOf = ({ draft: d, facts, region, offer, startsAt, now }: Inp
     : null
   const warns = [
     d.kind === 'percent' && Number(d.percent) > 50 && d.type !== 'bxgy' && d.type !== 'shipping' ? t('offers.editor.warns.big', { percent: d.percent, tenth: String(Math.round(Number(d.percent) / 10)) }) : '',
-    d.type === 'order' && d.kind === 'fixed' && !d.tiers.length && d.minimum === 'none' ? t('offers.editor.warns.noMinimum', { amount: value }) : '',
+    d.type === 'order' && d.kind === 'fixed' && !d.tiers.length && d.minimum === 'none' && amountOk(d.amounts[facts.main] ?? '', facts.main) ? t('offers.editor.warns.noMinimum', { amount: value }) : '',
     d.trigger === 'code' && !d.singleUse && !d.endsAt && !d.totalUses && !d.perCustomer ? t('offers.editor.warns.openCode') : '',
   ].filter(Boolean)
   const will = offer === null ? (startsLater && startsAt ? { key: 'scheduled' as const, text: t('offers.editor.will.scheduled', { date: dateTimeText(startsAt, facts.timeZone) }) } : { key: 'live' as const, text: t('offers.editor.will.live') }) : { key: statusKeyOf(offer, now), text: timeLine(offer, now, facts.timeZone) }

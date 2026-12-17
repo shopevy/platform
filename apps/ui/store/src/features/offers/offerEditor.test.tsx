@@ -285,6 +285,17 @@ describe('a new offer', () => {
     expect(screen.getByText('This gives ₹100.00 off every order on your store, starting now.')).toBeTruthy()
   })
 
+  it('warns about a fixed amount with no minimum only once the amount is above zero (#2063)', async () => {
+    await show(owner, '/offers/new?type=order')
+    fireEvent.click(screen.getByRole('radio', { name: words.fixed }))
+    const amount = screen.getByRole('textbox', { name: /^Amount/ })
+    expect(screen.queryByText(/off with no minimum means/)).toBeNull()
+    fireEvent.change(amount, { target: { value: '0' } })
+    expect(screen.queryByText(/off with no minimum means/)).toBeNull()
+    fireEvent.change(amount, { target: { value: '500' } })
+    expect(screen.getByText('₹500.00 off with no minimum means a ₹500.00 product is free. Add a minimum order total.')).toBeTruthy()
+  })
+
   it('stops the product picker at the most one offer can name', async () => {
     const draft = { ...(await import('./offerDraft')).blankDraft('products', null, { facts: { timeZone: 'Asia/Kolkata', country: 'IN', main: 'INR', others: [], perEuro: {}, hasCustomisation: false, mainLanguage: 'en-IN', otherLanguages: [] }, now: new Date(), ship: 'delivery', season: null }), productIds: Array.from({ length: 250 }, (_, i) => `x${i}`) }
     sessionStorage.setItem('df-draft:offer:s1:new', JSON.stringify({ revision: null, draft }))
