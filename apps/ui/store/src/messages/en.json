@@ -527,6 +527,11 @@
         "body": "You have everything in {plan}. No card needed.",
         "action": "Choose a plan"
       },
+      "trialPaid": {
+        "title": "Your free trial runs until {date}.",
+        "body": "{plan} starts then, with its first payment. There’s nothing more to do.",
+        "action": "View billing"
+      },
       "trialEnding": {
         "title": "Your trial ends tomorrow.",
         "body": "Choose a plan to keep everything, or pick what to keep on the free plan.",
@@ -7164,7 +7169,8 @@
     },
     "stripeReturn": {
       "confirming": "Checking your payment with Stripe…",
-      "done": "Payment received. You’re on {plan}."
+      "done": "Payment received. You’re on {plan}.",
+      "inTrial": "{plan} starts on {date}, when your free trial ends. Nothing was charged today."
     },
     "asOf": "Payment status as of {time}. It can be a few minutes behind.",
     "loading": "Loading your plan",
@@ -7229,6 +7235,8 @@
       },
       "free": "Free",
       "pay": "Pay for {plan}",
+      "starts": "Starts {date}",
+      "instead": "Choose {plan} instead",
       "upgrade": "Upgrade",
       "downgrade": "Downgrade",
       "switchTo": {
@@ -7448,7 +7456,7 @@
       "whenNow": "Now",
       "whenLater": "At the end of this period",
       "payStart": "It starts today. You pay {today} today, then {price} {per}.",
-      "endsTrial": "Paying today ends your free trial, which otherwise runs until {date}.",
+      "afterTrial": "Nothing is charged today. Your free trial runs until {date}. This plan starts then, at {price} {per}.",
       "start": "It starts today. Charged today: {today}, then {price} {per}.",
       "now": "Today: {today} — {charge} for the rest of this period on {plan}, less {credit} unused on {current}. From {from}, {price} {per}.",
       "later": "Nothing changes until {from}. Then you move to {plan} at {price} {per}, and anything over its limits is paused — never deleted.",
@@ -7460,15 +7468,19 @@
       "tax": "Tax is added where it applies.",
       "payNote": "Razorpay opens to take today’s payment and turn on AutoPay with your card or UPI. Razorpay then charges each renewal automatically, and you get an email the day before.",
       "payNoteStripe": "You go to Stripe to pay today and save your card, then come back here. Stripe charges each renewal to that card automatically.",
+      "trialNote": "Razorpay opens to turn on AutoPay with your card or UPI. It may take ₹5 to check it, and gives it back. Your plan is charged automatically when the trial ends, and you get an email the day before.",
+      "trialNoteStripe": "You go to Stripe to save your card, then come back here. Stripe charges it automatically when the trial ends, and each renewal after that.",
       "checkoutLine": "{plan} plan, with AutoPay for renewals",
       "changeNote": "Razorpay opens for you to approve AutoPay on the new plan, as it does for every plan change. It takes what is due today, or only checks your card or UPI when nothing is, and ends your current AutoPay.",
       "noCard": "You’ll need the card that pays for your plan first.",
       "confirm": "Switch to {plan}",
       "confirmPay": "Pay {today}",
+      "confirmTrial": "Set up payment",
       "confirmKeep": "Keep {plan}",
       "cancel": "Cancel",
       "done": "You’re on {plan}.",
       "scheduled": "You’ll move to {plan} on {date}.",
+      "inTrial": "{plan} starts on {date}, when your free trial ends.",
       "kept": "You stay on {plan}."
     },
     "refused": {

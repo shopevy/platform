@@ -73,7 +73,7 @@ export const extendTrial = async (tx: ScopedSql, store: StoreRow, trialEndsAt: D
   return { ok: true, status: 'trial' }
 }
 
-/** A trial that ran out with no plan (the store still holds its trial end) is past due; a Super admin may reopen it. */
+/** Past due after a trial. A store keeps its trial end once paid, so its subscription says whether the trial lapsed unpaid (selectTrialLapsed). */
 export const trialLapsed = (store: Pick<StoreRow, 'status' | 'trial_ends_at'>): boolean => store.status === 'past_due' && store.trial_ends_at !== null
 
 /** Puts a lapsed trial back on trial until a later end (ui/admin/FIRST-RELEASE.md §5.3); the subscription is the caller's. */

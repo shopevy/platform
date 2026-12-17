@@ -112,6 +112,10 @@ const read = (more: Partial<BillingRead> = {}): BillingRead => ({
 
 const quote = (more: Partial<PlanChangeQuote> = {}): PlanChangeQuote => ({ offered: ['NOW', 'PERIOD_END'], charge: inr('64000'), credit: inr('46000'), today: inr('18000'), from: '2026-10-10T00:00:00.000Z', nextPrice: inr('116600'), ...more })
 
+/** What the API quotes in the trial: nothing today, the plan's price from the trial's end (SAAS §7.4). */
+const inTrial = quote({ offered: ['NOW'], charge: inr('0'), credit: inr('0'), today: inr('0'), from: '2026-10-20T00:00:00.000Z', nextPrice: inr('83300') })
+const fromTrialEnd = 'Nothing is charged today. Your free trial runs until Oct 20, 2026. This plan starts then, at ₹833.00 a month.'
+
 const owner: Acting = { store: { id: 's1', name: 'Kesari' }, role: 'owner', tier: null, seller: null, plan: null, permissions: ['billing', 'settings'] }
 const manager: Acting = { ...owner, role: 'manager', permissions: ['reports.read'] }
 const supplier: Acting = { ...owner, role: 'supplier-admin', tier: 'vendor-catalogue', seller: { id: 'v1', name: 'Northwind' }, permissions: ['catalog.write', 'billing'] }
@@ -390,9 +394,9 @@ describe('the Billing screen', () => {
     expect(screen.getByRole('alert').textContent).toBe(words.refused.CHANGE_IN_PROGRESS)
   })
 
-  it('in the trial, pays for a plan, says it ends the trial, and asks for the card first when one is needed', async () => {
+  it('in the trial, pays for a plan from the trial’s end, and asks for the card first when one is needed', async () => {
     api.loadBilling.mockResolvedValue(read({ subscription: { ...sub, status: 'trial', trialEndsAt: '2026-10-20T00:00:00.000Z', card: null, plan: { id: 'pro', name: 'Growth Pro' } }, plans: [free, { ...growth, current: false }, { ...pro, current: true }], invoices: { rows: [], next: null } }))
-    api.quotePlanChange.mockResolvedValueOnce(quote({ offered: ['NOW'], charge: inr('83300'), credit: inr('0'), today: inr('83300'), nextPrice: inr('83300') }))
+    api.quotePlanChange.mockResolvedValueOnce(inTrial)
     await show(owner)
     expect(plan('Growth Pro').getByText(words.plans.trial)).toBeTruthy()
     expect(screen.getByText(words.invoices.noneTrial)).toBeTruthy()
@@ -400,10 +404,64 @@ describe('the Billing screen', () => {
     fireEvent.click(plan('Growth').getByRole('button', { name: 'Pay for Growth' }))
     await settle()
     expect(dialog().getByRole('heading', { name: 'Pay for Growth' })).toBeTruthy()
-    expect(dialog().getByText('It starts today. You pay ₹833.00 today, then ₹833.00 a month.')).toBeTruthy()
-    expect(dialog().getByText('Paying today ends your free trial, which otherwise runs until Oct 20, 2026.')).toBeTruthy()
+    expect(dialog().getByText(fromTrialEnd)).toBeTruthy()
     expect(dialog().getByText(words.change.noCard)).toBeTruthy()
-    expect((dialog().getByRole('button', { name: 'Pay ₹833.00' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((dialog().getByRole('button', { name: 'Switch to Growth' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  describe('a plan paid for in the trial (#1862)', () => {
+    const trial: Subscription = { ...sub, status: 'trial', trialEndsAt: '2026-10-20T00:00:00.000Z', card: null, collectedBy: 'partner' }
+    const booked: Subscription = { ...trial, card: sub.card, scheduled: { plan: { id: 'pro', name: 'Growth Pro' }, interval: 'MONTH', at: '2026-10-20T00:00:00.000Z' } }
+
+    it('opens Razorpay though nothing is charged today, and says when the plan starts', async () => {
+      api.loadBilling.mockResolvedValue(read({ subscription: trial, payments: { available: true, provider: 'razorpay', mode: 'test', subscribed: false } }))
+      api.quotePlanChange.mockResolvedValueOnce(inTrial)
+      api.startPlanPayment.mockResolvedValue({ keyId: 'rzp_test_AbCdEf123456', subscriptionId: 'sub_T3', amount: inr('0'), mode: 'test', upi: true })
+      api.confirmPlanPayment.mockResolvedValue({ subscription: booked, outcome: 'captured' })
+      profile.loadProfile.mockResolvedValue({ name: 'Asha Rao', email: 'asha@example.com', phone: '+919800000000' })
+      standInCheckout({ razorpay_subscription_id: 'sub_T3', razorpay_payment_id: 'pay_T3', razorpay_signature: 'c'.repeat(64) })
+      await show(owner)
+      fireEvent.click(plan('Growth Pro').getByRole('button', { name: 'Pay for Growth Pro' }))
+      await settle()
+      expect(dialog().getByText(fromTrialEnd)).toBeTruthy()
+      expect(dialog().getByText(words.change.trialNote)).toBeTruthy()
+      fireEvent.click(dialog().getByRole('button', { name: words.change.confirmTrial }))
+      await settle()
+      await settle()
+      expect(checkout.opened).toHaveLength(1)
+      expect(api.changePlan).not.toHaveBeenCalled()
+      expect(screen.getByRole('status').textContent).toContain('Growth Pro starts on Oct 20, 2026, when your free trial ends.')
+      delete window.Razorpay
+    })
+
+    it('sends a Stripe store to save its card, and says on the way back when the plan starts', async () => {
+      api.loadBilling.mockResolvedValue(read({ subscription: trial, payments: { available: true, provider: 'stripe', mode: 'test', subscribed: false } }))
+      api.quotePlanChange.mockResolvedValueOnce(inTrial)
+      api.startStripePlanPayment.mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_test_a1', mode: 'test' })
+      const assign = vi.fn()
+      vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
+      await show(owner)
+      fireEvent.click(plan('Growth Pro').getByRole('button', { name: 'Pay for Growth Pro' }))
+      await settle()
+      expect(dialog().getByText(words.change.trialNoteStripe)).toBeTruthy()
+      fireEvent.click(dialog().getByRole('button', { name: words.change.confirmTrial }))
+      await settle()
+      expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_a1')
+      cleanup()
+      api.confirmStripePlanPayment.mockResolvedValue({ subscription: booked, outcome: 'captured' })
+      await show(owner, { readOnly: false, support: null }, '/billing?stripe_session=cs_test_a1B2c3')
+      await settle()
+      expect(screen.getByRole('status').textContent).toContain('Growth Pro starts on Oct 20, 2026, when your free trial ends. Nothing was charged today.')
+    })
+
+    it('marks the plan picked with its date and no button, and offers the others instead of it', async () => {
+      api.loadBilling.mockResolvedValue(read({ subscription: booked, payments: { available: true, provider: 'stripe', mode: 'test', subscribed: true } }))
+      await show(owner)
+      expect(plan('Growth Pro').getByText('Starts Oct 20, 2026')).toBeTruthy()
+      expect(plan('Growth Pro').queryByRole('button', { name: /Pay for|Choose|Switch|Upgrade/ })).toBeNull()
+      expect(plan('Growth').getByRole('button', { name: 'Choose Growth instead' })).toBeTruthy()
+      expect(screen.queryByText(/^Pay for/)).toBeNull()
+    })
   })
 
   describe('not on a paid plan (#1862)', () => {
@@ -448,12 +506,12 @@ describe('the Billing screen', () => {
     it('pays for the trial’s own plan when a move is scheduled, rather than offering to keep it', async () => {
       const scheduled = { plan: { id: 'pro', name: 'Growth Pro' }, interval: 'MONTH' as const, at: sub.periodEnd }
       api.loadBilling.mockResolvedValue(read({ subscription: { ...sub, status: 'trial', trialEndsAt: sub.periodEnd, scheduled }, payments: stripePayments }))
-      api.quotePlanChange.mockResolvedValueOnce(quote({ offered: ['NOW'], charge: inr('83300'), credit: inr('0'), today: inr('83300'), nextPrice: inr('83300') }))
+      api.quotePlanChange.mockResolvedValueOnce(inTrial)
       await show(owner)
       fireEvent.click(plan('Growth').getByRole('button', { name: 'Pay for Growth' }))
       await settle()
       expect(api.quotePlanChange).toHaveBeenCalledWith('growth', 'MONTH', 'NOW')
-      expect(dialog().getByRole('button', { name: 'Pay ₹833.00' })).toBeTruthy()
+      expect(dialog().getByRole('button', { name: words.change.confirmTrial })).toBeTruthy()
     })
 
     it('keeps “Upgrade” and “Switch to” for a past-due store that has a subscription', async () => {

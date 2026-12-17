@@ -34,6 +34,17 @@ describe('plan billing on the partner’s Stripe account', () => {
     expect(body.get('line_items[0][price_data][unit_amount]')).toBe('2900')
     expect(body.get('metadata[store_id]')).toBe('s1')
     expect(body.get('subscription_data[metadata][store_id]')).toBe('s1')
+    expect(body.has('subscription_data[trial_end]')).toBe(false)
+  })
+
+  it('opens Checkout with the first charge at the trial’s end (#1862)', async () => {
+    const seen: Request[] = []
+    const api = stripePlanBilling({ fetchImpl: recording([{ status: 200, json: session }], seen) })('sk_test_AbCdEf123456')
+    await api.createCheckout(
+      { customer: 'cus_1', price: { product: 'dfplan_1', currency: 'USD', amount: 2900, interval: 'month' }, metadata: {}, trialEnd: new Date('2026-11-15T00:00:00.500Z'), successUrl: 'https://s.example/billing?x', cancelUrl: 'https://s.example/billing' },
+      'plan-checkout:k2',
+    )
+    expect(new URLSearchParams(await seen[0]?.text()).get('subscription_data[trial_end]')).toBe(String(Date.UTC(2026, 10, 15) / 1000))
   })
 
   it('reads the subscription’s card, none when it has no default, and names a refused key', async () => {

@@ -23,7 +23,7 @@ import {
   type GatewayMode,
 } from '#db/scoped/razorpayBilling'
 import { insertOutboxMany } from '#db/scoped/outbox'
-import { applyPlan, clearScheduledChange, insertRazorpayInvoice, scheduleChange, selectBillingSubscription, type RazorpayInvoiceInsert } from '#db/scoped/storeBilling'
+import { applyPlan, clearScheduledChange, dropTrialBooking, insertRazorpayInvoice, scheduleChange, selectBillingSubscription, type RazorpayInvoiceInsert } from '#db/scoped/storeBilling'
 import { selectStoreForUpdate } from '#db/scoped/stores'
 import { selectStripeStoresEnding } from '#db/scoped/stripeBilling'
 import { dateOf, methodOf, razorpayKeysSchema, type PlanMethod, type RazorpayBilling, type RazorpayInvoice, type RazorpayKeys, type RazorpaySubscription } from '#integrations/payments/index'
@@ -33,6 +33,7 @@ import { dunningLabel } from './dunning'
 import { keepWithinPlan } from './keep'
 import { addInterval } from './quote'
 import { followStripeStore } from './stripe'
+import { bookTrial, paidWhileSuspended } from './trialStart'
 
 // A store's plan paid to its partner through Razorpay Subscriptions on the partner's own account (#1744; SAAS §7.4):
 // every outcome is read back from Razorpay, whatever told the platform to look (a webhook, the hourly run, the Owner).
@@ -170,15 +171,16 @@ const toActive = async (deps: PlanBillingDeps, tx: ScopedSql, storeId: string, a
     const restored = await selectStoreForUpdate(tx, storeId)
     if (restored) await transitionStore(tx, restored, { to: 'active' }, at)
   }
+  await paidWhileSuspended(tx, storeId)
   await keepWithinPlan(tx, deps.activity, storeId, at)
 }
 
 const toPastDue = async (deps: PlanBillingDeps, tx: ScopedSql, storeId: string, reason: string, at: Date): Promise<void> => {
   await markSubscriptionPastDue(tx, storeId)
   const store = await selectStoreForUpdate(tx, storeId)
-  if (store?.status !== 'active') return
+  if (!store || (store.status !== 'active' && store.status !== 'trial')) return
   const done = await transitionStore(tx, store, { to: 'past_due' }, at)
-  if (done.ok) await deps.activity.record(tx, systemEntry(store, planBillingAudit.pastDue, reason, [{ field: 'status', before: 'active', after: 'past_due' }]))
+  if (done.ok) await deps.activity.record(tx, systemEntry(store, planBillingAudit.pastDue, reason, [{ field: 'status', before: store.status, after: 'past_due' }]))
 }
 
 /** The store as Razorpay has its subscription now: renewed, past due, or moved to the free plan it chose (SAAS §7.4). */
@@ -189,7 +191,10 @@ export const followSubscription = async (deps: PlanBillingDeps, gateway: Gateway
     // Checkout's answer never reached the API (a closed tab, say): the subscription read back settles it the same way.
     const pending = await withSystemScope(deps.sql, (tx) => selectSubscribeCharge(tx, partnerId, s.id))
     if (!pending || pending.status === 'captured') return 'unknown'
-    return (await applyCheckout(deps, gateway, partnerId, pending.store_id, s, null)) === null ? 'unknown' : 'changed'
+    const applied = await applyCheckout(deps, gateway, partnerId, pending.store_id, s, null)
+    if (applied === null) return 'unknown'
+    // First heard of once it had already charged: its period applies too.
+    return applied.applied === 'scheduled' && s.status === 'active' ? followSubscription(deps, gateway, partnerId, s) : 'changed'
   }
   const current = await withSystemScope(deps.sql, (tx) => selectBillingSubscription(tx, known.store_id))
   const renewing = s.status === 'active' && current && (s.current_start ?? 0) * 1000 > current.period_start.getTime()
@@ -204,6 +209,12 @@ export const followSubscription = async (deps: PlanBillingDeps, gateway: Gateway
     }
     const ended = s.status === 'cancelled' || s.status === 'completed' || s.status === 'expired'
     if (ended) {
+      if (sub.status === 'trial') {
+        if (await hasChangeUnderway(tx, sub.store_id, at)) return 'unchanged'
+        await dropTrialBooking(tx, sub.store_id)
+        await deps.activity.record(tx, systemEntry({ id: sub.store_id, partner_id: partnerId, name: sub.store_name }, planBillingAudit.changed, `razorpay_${s.status}`, [{ field: 'plan', before: sub.next_plan_id, after: sub.plan_id }]))
+        return 'changed'
+      }
       const next = sub.next_plan_id && sub.next_plan_version !== null && sub.next_interval ? { id: sub.next_plan_id, version: sub.next_plan_version, interval: sub.next_interval } : null
       if (next && sub.period_end.getTime() <= at.getTime() && (await selectPlanPrice(tx, next.id, next.version, sub.currency, next.interval)) === 0) {
         // The free plan chosen for the period's end follows the subscription that ended with it.
@@ -247,7 +258,7 @@ export interface SubscriptionCheckout {
   upi: boolean
 }
 
-/** A plan change on a subscribed store: a new subscription from `startAt`, today's part paid at approval as an add-on. */
+/** A plan change on a subscribed store, or a plan paid for in the trial: a new subscription from `startAt`, today's part paid at approval as an add-on. */
 export interface PlanChange {
   when: 'now' | 'period_end'
   startAt: Date
@@ -305,6 +316,11 @@ const applyCheckout = async (deps: PlanBillingDeps, gateway: Gateway, partnerId:
   const pending = await withSystemScope(deps.sql, (tx) => selectSubscribeCharge(tx, partnerId, s.id))
   const invoices = pending && pending.status !== 'captured' && pending.change_when !== 'period_end' ? await deps.api.invoices(gateway.keys, s.id) : []
   const before = await withSystemScope(deps.sql, (tx) => selectBillingSubscription(tx, storeId))
+  if (before?.cancel_at && before.trial_ends_at && pending?.change_when === 'period_end') {
+    // Approved while its trial store was closing: ended now, so it never charges.
+    await deps.api.cancelNow(gateway.keys, s.id)
+    return { method, applied: 'none' }
+  }
   if (before?.razorpay_subscription_id && before.razorpay_subscription_id !== s.id && before.razorpay_mode) {
     const old = await openGateway(deps, partnerId, before.razorpay_mode)
     if (!old) throw new PaymentUnavailable('the replaced subscription’s keys are unavailable')
@@ -320,6 +336,12 @@ const applyCheckout = async (deps: PlanBillingDeps, gateway: Gateway, partnerId:
     const end = locked.period_end ?? dateOf(s.current_end) ?? addInterval(start, locked.interval)
     await saveRazorpaySubscription(tx, storeId, { subscriptionId: s.id, customerId: s.customer_id ?? null, mode: gateway.mode, method })
     const move = { planId: locked.plan_id, planVersion: locked.plan_version, interval: locked.interval, amount: locked.amount }
+    if (locked.change_when === 'period_end' && sub.trial_ends_at) {
+      if (sub.cancel_at) throw new PaymentUnavailable('the store closed while its plan was being approved')
+      await bookTrial(tx, storeId, { ...move, at: start, stripeSubscriptionId: null })
+      await markChargeCaptured(tx, locked.id, { paymentId, periodStart: start, periodEnd: end }, at)
+      return { method, applied: 'scheduled' as const }
+    }
     let applied: Applied = locked.change_when === 'now' ? 'now' : 'started'
     if (locked.change_when === 'period_end') {
       const keeps = locked.plan_id === sub.plan_id && locked.plan_version === sub.plan_version && locked.interval === sub.interval
@@ -360,6 +382,19 @@ export const cancelSubscription = async (deps: PlanBillingDeps, partnerId: strin
   try {
     const s = await deps.api.cancelAtCycleEnd(gateway.keys, subscriptionId)
     return { ok: true, value: dateOf(s.current_end) }
+  } catch (error) {
+    return refusalOf(error)
+  }
+}
+
+/** A subscription that hasn't charged yet (a trial's pick), ended now; one already ended is left as it is. */
+export const cancelBeforeStart = async (deps: PlanBillingDeps, partnerId: string, subscriptionId: string, mode: GatewayMode): Promise<CheckoutResult<null>> => {
+  const gateway = await openGateway(deps, partnerId, mode)
+  if (!gateway) return { ok: false, reason: 'BILLED_BY_PARTNER' }
+  try {
+    const s = await deps.api.subscription(gateway.keys, subscriptionId)
+    if (!['cancelled', 'completed', 'expired'].includes(s.status)) await deps.api.cancelNow(gateway.keys, subscriptionId)
+    return { ok: true, value: null }
   } catch (error) {
     return refusalOf(error)
   }
@@ -407,7 +442,7 @@ export const followStoreSubscription = async (deps: PlanBillingDeps, storeId: st
   return followSubscription(deps, gateway, sub.partner_id, await deps.api.subscription(gateway.keys, sub.razorpay_subscription_id))
 }
 
-/** The reminder the day before a renewal, once per period, naming a change scheduled for it (SAAS §7.4). */
+/** The reminder the day before a renewal or a trial's first charge, once per period, naming a change scheduled for it (SAAS §7.4). */
 export const queueRenewalReminders = (sql: postgres.Sql, now: Date): Promise<number> =>
   sweep(sql, selectRazorpayStoresEnding, new Date(now.getTime() + dayMs), new Date(now.getTime() + remindAheadMs), (tx, rows) =>
     insertOutboxMany(
@@ -417,7 +452,7 @@ export const queueRenewalReminders = (sql: postgres.Sql, now: Date): Promise<num
         .map((r) => ({
           kind: 'email',
           idempotencyKey: `plan-renewal-reminder:${r.store_id}:${r.period_end.toISOString()}`,
-          payload: { template: 'plan-renewal-reminder', storeId: r.store_id, plan: r.renewal_plan_name, amount: String(r.renewal_amount), currency: r.currency, method: savedMethodOf(r), at: r.period_end.toISOString() },
+          payload: { template: 'plan-renewal-reminder', storeId: r.store_id, plan: r.renewal_plan_name, amount: String(r.renewal_amount), currency: r.currency, method: savedMethodOf(r), at: r.period_end.toISOString(), first: r.in_trial },
           partnerId: r.partner_id,
           storeId: r.store_id,
         })),

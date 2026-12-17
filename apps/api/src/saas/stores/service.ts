@@ -13,7 +13,7 @@ import type { StaffContext } from '#core/tenancy'
 import type { BuildState, CustomDomainRow, HostStatus, StoreRow, StoreStatus } from '#db/schema/saas'
 import { selectActivity } from '#db/scoped/activity'
 import { withScope, type ScopedSql } from '#db/scoped/index'
-import { extendSubscriptionTrial, reopenSubscriptionTrial, selectTrialLapsed } from '#db/scoped/storeAccount'
+import { extendSubscriptionTrial, reopenSubscriptionTrial, selectTrialLapsed, selectTrialPaid } from '#db/scoped/storeAccount'
 import { endSubscriptionNow } from '#db/scoped/storeBilling'
 import {
   insertStoreNote,
@@ -75,6 +75,8 @@ export type RefusalCode =
   | 'INVALID_HOSTNAME'
   | 'NOT_FOUND'
   | 'NOT_ON_TRIAL'
+  // Its plan is paid for and charged when the trial ends (SAAS §7.4), so the end can't move.
+  | 'PLAN_PAID_IN_TRIAL'
   | 'NO_PENDING_INVITATION'
   | 'TARGET_NOT_ACTIVE'
   | 'PARTNER_CLOSED'
@@ -495,6 +497,7 @@ export const createStoresService = (deps: StoresServiceDeps) => {
       const lapsed = trialLapsed(store)
       if (store.status !== 'trial' && !lapsed) return { ok: false, code: 'NOT_ON_TRIAL' }
       if (end <= now()) return { ok: false, code: 'INVALID_INPUT' }
+      if (await selectTrialPaid(tx, store.id)) return { ok: false, code: 'PLAN_PAID_IN_TRIAL' }
       if (lapsed) {
         // The subscription first: one a payment provider holds stays past due, and nothing is written.
         if (!(await reopenSubscriptionTrial(tx, store.id, end)) || !(await reopenTrial(tx, store, end)).ok) return { ok: false, code: 'NOT_ON_TRIAL' }

@@ -32,6 +32,7 @@ export const StoreBanners = ({ seat, acting, state, brand, inSupport = false }: 
   const now = new Date(useNow(60_000))
   const owner = seat.side === 'merchant' && seat.role === 'owner'
   const days = state?.status === 'trial' ? trialDaysLeft(state.trialEndsAt, now) : null
+  const trialPlan = days !== null && state?.trialEndsAt ? (state.trialPlan ?? null) : null
   const run = useImportRun()
   const onImports = useRouterState({ select: (r) => r.location.pathname === '/products/import' })
   const importing = isRunning(run) && !onImports ? run : null
@@ -47,12 +48,17 @@ export const StoreBanners = ({ seat, acting, state, brand, inSupport = false }: 
           <Said title={words.pastDue.title} body={state.trialEndsAt ? fill(words.pastDue.trialEnded, { date: formatDay(state.trialEndsAt.slice(0, 10)) }) : words.pastDue.body} />
         </Strip>
       )}
-      {owner && days !== null && days > 1 && (
+      {owner && trialPlan && state?.trialEndsAt && (
+        <Strip tone="info" action={<Link className="df-strip-button" to="/billing">{words.trialPaid.action}</Link>}>
+          <Said title={fill(words.trialPaid.title, { date: formatDay(state.trialEndsAt.slice(0, 10)) })} body={fill(words.trialPaid.body, { plan: trialPlan })} />
+        </Strip>
+      )}
+      {owner && !trialPlan && days !== null && days > 1 && (
         <Strip tone="info" action={<Link className="df-strip-button" to="/billing">{words.trial.action}</Link>}>
           <Said title={fill(words.trial.title, { days: fill(plural(messages.shell.trialNote, days), { count: formatCount(days) }) })} body={fill(words.trial.body, { plan: acting.plan?.name ?? '' })} />
         </Strip>
       )}
-      {owner && days !== null && days <= 1 && (
+      {owner && !trialPlan && days !== null && days <= 1 && (
         <Strip tone="warning" action={<Link className="df-strip-button" to="/billing/keep">{words.trialEnding.action}</Link>}>
           <Said title={words.trialEnding.title} body={words.trialEnding.body} />
         </Strip>
