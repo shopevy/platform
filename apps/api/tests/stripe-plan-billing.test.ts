@@ -680,6 +680,20 @@ describe('a plan paid for in the trial', () => {
     expect(await trialRow(t.storeA2)).toMatchObject({ status, store_status: status, next_plan_id: null, subscription_id: null })
   })
 
+  it.each([
+    { what: 'closing the store', go: () => store(q.close, 'trialOwner') },
+    { what: 'moving to the free plan', go: () => store(q.change, 'trialOwner', { p: plans.free, w: 'NOW' }) },
+  ])('refuses $what once the trial has ended, until the first charge settles, so a charged plan is never cut short', async ({ go }) => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    const ended = new Date(clock.getTime() - 60_000)
+    await db.sql`update store_subscription set trial_ends_at = ${ended}, period_end = ${ended} where store_id = ${t.storeA2}`
+    await db.sql`update store set trial_ends_at = ${ended} where id = ${t.storeA2}`
+    expect((await go()).code).toBe('CHANGE_IN_PROGRESS')
+    expect(st.calls).not.toContain(`cancel_now:${subscriptionId}`)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', store_status: 'trial', next_plan_id: plans.big, subscription_id: subscriptionId })
+  })
+
   it('goes on as an unpaid trial when the subscription is cancelled on Stripe', async () => {
     await connect(t.partnerA)
     const subscriptionId = await subscribeVia('trialOwner', plans.big)

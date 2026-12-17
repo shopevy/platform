@@ -35,8 +35,8 @@ let clock = new Date('2026-11-10T00:00:00Z')
 const day = 86_400_000
 const facts = { requestId: 'r', ip: null, userAgent: null }
 const plans = { free: '', growth: '', big: '', other: '' }
-const people = { owner: '', trialOwner: '', otherOwner: '' }
-const cookies = { owner: '', trialOwner: '', otherOwner: '' }
+const people = { owner: '', trialOwner: '', trialManager: '', otherOwner: '' }
+const cookies = { owner: '', trialOwner: '', trialManager: '', otherOwner: '' }
 type Who = keyof typeof people
 const keys = { keyId: 'rzp_test_AbCdEf123456', keySecret: 'secret_test_value', webhookSecret: 'hook_secret_value' }
 
@@ -205,7 +205,7 @@ const backstop = async () => {
   return jobs.length
 }
 
-const storeOf = (who: Who) => (who === 'trialOwner' ? t.storeA2 : who === 'otherOwner' ? t.storeB1 : t.storeA1)
+const storeOf = (who: Who) => (who === 'trialOwner' || who === 'trialManager' ? t.storeA2 : who === 'otherOwner' ? t.storeB1 : t.storeA1)
 const store = async (source: string, who: Who, variables: Record<string, unknown> = {}) => {
   const partnerId = who === 'otherOwner' ? t.partnerB : t.partnerA
   const headers = { cookie: `${storeCookieName}=${cookies[who]}`, [storeHeader]: storeOf(who) }
@@ -259,8 +259,9 @@ beforeAll(async () => {
   plans.other = await plan(t.partnerB, 'Other', 50_000)
   people.owner = await user(t.partnerA, 'owner@a1.example')
   people.trialOwner = await user(t.partnerA, 'owner@a2.example')
+  people.trialManager = await user(t.partnerA, 'manager@a2.example')
   people.otherOwner = await user(t.partnerB, 'owner@b1.example')
-  await db.sql`insert into membership (user_id, store_id, role_key, status) values (${people.owner}, ${t.storeA1}, 'owner', 'active'), (${people.trialOwner}, ${t.storeA2}, 'owner', 'active'), (${people.otherOwner}, ${t.storeB1}, 'owner', 'active')`
+  await db.sql`insert into membership (user_id, store_id, role_key, status) values (${people.owner}, ${t.storeA1}, 'owner', 'active'), (${people.trialOwner}, ${t.storeA2}, 'owner', 'active'), (${people.trialManager}, ${t.storeA2}, 'manager', 'active'), (${people.otherOwner}, ${t.storeB1}, 'owner', 'active')`
   for (const who of Object.keys(people) as Who[]) cookies[who] = await withSystemScope(db.sql, (tx) => createUserSession(tx, { id: people[who], partnerId: who === 'otherOwner' ? t.partnerB : t.partnerA }, clock))
 }, 120_000)
 
@@ -577,6 +578,33 @@ describe('a plan paid for in the trial', () => {
     expect((await go()).code).toBeUndefined()
     expect(rz.calls).toContain(`cancel_now:${subscriptionId}`)
     expect(await trialRow(t.storeA2)).toMatchObject({ status, store_status: status, next_plan_id: null, subscription_id: null })
+  })
+
+  it.each([
+    { what: 'closing the store', go: () => store(q.close, 'trialOwner') },
+    { what: 'moving to the free plan', go: () => store(q.change, 'trialOwner', { p: plans.free, w: 'NOW' }) },
+  ])('refuses $what once the trial has ended, until the first charge settles, so a charged plan is never cut short', async ({ go }) => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    const ended = new Date(clock.getTime() - 60_000)
+    await db.sql`update store_subscription set trial_ends_at = ${ended}, period_end = ${ended} where store_id = ${t.storeA2}`
+    await db.sql`update store set trial_ends_at = ${ended} where id = ${t.storeA2}`
+    expect((await go()).code).toBe('CHANGE_IN_PROGRESS')
+    expect(rz.calls).not.toContain(`cancel_now:${subscriptionId}`)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', store_status: 'trial', next_plan_id: plans.big, subscription_id: subscriptionId })
+  })
+
+  it('tells only the store’s own Owner which plan was paid for in the trial', async () => {
+    await connect(t.partnerA)
+    await subscribe(t.storeA1, t.partnerA, plans.growth, 'trial', 99_900, new Date('2026-11-01T00:00:00Z'), trialEnd)
+    const planOf = async (who: Who) => (await store('{ storeState { status trialPlan } }', who)).data?.['storeState']
+    await subscribeVia('trialOwner', plans.big)
+    expect(await planOf('trialOwner')).toEqual({ status: 'trial', trialPlan: 'Big' })
+    expect(await planOf('trialManager')).toEqual({ status: 'trial', trialPlan: null })
+    expect(await planOf('owner')).toEqual({ status: 'trial', trialPlan: null })
+    await subscribeVia('owner', plans.growth)
+    expect(await planOf('owner')).toEqual({ status: 'trial', trialPlan: 'Growth' })
+    expect(await planOf('trialOwner')).toEqual({ status: 'trial', trialPlan: 'Big' })
   })
 
   it('ends a subscription approved while the trial store was closing', async () => {

@@ -13,6 +13,9 @@ const leadMs: Record<BillingProvider, number> = { razorpay: hourMs, stripe: 49 *
 /** On trial with a subscription waiting to charge at its end. */
 export const paidInTrial = (sub: BillingSubscriptionRow): boolean => sub.status === 'trial' && (sub.razorpay_subscription_id !== null || sub.stripe_subscription_id !== null)
 
+/** Its trial is over and the provider is charging for the plan picked, or just has: that settles before anything else changes. */
+export const firstChargeDue = (sub: BillingSubscriptionRow, now: Date): boolean => paidInTrial(sub) && sub.trial_ends_at !== null && sub.trial_ends_at <= now
+
 /** When a plan picked now is first charged; null when that is today. A trial ending sooner than the provider takes runs on until then. */
 export const firstChargeAt = (sub: BillingSubscriptionRow, provider: BillingProvider, now: Date): Date | null => {
   if (sub.billing_mode !== 'own' || sub.status !== 'trial' || !sub.trial_ends_at || sub.trial_ends_at <= now) return null

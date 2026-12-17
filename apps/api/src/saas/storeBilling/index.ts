@@ -57,7 +57,7 @@ import { enforcedSwitches } from './features'
 import { addInterval, offeredWays, quoteChange, type CurrentPlan, type Interval, type When } from './quote'
 import { cancelBeforeStart, cancelSubscription, confirmSubscription, savedMethodOf, startSubscription, type CheckoutAnswer, type PlanBillingDeps, type PlanChange, type SubscriptionCheckout } from './razorpay'
 import { cancelStripeBeforeStart, confirmStripeCheckout, onPartnerStripe, openStripeGateway, startStripeCheckout } from './stripe'
-import { firstChargeAt, paidInTrial } from './trialStart'
+import { firstChargeAt, firstChargeDue, paidInTrial } from './trialStart'
 
 export { addInterval, offeredWays, quoteChange } from './quote'
 export type { Interval, Quote, When } from './quote'
@@ -395,8 +395,7 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
       if (sub.status === 'cancelled' || sub.cancel_at) return refused('CANCELLED')
       // Read-only, the only plan change is the one that pays: a store no subscription pays for choosing a plan (SAAS §4.2).
       if (sub.store_status === 'past_due' && paidOf(sub)) return refused('READ_ONLY')
-      // Its trial is over and the provider is charging for the plan picked: that settles first.
-      if (paidInTrial(sub) && sub.trial_ends_at && sub.trial_ends_at <= now()) return refused('CHANGE_IN_PROGRESS')
+      if (firstChargeDue(sub, now())) return refused('CHANGE_IN_PROGRESS')
       const plan = await selectLivePlan(tx, partnerId, planId)
       if (!plan) return refused('PLAN_NOT_LIVE')
       if (paidInTrial(sub) && plan.id === sub.next_plan_id && interval === sub.next_interval) return refused('SAME_PLAN')
@@ -818,6 +817,7 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
       const sub = await subscriptionRow()
       if (!sub) return refused('NO_SUBSCRIPTION')
       if (sub.status === 'cancelled' || sub.cancel_at || sub.store_status === 'cancelled' || sub.store_status === 'closed') return refused('CANCELLED')
+      if (firstChargeDue(sub, now())) return refused('CHANGE_IN_PROGRESS')
       let until = now()
       const booked = paidInTrial(sub)
       if (booked) {

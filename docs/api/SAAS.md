@@ -757,7 +757,8 @@ charged it from the cron (Razorpay's on-demand Recurring Payments API) is kept i
   - **The trial's end is then the provider's**: the cron leaves the store alone, the first charge makes it active on the plan
     picked, and a failed one makes it past due as a failed renewal does. The reminder email goes the day before.
   - **Another pick** is a new subscription from the same date, ending the first. A free plan, Close my store, or AutoPay
-    revoked before the end drops the pick and charges nothing; after a revoke the trial goes on unpaid.
+    revoked before the end drops the pick and charges nothing; after a revoke the trial goes on unpaid. From the trial's end
+    until the first charge settles, closing and every plan change are refused (`CHANGE_IN_PROGRESS`).
   - A trial with under an hour left (Stripe: 49 hours) runs on until the provider can take a first charge, never shorter.
   - **Extend trial and Change plan are refused** (`PLAN_PAID_IN_TRIAL`) in both consoles meanwhile.
 - **The first payment out of the trial.** The Owner picks a plan; the platform creates a Razorpay subscription on
