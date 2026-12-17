@@ -520,9 +520,12 @@ describe('markets', () => {
     expect(dialog().getByText('Shoppers in United States get America’s settings instead. Orders already placed aren’t affected.')).toBeTruthy()
   })
 
-  it('delete a sub-market whose parent isn’t selling saying its shoppers get “Everywhere else”', async () => {
+  it.each<[string, Partial<Market>]>([
+    ['isn’t selling', { active: false }],
+    ['has no web address of its own', { active: true, webMode: 'main', pathPrefix: null }],
+  ])('delete a sub-market whose parent %s saying its shoppers get “Everywhere else”', async (_, parent) => {
     const dubai = market({ id: 'du', name: 'Dubai', parentId: 'ae', countries: ['AE'], currency: 'AED', webMode: 'path', pathPrefix: 'du' })
-    api.loadAllMarkets.mockResolvedValue([india, us, gulf, dubai])
+    api.loadAllMarkets.mockResolvedValue([india, us, { ...gulf, ...parent }, dubai])
     await show()
     open('Dubai')
     fireEvent.click(screen.getByRole('button', { name: w.delete }))

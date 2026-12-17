@@ -313,10 +313,11 @@ describe('Markets', () => {
   })
 
   it.each([
-    ['its parent’s settings when the parent is selling', true, 'Shoppers in United States get America’s settings instead. Orders already placed aren’t affected.'],
-    ['“Everywhere else” when the parent isn’t selling', false, 'Shoppers in United States get your “Everywhere else” settings instead.'],
-  ])('says deleting a sub-market leaves its shoppers with %s', async (_, active, body) => {
-    const parent = market({ id: 'mk-us', name: 'America', primary: false, active, countries: ['US'], currency: 'USD', language: 'en-US', webMode: 'path', pathPrefix: 'us' })
+    ['its parent’s settings when the parent is selling', {}, 'Shoppers in United States get America’s settings instead. Orders already placed aren’t affected.'],
+    ['“Everywhere else” when the parent isn’t selling', { active: false }, 'Shoppers in United States get your “Everywhere else” settings instead.'],
+    ['“Everywhere else” when the parent has no web address of its own', { webMode: 'main', pathPrefix: null }, 'Shoppers in United States get your “Everywhere else” settings instead.'],
+  ])('says deleting a sub-market leaves its shoppers with %s', async (_, over, body) => {
+    const parent = market({ id: 'mk-us', name: 'America', primary: false, countries: ['US'], currency: 'USD', language: 'en-US', webMode: 'path', pathPrefix: 'us', ...over })
     const sub = market({ id: 'mk-ny', name: 'New York', primary: false, parentId: 'mk-us', countries: ['US'], currency: 'USD', language: 'en-US', webMode: 'path', pathPrefix: 'ny' })
     const { renderer } = await editor('mk-ny', { 'query Markets(': () => ({ markets: paged([markets[0], parent, sub]) }) })
 

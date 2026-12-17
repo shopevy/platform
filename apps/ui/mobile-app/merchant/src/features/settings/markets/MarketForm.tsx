@@ -92,9 +92,9 @@ export function MarketForm({ client, markets, loc, market, suggested, canEdit, n
 
   const where = formatList(draft.countries.map((country) => regionName(country, locale)), locale) || t('settings.markets.theseCountries')
   const subMarkets = markets.filter((other) => other.parentId === draft.id).length
-  // The saved parent, not one picked since: it serves these countries once this market is gone.
+  // The saved parent, not one picked since. It serves these countries next only if it sells and shoppers can reach it (LIVE-SHOP.md §5 step 4).
   const savedParent = markets.find((other) => other.id === market?.parentId)
-  const leaves = savedParent?.active ? t('settings.markets.deleteBodyParent', { countries: where, parent: savedParent.name }) : t(market?.everywhereElse ? 'settings.markets.deleteBodyFallback' : 'settings.markets.deleteBody', { countries: where })
+  const leaves = savedParent?.active && (savedParent.primary || savedParent.webMode === 'path') ? t('settings.markets.deleteBodyParent', { countries: where, parent: savedParent.name }) : t(market?.everywhereElse ? 'settings.markets.deleteBodyFallback' : 'settings.markets.deleteBody', { countries: where })
   const deleteBody = [leaves, subMarkets > 0 ? tCount('settings.markets.deleteSubs', subMarkets) : ''].filter(Boolean).join(' ')
 
   const refused = (error: unknown) => {

@@ -312,12 +312,13 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
     })
   }
   const remove = () => {
-    // The saved parent, not one picked since: it serves these countries once this market is gone.
+    // The saved parent, not one picked since. It serves these countries next only if it sells and shoppers can reach it (LIVE-SHOP.md §5 step 4).
     const savedParent = markets.find((m) => m.id === markets.find((own) => own.id === draft.id)?.parentId)
+    const parentServes = savedParent?.active && (savedParent.primary || savedParent.webMode === 'path')
     setAsk({
       title: fill(words.deleteTitle, { name: draft.name }),
       target: draft.name,
-      consequence: fill(savedParent?.active ? words.deleteBodyParent : words.deleteBody, { countries: formatList(draft.countries.map(countryName)) || words.theseCountries, parent: savedParent?.name ?? '' }),
+      consequence: fill(parentServes ? words.deleteBodyParent : words.deleteBody, { countries: formatList(draft.countries.map(countryName)) || words.theseCountries, parent: savedParent?.name ?? '' }),
       confirmLabel: words.delete,
       danger: true,
       onConfirm: () =>
