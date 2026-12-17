@@ -83,8 +83,9 @@ const network = (): Network => ({ errors: [], reports: [], js: [], css: 0, bytes
 
 const answerShop = (route: Route, fixture: ReturnType<typeof shopFixture>) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixture(route.request().postData() ?? '')) })
 // A live site's resized pictures load, so the gate's do too: refused, each would load its original, which shoppers never download (ARCHITECTURE §2.1).
-const resizedPicture = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
-const answerOwn = (route: Route, url: URL) => (url.pathname.startsWith('/cdn-cgi/image/') ? route.fulfill({ status: 200, contentType: 'image/gif', body: resizedPicture }) : route.fallback())
+// As wide as the widest size asked for: srcset scales the width down, and core takes a picture 0 wide for one that failed.
+const resizedPicture = '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1920"/>'
+const answerOwn = (route: Route, url: URL) => (url.pathname.startsWith('/cdn-cgi/image/') ? route.fulfill({ status: 200, contentType: 'image/svg+xml', body: resizedPicture }) : route.fallback())
 // The browser runs a module script only when it is served as JavaScript.
 const answerAsset = (route: Route, found: { rel: string; bytes: Buffer }) => route.fulfill({ status: 200, body: found.bytes, contentType: typeOf(found.rel) })
 
