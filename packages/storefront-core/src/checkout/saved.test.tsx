@@ -17,14 +17,14 @@ const markets = [
 ]
 
 /** A Shop API on the delivery address step; `account` holds the account's answer back when it is a promise. */
-const engine = ({ saved = [], marketId = null, cart: extra = {}, account }: { saved?: object[]; marketId?: string | null; cart?: object; account?: Promise<unknown> } = {}) => {
+const engine = ({ saved = [], marketId = null, cart: extra = {}, account, everywhereElse }: { saved?: object[]; marketId?: string | null; cart?: object; account?: Promise<unknown>; everywhereElse?: string } = {}) => {
   const cart = { ...cartOf([line('v1', 1)]), email: 'maya@example.com', ...extra }
   return shopAnswering(async (a) => {
     if (a.query.startsWith('query Account')) {
       await account
       return { data: { account: { id: 'me', addresses: saved }, store: null } }
     }
-    if (a.query.includes('paymentOptions')) return { data: { paymentOptions: [], store: { marketId, markets } } }
+    if (a.query.includes('paymentOptions')) return { data: { paymentOptions: [], store: { marketId, markets: markets.map((m) => ({ ...m, everywhereElse: m.id === everywhereElse })) } } }
     if (a.query.includes('setShippingAddress')) return (Object.assign(cart, { shippingAddress: a.variables['address'] }), { data: { setShippingAddress: { cart } } })
     return { data: { cart } }
   })
@@ -73,6 +73,21 @@ describe('where Country starts (#2037)', () => {
     await show()
     expect([country(), phoneCode()]).toEqual(['IN', '+91'])
     expect([...(screen.getByLabelText('Country *') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['IN', 'DE', 'GB', 'US'])
+  })
+
+  it.each([
+    ['the main address', null, ['IN', 'DE', 'GB', 'US']],
+    ['a market’s path', 'm-uk', ['GB', 'DE', 'IN', 'US']],
+  ])('is unchanged on %s when a market is "Everywhere else", and every other country follows by name (#1991)', async (_, marketId, named) => {
+    engine({ marketId, everywhereElse: 'm-uk' })
+    await show()
+    const options = [...(screen.getByLabelText('Country *') as HTMLSelectElement).options]
+    const others = options.slice(named.length).map((o) => o.text)
+    expect(country()).toBe(named[0])
+    expect(options.slice(0, named.length).map((o) => o.value)).toEqual(named)
+    expect(others).toEqual(expect.arrayContaining(['Canada', 'Japan', 'Zimbabwe']))
+    expect(others).toEqual([...others].sort((a, b) => a.localeCompare(b, 'en')))
+    expect(new Set(options.map((o) => o.value)).size).toBe(options.length)
   })
 })
 

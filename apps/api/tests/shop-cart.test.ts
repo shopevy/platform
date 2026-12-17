@@ -57,9 +57,9 @@ afterAll(async () => {
   await db?.drop()
 })
 
-const gql = async (source: string, who: { host?: string; token?: string | null; sql?: postgres.Sql; language?: string } = {}, variables: Record<string, unknown> = {}) => {
+const gql = async (source: string, who: { host?: string; token?: string | null; sql?: postgres.Sql; language?: string; market?: string } = {}, variables: Record<string, unknown> = {}) => {
   const host = who.host ?? hostOf.india
-  const headers: Record<string, string> = { ...(who.token ? { 'x-shop-cart': who.token } : {}), ...(who.language ? { 'x-shop-language': who.language } : {}) }
+  const headers: Record<string, string> = { ...(who.token ? { 'x-shop-cart': who.token } : {}), ...(who.language ? { 'x-shop-language': who.language } : {}), ...(who.market ? { 'x-shop-market': who.market } : {}) }
   const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers }), host, 'shop.example')
   if (found.kind !== 'found') throw new Error('no store')
   const contextValue: ShopContext = { sql: who.sql ?? db.sql, shopper: found.shopper, origin: `https://${host}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.4', userAgent: null }, couriers: null, allowNewCart: async () => allow, now: () => new Date() }
@@ -468,5 +468,23 @@ describe('delivery before an address (#1521)', () => {
     } finally {
       await restore()
     }
+  })
+})
+
+describe('an address in a country no market names', () => {
+  it('checks out in the "Everywhere else" market, with its currency, prices and delivery (#1991)', async () => {
+    await db.sql`insert into store_currency (store_id, currency, mode, rounding, status, position) values (${stores.india}, 'GBP', 'manual', 'none', 'active', 1)`
+    await db.sql`insert into version_price (version_id, store_id, currency, amount) values (${ids.kurta}, ${stores.india}, 'GBP', 899)`
+    await db.sql`insert into market (store_id, name, countries, currency, language, web_mode, path_prefix, is_fallback, delivery_amount)
+      values (${stores.india}, 'United Kingdom', '["GB"]', 'GBP', 'en-GB', 'path', 'uk', true, 500)`
+    const market = 'uk'
+    const added = await gql(`mutation { addToCart(versionId: "${ids.kurta}", quantity: 1) { cartToken } }`, { market })
+    const guest = { token: (added.data?.['addToCart'] as { cartToken: string }).cartToken, market }
+    await gql('mutation { setCartContact(email: "sam@example.com") { cart { id } } }', guest)
+    const addressed = await gql('mutation { setShippingAddress(address: { name: "Sam Lee", line1: "1 High St", city: "Columbus", region: "OH", postalCode: "43215", country: "US", phone: "+16145550100" }) { cart { id } } }', guest)
+    expect(addressed.code).toBeUndefined()
+    await gql('mutation { setShippingOption(option: "flat") { cart { id } } }', guest)
+    const paid = await gql('mutation { checkout { subtotal { amount currency } shipping { amount currency } total { amount currency } readyToPay } }', guest)
+    expect(paid.data?.['checkout']).toEqual({ subtotal: { amount: '899', currency: 'GBP' }, shipping: { amount: '500', currency: 'GBP' }, total: { amount: '1399', currency: 'GBP' }, readyToPay: true })
   })
 })
