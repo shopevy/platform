@@ -25,7 +25,7 @@ export const trialEndedAt = (sub: Subscription): string | null => (sub.status ==
 /** Paid for in the trial: the plan picked, which starts and is first charged when the trial ends (SAAS §7.4, #1862). */
 export const paidInTrial = (sub: Subscription, payments: PlanPayments): Subscription['scheduled'] => (sub.status === 'trial' && payments.subscribed ? sub.scheduled : null)
 
-/** Not on a paid plan yet, so a paid one is paid for, never switched to (#1862): in or after the trial, on a free plan, or past due with no subscription. */
+/** Not on a paid plan now, whatever it paid before, so a paid one is paid for, never switched to (#1862): in or after the trial, on a free plan, or past due with no subscription. */
 export const isUnpaid = (sub: Subscription, payments: PlanPayments): boolean =>
   sub.status === 'trial' || isZero(sub.price) || trialEndedAt(sub) !== null || (sub.status === 'past_due' && sub.collectedBy === 'partner' && !payments.subscribed)
 

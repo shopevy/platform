@@ -558,6 +558,25 @@ describe('the first payment', () => {
     expect(await invoiceCount(t.storeA2)).toBe(1)
   })
 
+  it('takes the payment of a store past due after a scheduled move, with no subscription and no trial (#1862)', async () => {
+    await connect(t.partnerA)
+    await endTrialUnpaid(t.storeA2)
+    await db.sql`update store_subscription set trial_ends_at = null where store_id = ${t.storeA2}`
+    await db.sql`update store set trial_ends_at = null where id = ${t.storeA2}`
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    expect(await subRow(t.storeA2)).toMatchObject({ status: 'active', plan_id: plans.big, stripe_subscription_id: subscriptionId })
+    expect(await storeStatus(t.storeA2)).toBe('active')
+  })
+
+  it('still refuses a plan change to a past-due store whose subscription Stripe is retrying (#1862)', async () => {
+    await connect(t.partnerA)
+    await subscribeVia('trialOwner', plans.growth)
+    await db.sql`update store_subscription set status = 'past_due' where store_id = ${t.storeA2}`
+    await db.sql`update store set status = 'past_due', past_due_since = ${clock} where id = ${t.storeA2}`
+    expect((await store(q.start, 'trialOwner', { p: plans.big })).code).toBe('READ_ONLY')
+    expect((await store(q.change, 'trialOwner', { p: plans.big, w: 'NOW' })).code).toBe('READ_ONLY')
+  })
+
   it('settles once, whether the return, a repeated return or the webhook reports it first', async () => {
     await connect(t.partnerA)
     const paid = async () => (await db.sql`select 1 from activity_log where store_id = ${t.storeA1} and action = 'store.paid'`).length

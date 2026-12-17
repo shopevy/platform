@@ -379,6 +379,16 @@ describe('the first payment', () => {
     expect(await storeStatus(t.storeA2)).toBe('active')
   })
 
+  it('takes the payment of a store past due after a scheduled move, with no subscription and no trial (#1862)', async () => {
+    await connect(t.partnerA)
+    await endTrialUnpaid(t.storeA2)
+    await db.sql`update store_subscription set trial_ends_at = null where store_id = ${t.storeA2}`
+    await db.sql`update store set trial_ends_at = null where id = ${t.storeA2}`
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    expect(await subRow(t.storeA2)).toMatchObject({ status: 'active', plan_id: plans.big, razorpay_subscription_id: subscriptionId })
+    expect(await storeStatus(t.storeA2)).toBe('active')
+  })
+
   it('still refuses a plan change to a past-due store whose subscription Razorpay is retrying (#1862)', async () => {
     await connect(t.partnerA)
     await subscribeVia('trialOwner', plans.growth)

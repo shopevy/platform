@@ -45,7 +45,7 @@ export const StoreBanners = ({ seat, acting, state, brand, inSupport = false }: 
       )}
       {state?.status === 'past_due' && (
         <Strip tone="warning" action={owner ? <Link className="df-strip-button" to="/billing">{words.pastDue.action}</Link> : undefined}>
-          <Said title={words.pastDue.title} body={state.trialEndsAt ? fill(words.pastDue.trialEnded, { date: formatDay(state.trialEndsAt.slice(0, 10)) }) : words.pastDue.body} />
+          <Said title={words.pastDue.title} body={state.trialEndsAt ? fill(owner ? words.pastDue.trialEnded : words.pastDue.trialEndedStaff, { date: formatDay(state.trialEndsAt.slice(0, 10)) }) : words.pastDue.body} />
         </Strip>
       )}
       {owner && trialPlan && state?.trialEndsAt && (
