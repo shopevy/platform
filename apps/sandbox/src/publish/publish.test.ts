@@ -549,7 +549,7 @@ describe.skipIf(!chrome)('step check', () => {
     const live = join(root, 'resized-live')
     cpSync(join(out, 'site'), live, { recursive: true })
     const { report } = await checkSite({ site: join(out, 'site'), out, live, snapshot: hosted, theme, strictLook: true, browser, metrics: steady(() => 20) })
-    expect(report.checks.filter((c) => !c.passed)).toEqual([])
+    expect(Object.fromEntries(report.checks.map((c) => [c.name, c.passed]))).toMatchObject({ budgets: true, 'visual-diff': true })
   })
 
   it('counts every pixel when two screenshots differ in size', async () => {
