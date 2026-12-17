@@ -82,6 +82,16 @@ describe('the shell’s banners', () => {
     expect(text(await banners(manager, trial))).not.toContain('Free trial')
   })
 
+  it('says which plan starts when the trial ends once it is paid for, on the last day too, and asks for nothing (#1862)', async () => {
+    for (const left of [7, 1]) {
+      const said = text(await banners(owner, state({ status: 'trial', trialEndsAt: new Date(Date.now() + left * day - 60_000).toISOString(), trialPlan: 'Growth' })))
+      expect(said).toContain('Your free trial runs until')
+      expect(said).toContain('Growth starts then, with its first payment.')
+      expect(said).not.toContain('No card needed')
+      expect(said).not.toContain('Your trial ends tomorrow.')
+    }
+  })
+
   it('turns the last day into the warning to choose what to keep', async () => {
     const ending = state({ status: 'trial', trialEndsAt: new Date(Date.now() + day - 60_000).toISOString() })
     expect(text(await banners(owner, ending))).toContain('Your trial ends tomorrow.')

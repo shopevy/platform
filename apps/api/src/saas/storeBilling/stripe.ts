@@ -9,6 +9,7 @@ import { eventSchema, isStripeUrl, stripeKeysSchema, StripeRefused, StripeUnavai
 import { transitionStore } from '#saas/stores/index'
 import { applyStoreSubscription } from './dunning'
 import { keepWithinPlan } from './keep'
+import { bookTrial, paidInTrial, paidWhileSuspended } from './trialStart'
 import type { CheckoutResult, PlanBillingDeps } from './razorpay'
 import { storeInvoiceOf } from './stripeInvoice'
 
@@ -83,6 +84,9 @@ const invoiceOf = async (api: StripePlanApi, invoiceId: string): Promise<StripeI
 // Draft, or open before its first try, is nothing the merchant owes yet.
 const keptInvoice = (invoice: StripeInvoice | null): invoice is StripeInvoice => !!invoice && invoice.status !== 'draft' && !(invoice.status === 'open' && invoice.attempt_count === 0)
 
+// Stripe issues a zero invoice for a trial's subscription and each pick changed on it: nothing to show the merchant.
+const trialsZero = (invoice: StripeInvoice) => invoice.amount_due === 0
+
 // ---- The Owner's first payment, in Checkout ----
 
 export interface StripeCheckoutStart {
@@ -91,6 +95,8 @@ export interface StripeCheckoutStart {
   plan: CataloguePlanRow
   interval: 'month' | 'year'
   amount: number
+  /** The trial's end, when the first charge is; null charges today. */
+  trialEnd: Date | null
   /** The store's Billing, which Checkout comes back to. */
   returnUrl: string
 }
@@ -99,7 +105,7 @@ export interface StripeCheckoutStart {
 export const startStripeCheckout = async (deps: PlanBillingDeps, s: StripeCheckoutStart): Promise<CheckoutResult<{ url: string; mode: GatewayMode }>> => {
   const gateway = await openStripeGateway(deps, s.store.partnerId)
   if (!gateway) return { ok: false, reason: 'BILLED_BY_PARTNER' }
-  const { store, sub, plan, interval, amount } = s
+  const { store, sub, plan, interval, amount, trialEnd } = s
   try {
     let customer = sub.stripe_mode === gateway.mode ? sub.stripe_customer_id : null
     if (!customer) {
@@ -111,8 +117,8 @@ export const startStripeCheckout = async (deps: PlanBillingDeps, s: StripeChecko
     const product = await gateway.api.ensurePlanProduct({ id: plan.id, name: plan.name })
     const metadata = { store_id: store.id, partner_id: store.partnerId, plan_id: plan.id, plan_version: String(plan.version), interval }
     const session = await gateway.api.createCheckout(
-      { customer, price: { product, currency: sub.currency, amount, interval }, metadata, successUrl: `${s.returnUrl}?stripe_session={CHECKOUT_SESSION_ID}`, cancelUrl: s.returnUrl },
-      `plan-checkout:${store.id}:${sub.billing_revision}:${gateway.mode}:${plan.id}:${plan.version}:${interval}`,
+      { customer, price: { product, currency: sub.currency, amount, interval }, metadata, trialEnd, successUrl: `${s.returnUrl}?stripe_session={CHECKOUT_SESSION_ID}`, cancelUrl: s.returnUrl },
+      `plan-checkout:${store.id}:${sub.billing_revision}:${gateway.mode}:${plan.id}:${plan.version}:${interval}${trialEnd ? `:${trialEnd.getTime()}` : ''}`,
     )
     if (!session.url || !isStripeUrl(session.url)) return { ok: false, reason: 'PROVIDER_UNAVAILABLE' }
     return { ok: true, value: { url: session.url, mode: gateway.mode } }
@@ -127,7 +133,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * A completed Checkout, read back: its subscription is this store's, on its customer, at its plan's own price. Null when
  * it isn't (or isn't paid); 'none' when it was settled already.
  */
-const settleCheckout = async (deps: PlanBillingDeps, gateway: StripeGateway, partnerId: string, session: StripeCheckoutSession, storeId?: string): Promise<'started' | 'none' | null> => {
+const settleCheckout = async (deps: PlanBillingDeps, gateway: StripeGateway, partnerId: string, session: StripeCheckoutSession, storeId?: string): Promise<'started' | 'scheduled' | 'none' | null> => {
   const forStore = session.metadata?.['store_id'] ?? ''
   if (!uuid.test(forStore) || (storeId && forStore !== storeId) || session.status !== 'complete' || !session.subscription) return null
   const s = await gateway.api.subscription(session.subscription)
@@ -135,7 +141,7 @@ const settleCheckout = async (deps: PlanBillingDeps, gateway: StripeGateway, par
   const card = await gateway.api.subscriptionCard(s.id)
   const invoice = s.latest_invoice ? await invoiceOf(gateway.api, s.latest_invoice) : null
   const at = deps.now()
-  return withSystemScope(deps.sql, async (tx) => {
+  const settled = await withSystemScope(deps.sql, async (tx) => {
     const row = await selectBillingSubscription(tx, forStore, true)
     if (!row || row.partner_id !== partnerId || row.stripe_mode !== gateway.mode || row.stripe_customer_id !== s.customer) return null
     if (row.stripe_subscription_id === s.id) return 'none'
@@ -148,6 +154,13 @@ const settleCheckout = async (deps: PlanBillingDeps, gateway: StripeGateway, par
     const price = plan && Number.isInteger(version) ? await selectPlanPrice(tx, plan.id, version, row.currency, interval) : null
     // What Stripe charges is the plan's own price, never what a session could have been made to say.
     if (!plan || price === null || item?.price.unit_amount !== price || item.price.currency.toUpperCase() !== row.currency) return null
+    if (s.status === 'trialing' && row.trial_ends_at && row.cancel_at) return 'closing'
+    if (s.status === 'trialing' && row.trial_ends_at) {
+      const end = periodOf(s)?.periodEnd ?? row.trial_ends_at
+      await bookTrial(tx, forStore, { planId: plan.id, planVersion: version, interval, amount: price, at: end, stripeSubscriptionId: s.id })
+      if (card) await saveCard(tx, forStore, { brand: card.brand, last4: card.last4, expires: new Date(Date.UTC(card.exp_year, card.exp_month - 1, 1)) })
+      return 'scheduled'
+    }
     const period = periodOf(s) ?? { periodStart: at, periodEnd: row.period_end }
     await applyPlan(tx, forStore, { planId: plan.id, planVersion: version, interval, amount: price, subscriptionId: s.id, ...period, activate: true })
     if (card) await saveCard(tx, forStore, { brand: card.brand, last4: card.last4, expires: new Date(Date.UTC(card.exp_year, card.exp_month - 1, 1)) })
@@ -155,6 +168,10 @@ const settleCheckout = async (deps: PlanBillingDeps, gateway: StripeGateway, par
     await toActive(deps, tx, forStore, at)
     return 'started'
   })
+  if (settled !== 'closing') return settled
+  // Paid for while its trial store was closing: ended now, so it never charges.
+  await gateway.api.cancelNow(s.id)
+  return 'none'
 }
 
 const toActive = async (deps: PlanBillingDeps, tx: ScopedSql, storeId: string, at: Date): Promise<void> => {
@@ -163,16 +180,30 @@ const toActive = async (deps: PlanBillingDeps, tx: ScopedSql, storeId: string, a
     const done = await transitionStore(tx, store, { to: 'active' }, at)
     if (done.ok) await deps.activity.record(tx, systemEntry(store, 'store.paid', 'paid', [{ field: 'status', before: store.status, after: done.status }]))
   }
+  await paidWhileSuspended(tx, storeId)
   await keepWithinPlan(tx, deps.activity, storeId, at)
 }
 
 /** The Owner back from Checkout: the session is read back from Stripe, and only then is the plan on. */
-export const confirmStripeCheckout = async (deps: PlanBillingDeps, storeId: string, partnerId: string, mode: GatewayMode, sessionId: string): Promise<CheckoutResult<'started' | 'none'>> => {
+export const confirmStripeCheckout = async (deps: PlanBillingDeps, storeId: string, partnerId: string, mode: GatewayMode, sessionId: string): Promise<CheckoutResult<'started' | 'scheduled' | 'none'>> => {
   const gateway = await openStripeGateway(deps, partnerId, mode)
   if (!gateway) return { ok: false, reason: 'BILLED_BY_PARTNER' }
   try {
     const settled = await settleCheckout(deps, gateway, partnerId, await gateway.api.checkoutSession(sessionId), storeId)
     return settled ? { ok: true, value: settled } : { ok: false, reason: 'PAYMENT_FAILED' }
+  } catch (error) {
+    return refusalOf(error)
+  }
+}
+
+/** A subscription still in its trial, ended now: it never charges. */
+export const cancelStripeBeforeStart = async (deps: PlanBillingDeps, sub: BillingSubscriptionRow): Promise<CheckoutResult<null>> => {
+  if (!onPartnerStripe(sub)) return { ok: true, value: null }
+  const gateway = await openStripeGateway(deps, sub.partner_id, sub.stripe_mode)
+  if (!gateway) return { ok: false, reason: 'BILLED_BY_PARTNER' }
+  try {
+    await gateway.api.cancelNow(sub.stripe_subscription_id)
+    return { ok: true, value: null }
   } catch (error) {
     return refusalOf(error)
   }
@@ -190,7 +221,7 @@ const followSubscription = async (deps: PlanBillingDeps, gateway: StripeGateway,
     const row = await selectStoreBySubscription(tx, storeId, s.id)
     if (!row || row.partner_id !== partnerId || row.stripe_mode !== gateway.mode) return 'unknown'
     if (!(await applyStoreSubscription(tx, s, deps.activity, deps.now()))) return 'unknown'
-    if (keptInvoice(invoice) && invoice.customer === s.customer) await upsertStoreInvoice(tx, storeInvoiceOf(storeId, invoice, []))
+    if (keptInvoice(invoice) && invoice.customer === s.customer && !(s.status === 'trialing' && trialsZero(invoice))) await upsertStoreInvoice(tx, storeInvoiceOf(storeId, invoice, []))
     return 'followed'
   })
 }
@@ -207,8 +238,9 @@ const followInvoice = async (deps: PlanBillingDeps, gateway: StripeGateway, part
   const invoice = await invoiceOf(gateway.api, invoiceId)
   const store = await withSystemScope(deps.sql, (tx) => selectStoreByStripeCustomer(tx, partnerId, invoice.customer))
   if (!store || store.stripe_mode !== gateway.mode) return 'unknown'
-  if (keptInvoice(invoice)) await withSystemScope(deps.sql, (tx) => upsertStoreInvoice(tx, storeInvoiceOf(store.store_id, invoice, [])))
   const sub = await withSystemScope(deps.sql, (tx) => selectBillingSubscription(tx, store.store_id))
+  const beforeCharge = !sub?.stripe_subscription_id || paidInTrial(sub)
+  if (keptInvoice(invoice) && !(beforeCharge && trialsZero(invoice))) await withSystemScope(deps.sql, (tx) => upsertStoreInvoice(tx, storeInvoiceOf(store.store_id, invoice, [])))
   return sub?.stripe_subscription_id ? followSubscription(deps, gateway, partnerId, sub.stripe_subscription_id) : 'followed'
 }
 
@@ -229,7 +261,7 @@ export const settleFromStripePlanWebhook = async (deps: PlanBillingDeps, partner
     const event = eventSchema.safeParse(json)
     if (!event.success || event.data.account) return 'ignored'
     const { type, data } = event.data
-    let followed: 'started' | 'none' | 'followed' | 'unknown' | null = 'unknown'
+    let followed: 'started' | 'scheduled' | 'none' | 'followed' | 'unknown' | null = 'unknown'
     if (type === 'checkout.session.completed') followed = await settleCheckout(deps, gateway, partnerId, await gateway.api.checkoutSession(data.object.id))
     else if (type.startsWith('customer.subscription.')) followed = await followSubscription(deps, gateway, partnerId, data.object.id)
     else if (type.startsWith('invoice.')) followed = await followInvoice(deps, gateway, partnerId, data.object.id)

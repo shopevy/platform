@@ -15,7 +15,7 @@ import { signPayload, stripePlanBilling, StripeRefused, type StripeCheckoutSessi
 import { activityLog } from '#saas/activity/index'
 import { createPartnerPlanProvidersService, createPartnerStripeService } from '#saas/billing/index'
 import { handleStripePlanHook } from '#hooks/stripePlanBilling'
-import { followStoreSubscription, moveToChosenProvider, planFollowKind, queueProviderMoves, queueSubscriptionFollows } from '#saas/storeBilling/index'
+import { endTrials, followStoreSubscription, moveToChosenProvider, planFollowKind, queueProviderMoves, queueSubscriptionFollows } from '#saas/storeBilling/index'
 import { createTestDatabase, type TestDatabase } from './support/database'
 import { seedTenants, type Tenants } from './support/fixtures'
 
@@ -42,7 +42,7 @@ let n = 0
 const seconds = (d: Date) => Math.floor(d.getTime() / 1000)
 const sid = (prefix: string) => `${prefix}_T${String((n += 1)).padStart(12, '0')}`
 const st = {
-  sessions: new Map<string, StripeCheckoutSession & { price: { amount: number; currency: string; interval: string } }>(),
+  sessions: new Map<string, StripeCheckoutSession & { price: { amount: number; currency: string; interval: string }; trialEnd: Date | null }>(),
   subs: new Map<string, StripeSubscription>(),
   invoices: new Map<string, StripeInvoice>(),
   calls: [] as string[],
@@ -92,8 +92,9 @@ const fakeFor: StripePlanBilling = (secretKey) => {
     },
     updateCustomer: async () => undefined,
     ensurePlanProduct: async ({ id }) => `dfplan_${id.replaceAll('-', '')}`,
-    createCheckout: async ({ customer, price, metadata }) => {
-      const session = { id: sid('cs_test'), status: 'open' as const, payment_status: 'unpaid', customer, subscription: null, url: `https://checkout.stripe.com/c/pay/${n}`, metadata, price: { amount: price.amount, currency: price.currency, interval: price.interval } }
+    createCheckout: async ({ customer, price, metadata, trialEnd: until }) => {
+      if (until && until.getTime() < clock.getTime() + 2 * day) throw new StripeRefused('parameter_invalid_integer')
+      const session = { id: sid('cs_test'), status: 'open' as const, payment_status: 'unpaid', customer, subscription: null, url: `https://checkout.stripe.com/c/pay/${n}`, metadata, price: { amount: price.amount, currency: price.currency, interval: price.interval }, trialEnd: until ?? null }
       st.sessions.set(session.id, session)
       st.account.set(session.id, secretKey)
       return session
@@ -126,7 +127,7 @@ const fakeFor: StripePlanBilling = (secretKey) => {
       s.metadata = metadata
       const item = s.items.data[0]
       if (item) item.price = { id: sid('price'), currency: price.currency.toLowerCase(), unit_amount: price.amount }
-      invoiceFor(s, price.amount, 'subscription_update', clock, new Date((s.current_period_end ?? 0) * 1000))
+      invoiceFor(s, s.status === 'trialing' ? 0 : price.amount, 'subscription_update', clock, new Date((s.current_period_end ?? 0) * 1000))
       return structuredClone(s)
     },
     scheduleChange: async (current) => {
@@ -138,6 +139,11 @@ const fakeFor: StripePlanBilling = (secretKey) => {
     releaseSchedule: async (id) => {
       st.calls.push(`release:${id}`)
       for (const s of st.subs.values()) if (s.schedule === id) s.schedule = null
+    },
+    cancelNow: async (id) => {
+      st.calls.push(`cancel_now:${id}`)
+      const s = st.subs.get(id)
+      if (s) s.status = 'canceled'
     },
     cancelAtPeriodEnd: async (id) => {
       st.calls.push(`cancel_at_period_end:${id}`)
@@ -151,16 +157,16 @@ const fakeFor: StripePlanBilling = (secretKey) => {
   return api
 }
 
-/** The Owner pays on Stripe's page: the session completes, with an active subscription at the price it was made with. */
+/** The Owner pays on Stripe's page: the session completes, its subscription active at the price it was made with, or trialing until its trial ends. */
 const pay = (sessionId: string, override: { amount?: number } = {}) => {
   const session = st.sessions.get(sessionId)
   if (!session?.customer) throw new Error('no session')
   const amount = override.amount ?? session.price.amount
-  const end = new Date(clock.getTime() + 30 * day)
+  const end = session.trialEnd ?? new Date(clock.getTime() + 30 * day)
   const sub: StripeSubscription = {
     id: sid('sub'),
     customer: session.customer,
-    status: 'active',
+    status: session.trialEnd ? 'trialing' : 'active',
     current_period_start: seconds(clock),
     current_period_end: seconds(end),
     metadata: session.metadata ?? {},
@@ -170,7 +176,7 @@ const pay = (sessionId: string, override: { amount?: number } = {}) => {
   }
   st.subs.set(sub.id, sub)
   st.account.set(sub.id, keys.secretKey)
-  invoiceFor(sub, amount, 'subscription_create', clock, end)
+  invoiceFor(sub, session.trialEnd ? 0 : amount, 'subscription_create', clock, end)
   Object.assign(session, { status: 'complete', payment_status: 'paid', subscription: sub.id })
   return sub.id
 }
@@ -197,7 +203,7 @@ const plan = async (partnerId: string, name: string, monthly: number, currency =
   return pid
 }
 const subscribe = async (storeId: string, partnerId: string, planId: string, status: 'trial' | 'active', amount: number, periodStart: Date, periodEnd: Date, currency = 'USD') => {
-  await db.sql`update store set plan_id = ${planId}, status = ${status}, past_due_since = null where id = ${storeId}`
+  await db.sql`update store set plan_id = ${planId}, status = ${status}, past_due_since = null, trial_ends_at = ${status === 'trial' ? periodEnd : null} where id = ${storeId}`
   await db.sql`
     insert into store_subscription (store_id, partner_id, plan_id, plan_version, status, interval, currency, amount, period_start, period_end, trial_ends_at)
     values (${storeId}, ${partnerId}, ${planId}, 1, ${status}, 'month', ${currency}, ${amount}, ${periodStart}, ${periodEnd}, ${status === 'trial' ? periodEnd : null})
@@ -302,8 +308,15 @@ const subRow = async (storeId: string) =>
 /** The trial ended two days ago with nothing paid: the store is past due (SAAS §4.2). */
 const endTrialUnpaid = async (storeId: string, endedAt = new Date(clock.getTime() - 2 * day)) => {
   await db.sql`update store_subscription set status = 'past_due', trial_ends_at = ${endedAt}, period_end = ${endedAt} where store_id = ${storeId}`
-  await db.sql`update store set status = 'past_due', past_due_since = ${endedAt} where id = ${storeId}`
+  await db.sql`update store set status = 'past_due', past_due_since = ${endedAt}, trial_ends_at = ${endedAt} where id = ${storeId}`
 }
+/** Where the store is in its trial, with any plan paid for in it. */
+const trialRow = async (storeId: string) =>
+  (await db.sql<{ status: string; plan_id: string; next_plan_id: string | null; trial_ends_at: Date | null; period_end: Date; subscription_id: string | null; store_status: string; store_trial_ends_at: Date | null }[]>`
+    select sub.status, sub.plan_id, sub.next_plan_id, sub.trial_ends_at, sub.period_end, coalesce(sub.razorpay_subscription_id, sub.stripe_subscription_id) as subscription_id,
+      s.status as store_status, s.trial_ends_at as store_trial_ends_at
+    from store_subscription sub join store s on s.id = sub.store_id where sub.store_id = ${storeId}`)[0]
+const trialEnd = new Date('2026-11-15T00:00:00Z')
 const storeStatus = async (storeId: string) => (await db.sql<{ status: string }[]>`select status from store where id = ${storeId}`)[0]?.status
 const invoiceCount = async (storeId: string) => (await db.sql`select 1 from invoice where store_id = ${storeId}`).length
 
@@ -338,6 +351,8 @@ beforeEach(async () => {
   await db.sql`delete from partner_credential where kind = 'billing'`
   await db.sql`update partner set billing_mode = 'own', plan_providers = '{}'`
   await subscribe(t.storeA1, t.partnerA, plans.growth, 'trial', 2_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'))
+  // A first payment starts today once the trial is over; storeA2 is the one still in its trial.
+  await endTrialUnpaid(t.storeA1)
   await subscribe(t.storeA2, t.partnerA, plans.growth, 'trial', 2_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'))
   await subscribe(t.storeB1, t.partnerB, plans.other, 'trial', 1_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'))
 })
@@ -424,6 +439,7 @@ describe('which provider bills a store', () => {
     await subscribe(t.storeA2, t.partnerA, plans.inr, 'trial', 99_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'), 'INR')
     expect((await store(q.payments, 'trialOwner')).data?.['planPayments']).toEqual({ available: true, provider: 'stripe', mode: 'test', subscribed: false })
     expect((await store(q.razorpayStart, 'trialOwner', { p: plans.inr })).code).toBe('INVALID_INPUT')
+    await endTrialUnpaid(t.storeA2)
     await subscribeVia('trialOwner', plans.inr)
     expect(await subRow(t.storeA2)).toMatchObject({ status: 'active', plan_id: plans.inr, stripe_mode: 'test' })
   })
@@ -511,13 +527,14 @@ describe('which provider bills a store', () => {
 describe('the first payment', () => {
   it('opens Stripe Checkout on the plan’s own price; paid, the store is on the plan with its card and invoice', async () => {
     await connect(t.partnerA)
+    await endTrialUnpaid(t.storeA2)
     const started = (await store(q.start, 'trialOwner', { p: plans.growth })).data?.['startStripePlanPayment'] as { url: string; mode: string }
     expect(started).toMatchObject({ mode: 'test', url: expect.stringMatching(/^https:\/\/checkout\.stripe\.com\//) })
     expect(JSON.stringify(started)).not.toContain(keys.secretKey)
     const session = st.sessions.get(sessionOf(started.url))
     expect(session?.price).toEqual({ amount: 2_900, currency: 'USD', interval: 'month' })
     expect(session?.metadata).toMatchObject({ store_id: t.storeA2, plan_id: plans.growth })
-    expect(await storeStatus(t.storeA2)).toBe('trial')
+    expect(await storeStatus(t.storeA2)).toBe('past_due')
     // Not paid yet: the return alone changes nothing.
     expect((await store(q.confirm, 'trialOwner', { s: session?.id })).code).toBe('PAYMENT_FAILED')
     const subscriptionId = pay(session?.id ?? '')
@@ -579,12 +596,121 @@ describe('the first payment', () => {
     const mine = sessionOf(((await store(q.start, 'owner', { p: plans.growth })).data?.['startStripePlanPayment'] as { url: string }).url)
     pay(mine, { amount: 100 })
     expect((await store(q.confirm, 'owner', { s: mine })).code).toBe('PAYMENT_FAILED')
-    expect(await storeStatus(t.storeA1)).toBe('trial')
+    expect(await storeStatus(t.storeA1)).toBe('past_due')
     const theirs = sessionOf(((await store(q.start, 'trialOwner', { p: plans.growth })).data?.['startStripePlanPayment'] as { url: string }).url)
     pay(theirs)
     expect((await store(q.confirm, 'owner', { s: theirs })).code).toBe('PAYMENT_FAILED')
-    expect(await storeStatus(t.storeA1)).toBe('trial')
+    expect(await storeStatus(t.storeA1)).toBe('past_due')
     expect((await store(q.confirm, 'otherOwner', { s: theirs })).code).toBe('NOT_FOUND')
+  })
+})
+
+// Card #1862: paying early never costs trial days. The plan picked starts, and is first charged, when the trial ends.
+describe('a plan paid for in the trial', () => {
+  const tell = async (subscriptionId: string) => hook(t.partnerA, event('customer.subscription.updated', subscriptionId))
+  /** Stripe's trial ends and it charges the first period, or fails to. */
+  const charge = (subscriptionId: string, status: 'active' | 'past_due' = 'active') => {
+    const s = st.subs.get(subscriptionId)
+    if (!s) throw new Error('no subscription')
+    const start = new Date((s.current_period_end ?? 0) * 1000)
+    Object.assign(s, { status, current_period_start: seconds(start), current_period_end: seconds(new Date(start.getTime() + 30 * day)) })
+    const invoice = invoiceFor(s, s.items.data[0]?.price.unit_amount ?? 0, 'subscription_cycle', start, new Date(start.getTime() + 30 * day))
+    if (status === 'past_due') invoice.status = 'open'
+  }
+
+  it.each([
+    { plan: 'growth' as const, which: 'the trial’s own plan' },
+    { plan: 'big' as const, which: 'another plan' },
+  ])('keeps the trial and its plan to its end, then charges and starts $which', async ({ plan: picked }) => {
+    await connect(t.partnerA)
+    const quoted = await store('query Q($p: ID!) { planChangeQuote(planId: $p, interval: MONTH, when: NOW) { today { amount } from } }', 'trialOwner', { p: plans[picked] })
+    expect(quoted.data?.['planChangeQuote']).toEqual({ today: { amount: '0' }, from: trialEnd.toISOString() })
+    const started = (await store(q.start, 'trialOwner', { p: plans[picked] })).data?.['startStripePlanPayment'] as { url: string }
+    const session = sessionOf(started.url)
+    expect(st.sessions.get(session)?.trialEnd).toEqual(trialEnd)
+    const subscriptionId = pay(session)
+    expect((await store(q.confirm, 'trialOwner', { s: session })).data?.['confirmStripePlanPayment']).toMatchObject({ outcome: 'captured', subscription: { status: 'trial', plan: { id: plans.growth }, card: { last4: '4242' } } })
+    // Stripe's own events for the trialing subscription, and its zero invoice, change and record nothing.
+    await tell(subscriptionId)
+    await hook(t.partnerA, event('invoice.paid', st.subs.get(subscriptionId)?.latest_invoice ?? '', 'invoice'))
+    expect(await trialRow(t.storeA2)).toEqual({ status: 'trial', plan_id: plans.growth, next_plan_id: plans[picked], trial_ends_at: trialEnd, period_end: trialEnd, subscription_id: subscriptionId, store_status: 'trial', store_trial_ends_at: trialEnd })
+    expect(await invoiceCount(t.storeA2)).toBe(0)
+    expect((await store(q.confirm, 'trialOwner', { s: session })).data?.['confirmStripePlanPayment']).toMatchObject({ outcome: 'already' })
+
+    clock = new Date(trialEnd.getTime() + 60_000)
+    await endTrials(db.sql, activityLog, clock)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', store_status: 'trial' })
+    charge(subscriptionId)
+    await tell(subscriptionId)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'active', plan_id: plans[picked], next_plan_id: null, trial_ends_at: null, store_status: 'active', store_trial_ends_at: trialEnd, period_end: new Date(trialEnd.getTime() + 30 * day) })
+    expect(await invoiceCount(t.storeA2)).toBe(1)
+  })
+
+  it('is past due when the first charge fails, and active once it is paid', async () => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    clock = new Date(trialEnd.getTime() + 3_600_000)
+    charge(subscriptionId, 'past_due')
+    await tell(subscriptionId)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'past_due', store_status: 'past_due', plan_id: plans.big, trial_ends_at: null })
+    const s = st.subs.get(subscriptionId)
+    if (s) s.status = 'active'
+    await tell(subscriptionId)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'active', store_status: 'active' })
+  })
+
+  it('takes another pick on the same subscription, with nothing charged and the trial’s end kept', async () => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.growth)
+    expect((await store(q.change, 'trialOwner', { p: plans.big, w: 'NOW' })).data?.['changePlan']).toEqual({ status: 'trial', plan: { id: plans.growth }, scheduled: { plan: { id: plans.big } } })
+    expect(st.calls).toContain(`change:${subscriptionId}:9900`)
+    await tell(subscriptionId)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', plan_id: plans.growth, next_plan_id: plans.big, trial_ends_at: trialEnd, subscription_id: subscriptionId })
+    expect(await invoiceCount(t.storeA2)).toBe(0)
+  })
+
+  it.each([
+    { what: 'the store closes', go: () => store(q.close, 'trialOwner'), status: 'cancelled' },
+    { what: 'it moves to the free plan instead', go: () => store(q.change, 'trialOwner', { p: plans.free, w: 'NOW' }), status: 'active' },
+  ])('never charges once $what', async ({ go, status }) => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    expect((await go()).code).toBeUndefined()
+    expect(st.calls).toContain(`cancel_now:${subscriptionId}`)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status, store_status: status, next_plan_id: null, subscription_id: null })
+  })
+
+  it.each([
+    { what: 'closing the store', go: () => store(q.close, 'trialOwner') },
+    { what: 'moving to the free plan', go: () => store(q.change, 'trialOwner', { p: plans.free, w: 'NOW' }) },
+  ])('refuses $what once the trial has ended, until the first charge settles, so a charged plan is never cut short', async ({ go }) => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    const ended = new Date(clock.getTime() - 60_000)
+    await db.sql`update store_subscription set trial_ends_at = ${ended}, period_end = ${ended} where store_id = ${t.storeA2}`
+    await db.sql`update store set trial_ends_at = ${ended} where id = ${t.storeA2}`
+    expect((await go()).code).toBe('CHANGE_IN_PROGRESS')
+    expect(st.calls).not.toContain(`cancel_now:${subscriptionId}`)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', store_status: 'trial', next_plan_id: plans.big, subscription_id: subscriptionId })
+  })
+
+  it('goes on as an unpaid trial when the subscription is cancelled on Stripe', async () => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    const s = st.subs.get(subscriptionId)
+    if (s) s.status = 'canceled'
+    await tell(subscriptionId)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', store_status: 'trial', next_plan_id: null, subscription_id: null, trial_ends_at: trialEnd })
+  })
+
+  it('runs a trial with under two days left on until Stripe can take the first charge', async () => {
+    await connect(t.partnerA)
+    const soon = new Date(clock.getTime() + day)
+    await db.sql`update store_subscription set trial_ends_at = ${soon}, period_end = ${soon} where store_id = ${t.storeA2}`
+    await db.sql`update store set trial_ends_at = ${soon} where id = ${t.storeA2}`
+    const until = new Date(clock.getTime() + 49 * 3_600_000)
+    await subscribeVia('trialOwner', plans.growth)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', trial_ends_at: until, store_trial_ends_at: until, period_end: until })
   })
 })
 

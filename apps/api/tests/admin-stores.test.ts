@@ -334,6 +334,10 @@ describe('extend trial, resend the Owner invitation, notes, re-check (§5.3)', (
     expect((await run<Out>(extend, as('staff-super-admin'), { id: await storeIdOf('Mehta Textiles'), at: later })).data?.['extendTrial']).toMatchObject({ ok: false, code: 'NOT_ON_TRIAL' })
     expect((await run<Out>(extend, as('staff-super-admin'), { id: harbor, at: 'tomorrow' })).data?.['extendTrial']).toMatchObject({ ok: false, code: 'INVALID_INPUT' })
     expect((await run<Out>(extend, as('staff-super-admin'), { id: harbor, at: new Date(now.getTime() - 1000).toISOString() })).data?.['extendTrial']).toMatchObject({ ok: false, code: 'INVALID_INPUT' })
+    // A plan paid for in the trial is charged at its end, which then can't move (#1862).
+    await db.sql`update store_subscription set razorpay_subscription_id = 'sub_TestHeld' where store_id = ${harbor}`
+    expect((await run<Out>(extend, as('staff-super-admin'), { id: harbor, at: later })).data?.['extendTrial']).toMatchObject({ ok: false, code: 'PLAN_PAID_IN_TRIAL' })
+    await db.sql`update store_subscription set razorpay_subscription_id = null where store_id = ${harbor}`
     expect((await run<Out>(extend, as('staff-super-admin'), { id: harbor, at: later })).data?.['extendTrial']).toMatchObject({ ok: true, trialEndsAt: later })
     expect((await entriesFor(harbor, storeAudit.extendTrial))[0]?.visibility).toBe('partner')
     // The trial-end cron reads the subscription's end, so it moves with the store's.

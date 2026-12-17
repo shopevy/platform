@@ -35,6 +35,7 @@ export const selectMyMemberships = async (tx: ScopedSql, userId: string, partner
 
 export interface StoreStateRow {
   status: 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled'
+  /** On trial, or when a trial ended unpaid; null once a plan was paid for, though the store keeps the date. */
   trial_ends_at: Date | null
   past_due_since: Date | null
   job_state: 'running' | 'failed' | 'cleaning' | 'done' | 'undone' | null
@@ -44,13 +45,23 @@ export interface StoreStateRow {
 /** The acting store's own state, read in its scope, with its newest provisioning job. */
 export const selectStoreState = async (tx: ScopedSql, storeId: string): Promise<StoreStateRow | null> => {
   const rows = await tx<StoreStateRow[]>`
-    select s.status, s.trial_ends_at, s.past_due_since, j.state as job_state, j.step as job_step
+    select s.status, case when s.status = 'trial' or sub.trial_ends_at is not null then s.trial_ends_at end as trial_ends_at, s.past_due_since, j.state as job_state, j.step as job_step
     from store s
+    left join store_subscription sub on sub.store_id = s.id
     left join lateral (select state, step from job where store_id = s.id and kind = 'provision-store' order by started_at desc limit 1) j on true
     where s.id = ${storeId}
   `
   return rows[0] ?? null
 }
+
+/** The plan a trial store has paid for, starting when the trial ends (SAAS §7.4); system scope, for its Owners only. */
+export const selectTrialPlan = async (tx: ScopedSql, storeId: string): Promise<string | null> =>
+  (
+    await tx<{ name: string }[]>`
+      select p.name from store_subscription sub join plan p on p.id = sub.next_plan_id
+      where sub.store_id = ${storeId} and sub.status = 'trial' and sub.paid_by_subscription
+    `
+  )[0]?.name ?? null
 
 export interface OpenSupportRow {
   agent_name: string

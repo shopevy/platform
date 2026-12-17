@@ -3420,6 +3420,7 @@ type StoreState {
   status: String
   support: SupportBanner
   trialEndsAt: String
+  trialPlan: String
 }
 
 type StoreSupportSession {

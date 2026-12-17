@@ -10,12 +10,17 @@ import { secretBox, type SecretBox } from '#auth/secretBox'
 import { resolveStoreStanding, storeHeader } from '#auth/storeCaller'
 import { createUserSession, storeCookieName } from '#auth/storeSession'
 import { PaymentRefused } from '#core/payments'
-import { withSystemScope } from '#db/scoped/index'
+import { withScope, withSystemScope } from '#db/scoped/index'
+import { sumSignups } from '#db/scoped/partnerDashboard'
+import { selectGrowth } from '#db/scoped/reports'
+import { selectTrialLapsed } from '#db/scoped/storeAccount'
+import { selectStoreState } from '#db/scoped/storeShell'
 import { razorpayBilling, type RazorpayBilling, type RazorpayInvoice, type RazorpayPayment, type RazorpaySubscription } from '#integrations/payments/index'
 import { activityLog } from '#saas/activity/index'
 import { createPartnerRazorpayService } from '#saas/billing/index'
 import { handleRazorpayBillingHook } from '#hooks/razorpayBilling'
-import { followStoreSubscription, planFollowKind, queueRenewalReminders, queueSubscriptionFollows, settleFromRazorpayWebhook } from '#saas/storeBilling/index'
+import { createPartnerStoreActions } from '#saas/partnerStores/index'
+import { applyDueMoves, endTrials, followStoreSubscription, planFollowKind, queueRenewalReminders, queueSubscriptionFollows, settleFromRazorpayWebhook } from '#saas/storeBilling/index'
 import { createTestDatabase, type TestDatabase } from './support/database'
 import { seedTenants, type Tenants } from './support/fixtures'
 
@@ -30,8 +35,8 @@ let clock = new Date('2026-11-10T00:00:00Z')
 const day = 86_400_000
 const facts = { requestId: 'r', ip: null, userAgent: null }
 const plans = { free: '', growth: '', big: '', other: '' }
-const people = { owner: '', trialOwner: '', otherOwner: '' }
-const cookies = { owner: '', trialOwner: '', otherOwner: '' }
+const people = { owner: '', trialOwner: '', trialManager: '', otherOwner: '' }
+const cookies = { owner: '', trialOwner: '', trialManager: '', otherOwner: '' }
 type Who = keyof typeof people
 const keys = { keyId: 'rzp_test_AbCdEf123456', keySecret: 'secret_test_value', webhookSecret: 'hook_secret_value' }
 
@@ -157,7 +162,7 @@ const plan = async (partnerId: string, name: string, monthly: number) => {
   return pid
 }
 const subscribe = async (storeId: string, partnerId: string, planId: string, status: 'trial' | 'active', amount: number, periodStart: Date, periodEnd: Date) => {
-  await db.sql`update store set plan_id = ${planId}, status = ${status}, past_due_since = null where id = ${storeId}`
+  await db.sql`update store set plan_id = ${planId}, status = ${status}, past_due_since = null, trial_ends_at = ${status === 'trial' ? periodEnd : null} where id = ${storeId}`
   await db.sql`
     insert into store_subscription (store_id, partner_id, plan_id, plan_version, status, interval, currency, amount, period_start, period_end, trial_ends_at)
     values (${storeId}, ${partnerId}, ${planId}, 1, ${status}, 'month', 'INR', ${amount}, ${periodStart}, ${periodEnd}, ${status === 'trial' ? periodEnd : null})
@@ -200,7 +205,7 @@ const backstop = async () => {
   return jobs.length
 }
 
-const storeOf = (who: Who) => (who === 'trialOwner' ? t.storeA2 : who === 'otherOwner' ? t.storeB1 : t.storeA1)
+const storeOf = (who: Who) => (who === 'trialOwner' || who === 'trialManager' ? t.storeA2 : who === 'otherOwner' ? t.storeB1 : t.storeA1)
 const store = async (source: string, who: Who, variables: Record<string, unknown> = {}) => {
   const partnerId = who === 'otherOwner' ? t.partnerB : t.partnerA
   const headers = { cookie: `${storeCookieName}=${cookies[who]}`, [storeHeader]: storeOf(who) }
@@ -232,8 +237,15 @@ const subRow = async (storeId: string) =>
 /** The trial ended two days ago with nothing paid: the store is past due (SAAS §4.2). */
 const endTrialUnpaid = async (storeId: string, endedAt = new Date(clock.getTime() - 2 * day)) => {
   await db.sql`update store_subscription set status = 'past_due', trial_ends_at = ${endedAt}, period_end = ${endedAt} where store_id = ${storeId}`
-  await db.sql`update store set status = 'past_due', past_due_since = ${endedAt} where id = ${storeId}`
+  await db.sql`update store set status = 'past_due', past_due_since = ${endedAt}, trial_ends_at = ${endedAt} where id = ${storeId}`
 }
+/** Where the store is in its trial, with any plan paid for in it. */
+const trialRow = async (storeId: string) =>
+  (await db.sql<{ status: string; plan_id: string; next_plan_id: string | null; trial_ends_at: Date | null; period_end: Date; subscription_id: string | null; store_status: string; store_trial_ends_at: Date | null }[]>`
+    select sub.status, sub.plan_id, sub.next_plan_id, sub.trial_ends_at, sub.period_end, coalesce(sub.razorpay_subscription_id, sub.stripe_subscription_id) as subscription_id,
+      s.status as store_status, s.trial_ends_at as store_trial_ends_at
+    from store_subscription sub join store s on s.id = sub.store_id where sub.store_id = ${storeId}`)[0]
+const trialEnd = new Date('2026-11-15T00:00:00Z')
 const storeStatus = async (storeId: string) => (await db.sql<{ status: string }[]>`select status from store where id = ${storeId}`)[0]?.status
 const entries = async (storeId: string, action: string) => (await db.sql`select 1 from activity_log where store_id = ${storeId} and action = ${action}`).length
 
@@ -247,8 +259,9 @@ beforeAll(async () => {
   plans.other = await plan(t.partnerB, 'Other', 50_000)
   people.owner = await user(t.partnerA, 'owner@a1.example')
   people.trialOwner = await user(t.partnerA, 'owner@a2.example')
+  people.trialManager = await user(t.partnerA, 'manager@a2.example')
   people.otherOwner = await user(t.partnerB, 'owner@b1.example')
-  await db.sql`insert into membership (user_id, store_id, role_key, status) values (${people.owner}, ${t.storeA1}, 'owner', 'active'), (${people.trialOwner}, ${t.storeA2}, 'owner', 'active'), (${people.otherOwner}, ${t.storeB1}, 'owner', 'active')`
+  await db.sql`insert into membership (user_id, store_id, role_key, status) values (${people.owner}, ${t.storeA1}, 'owner', 'active'), (${people.trialOwner}, ${t.storeA2}, 'owner', 'active'), (${people.trialManager}, ${t.storeA2}, 'manager', 'active'), (${people.otherOwner}, ${t.storeB1}, 'owner', 'active')`
   for (const who of Object.keys(people) as Who[]) cookies[who] = await withSystemScope(db.sql, (tx) => createUserSession(tx, { id: people[who], partnerId: who === 'otherOwner' ? t.partnerB : t.partnerA }, clock))
 }, 120_000)
 
@@ -266,6 +279,8 @@ beforeEach(async () => {
   await db.sql`delete from partner_credential where kind = 'billing'`
   await db.sql`update partner set billing_mode = 'own'`
   await subscribe(t.storeA1, t.partnerA, plans.growth, 'trial', 99_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'))
+  // A first payment starts today once the trial is over; storeA2 is the one still in its trial.
+  await endTrialUnpaid(t.storeA1)
   await subscribe(t.storeA2, t.partnerA, plans.growth, 'trial', 99_900, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-15T00:00:00Z'))
   await subscribe(t.storeB1, t.partnerB, plans.other, 'active', 50_000, new Date('2026-10-12T00:00:00Z'), new Date('2026-11-12T00:00:00Z'))
 })
@@ -333,10 +348,11 @@ describe('the first payment', () => {
 
   it('starts a Razorpay subscription on the plan’s own price; paid in Checkout, the store is on the plan with its method saved', async () => {
     await connect(t.partnerA)
+    await endTrialUnpaid(t.storeA2)
     const started = (await store(q.start, 'trialOwner', { p: plans.growth })).data?.['startPlanPayment'] as Checkout
     expect(started).toMatchObject({ keyId: keys.keyId, mode: 'test', upi: true, amount: { amount: '99900', currency: 'INR' } })
     expect(JSON.stringify(started)).not.toContain(keys.keySecret)
-    expect(await storeStatus(t.storeA2)).toBe('trial')
+    expect(await storeStatus(t.storeA2)).toBe('past_due')
     const answer = authorise(started.subscriptionId, { method: 'upi', vpa: 'jenna@okhdfc', card: null })
     const confirmed = await store(q.confirm, 'trialOwner', answer)
     expect(confirmed.data?.['confirmPlanPayment']).toMatchObject({ outcome: 'captured', subscription: { status: 'active', plan: { id: plans.growth }, upiAutoPay: 'je••••@okhdfc', card: null } })
@@ -428,7 +444,213 @@ describe('the first payment', () => {
     expect((await store(q.confirm, 'owner', { ...answer, g: 'f'.repeat(64) })).code).toBe('PAYMENT_FAILED')
     expect((await store(q.confirm, 'trialOwner', answer)).code).toBe('NOT_FOUND')
     expect((await subRow(t.storeA1))?.razorpay_subscription_id).toBeNull()
-    expect(await storeStatus(t.storeA1)).toBe('trial')
+    expect(await storeStatus(t.storeA1)).toBe('past_due')
+  })
+})
+
+// Card #1862: paying early never costs trial days. The plan picked starts, and is first charged, when the trial ends.
+describe('a plan paid for in the trial', () => {
+  const quoteOf = async (planId: string) => (await store('query Q($p: ID!) { planChangeQuote(planId: $p, interval: MONTH, when: NOW) { offered today { amount } from nextPrice { amount } } }', 'trialOwner', { p: planId })).data?.['planChangeQuote']
+  const tell = async (subscriptionId: string) => {
+    const hook = webhook(subscriptionId)
+    return settleFromRazorpayWebhook(deps(), t.partnerA, hook.body, hook.signature)
+  }
+
+  it.each([
+    { plan: 'growth' as const, which: 'the trial’s own plan', price: '99900' },
+    { plan: 'big' as const, which: 'another plan', price: '2000000' },
+  ])('keeps the trial and its plan to its end, then charges and starts $which', async ({ plan: picked, price }) => {
+    await connect(t.partnerA)
+    expect(await quoteOf(plans[picked])).toEqual({ offered: ['NOW'], today: { amount: '0' }, from: trialEnd.toISOString(), nextPrice: { amount: price } })
+    const started = (await store(q.start, 'trialOwner', { p: plans[picked] })).data?.['startPlanPayment'] as Checkout
+    expect(started.amount.amount).toBe('0')
+    expect(subOf(started.subscriptionId).start_at).toBe(seconds(trialEnd))
+    expect(rz.addons.has(started.subscriptionId)).toBe(false)
+    expect((await store(q.confirm, 'trialOwner', authorise(started.subscriptionId))).data?.['confirmPlanPayment']).toMatchObject({ outcome: 'captured', subscription: { status: 'trial', plan: { id: plans.growth } } })
+    expect(await trialRow(t.storeA2)).toEqual({ status: 'trial', plan_id: plans.growth, next_plan_id: plans[picked], trial_ends_at: trialEnd, period_end: trialEnd, subscription_id: started.subscriptionId, store_status: 'trial', store_trial_ends_at: trialEnd })
+    expect(await db.sql`select 1 from invoice where store_id = ${t.storeA2}`).toHaveLength(0)
+    expect((await store('{ storeState { status trialPlan } }', 'trialOwner')).data?.['storeState']).toEqual({ status: 'trial', trialPlan: picked === 'growth' ? 'Growth' : 'Big' })
+    expect((await store(q.start, 'trialOwner', { p: plans[picked] })).code).toBe('SAME_PLAN')
+
+    // The trial's end is Razorpay's: the cron leaves the store alone until it charges.
+    clock = new Date(trialEnd.getTime() + 60_000)
+    await endTrials(db.sql, activityLog, clock)
+    await applyDueMoves(db.sql, activityLog, clock)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', store_status: 'trial', plan_id: plans.growth })
+    const next = new Date('2026-12-15T00:00:00Z')
+    renew(started.subscriptionId, trialEnd, next)
+    expect(await tell(started.subscriptionId)).toBe('settled')
+    expect(await trialRow(t.storeA2)).toEqual({ status: 'active', plan_id: plans[picked], next_plan_id: null, trial_ends_at: null, period_end: next, subscription_id: started.subscriptionId, store_status: 'active', store_trial_ends_at: trialEnd })
+    expect((await db.sql<{ amount: number }[]>`select amount::int as amount from invoice where store_id = ${t.storeA2}`).map((i) => String(i.amount))).toEqual([price])
+  })
+
+  it('is charged through the hourly run when the webhook never comes, and reminds the Owner the day before', async () => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    clock = new Date(trialEnd.getTime() - 1.5 * day)
+    expect(await queueRenewalReminders(db.sql, clock)).toBe(1)
+    const [sent] = await db.sql<{ payload: Record<string, unknown> }[]>`select payload from outbox where store_id = ${t.storeA2} and payload->>'template' = 'plan-renewal-reminder'`
+    expect(sent?.payload).toMatchObject({ amount: '2000000', plan: 'Big', first: true, at: trialEnd.toISOString() })
+    clock = new Date(trialEnd.getTime() + 3_600_000)
+    renew(subscriptionId, trialEnd, new Date('2026-12-15T00:00:00Z'))
+    expect(await backstop()).toBe(1)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'active', store_status: 'active', plan_id: plans.big })
+  })
+
+  it('is past due when the first charge fails, as an unpaid subscription and not a lapsed trial, and active once paid', async () => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    clock = new Date(trialEnd.getTime() + 3_600_000)
+    subOf(subscriptionId).status = 'pending'
+    await tell(subscriptionId)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'past_due', store_status: 'past_due', trial_ends_at: null, store_trial_ends_at: trialEnd })
+    renew(subscriptionId, trialEnd, new Date('2026-12-15T00:00:00Z'))
+    await tell(subscriptionId)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'active', store_status: 'active', plan_id: plans.big })
+  })
+
+  it('takes another pick in its place, ending the first subscription so only one ever charges', async () => {
+    await connect(t.partnerA)
+    const first = await subscribeVia('trialOwner', plans.growth)
+    const second = await subscribeVia('trialOwner', plans.big)
+    expect(rz.calls).toContain(`cancel_now:${first}`)
+    expect(subOf(second).start_at).toBe(seconds(trialEnd))
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', plan_id: plans.growth, next_plan_id: plans.big, trial_ends_at: trialEnd, subscription_id: second })
+    await tell(first)
+    expect(await trialRow(t.storeA2)).toMatchObject({ next_plan_id: plans.big, subscription_id: second })
+  })
+
+  it('counts as converted in the partner’s figures once charged, and a trial that ended unpaid only as ended', async () => {
+    const scope = { caller: { kind: 'partner-user' as const, partnerUserId: 'pu' }, partnerId: t.partnerA }
+    const november = { from: new Date('2026-11-01T00:00:00Z'), to: new Date('2026-12-01T00:00:00Z') }
+    const october = { from: new Date('2026-10-01T00:00:00Z'), to: november.from }
+    const figures = () =>
+      withScope(db.sql, scope, async (tx) => {
+        const signups = await sumSignups(tx, t.partnerA, november, october)
+        const [month] = await selectGrowth(tx, { partnerId: t.partnerA }, november.from, november.to)
+        return { dashboard: [signups.ended, signups.converted], reports: [month?.ended, month?.converted] }
+      })
+    await connect(t.partnerA)
+    // storeA1's trial ended unpaid; storeA2's is still on.
+    expect(await figures()).toEqual({ dashboard: [1, 0], reports: [1, 0] })
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    expect(await figures()).toEqual({ dashboard: [1, 0], reports: [1, 0] })
+    clock = new Date(trialEnd.getTime() + 60_000)
+    renew(subscriptionId, trialEnd, new Date('2026-12-15T00:00:00Z'))
+    await tell(subscriptionId)
+    expect(await figures()).toEqual({ dashboard: [2, 1], reports: [2, 1] })
+
+    // A later missed payment is not a trial that ended unpaid.
+    subOf(subscriptionId).status = 'pending'
+    await tell(subscriptionId)
+    expect(await withSystemScope(db.sql, (tx) => selectStoreState(tx, t.storeA2))).toMatchObject({ status: 'past_due', trial_ends_at: null })
+    expect(await withSystemScope(db.sql, (tx) => selectStoreState(tx, t.storeA1))).toMatchObject({ status: 'past_due', trial_ends_at: expect.any(Date) as Date })
+    expect(await withSystemScope(db.sql, (tx) => selectTrialLapsed(tx, t.storeA2))).toBe(false)
+    expect(await figures()).toEqual({ dashboard: [2, 1], reports: [2, 1] })
+  })
+
+  it('counts a trial that moved to the free plan as ended when it did, not converted', async () => {
+    const scope = { caller: { kind: 'partner-user' as const, partnerUserId: 'pu' }, partnerId: t.partnerA }
+    const window = { from: new Date('2026-11-01T00:00:00Z'), to: new Date('2026-12-01T00:00:00Z') }
+    await connect(t.partnerA)
+    expect((await store(q.change, 'trialOwner', { p: plans.free, w: 'NOW' })).code).toBeUndefined()
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'active', store_trial_ends_at: clock })
+    expect(await withScope(db.sql, scope, (tx) => sumSignups(tx, t.partnerA, window, window))).toMatchObject({ ended: 2, converted: 0 })
+  })
+
+  it('goes on as an unpaid trial when AutoPay is revoked before it ends', async () => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    subOf(subscriptionId).status = 'cancelled'
+    await tell(subscriptionId)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', store_status: 'trial', next_plan_id: null, subscription_id: null, trial_ends_at: trialEnd })
+    clock = new Date(trialEnd.getTime() + 60_000)
+    await endTrials(db.sql, activityLog, clock)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'active', plan_id: plans.free })
+  })
+
+  it.each([
+    { what: 'the store closes', go: () => store(q.close, 'trialOwner'), status: 'cancelled' },
+    { what: 'it moves to the free plan instead', go: () => store(q.change, 'trialOwner', { p: plans.free, w: 'NOW' }), status: 'active' },
+  ])('never charges once $what', async ({ go, status }) => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    expect((await go()).code).toBeUndefined()
+    expect(rz.calls).toContain(`cancel_now:${subscriptionId}`)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status, store_status: status, next_plan_id: null, subscription_id: null })
+  })
+
+  it.each([
+    { what: 'closing the store', go: () => store(q.close, 'trialOwner') },
+    { what: 'moving to the free plan', go: () => store(q.change, 'trialOwner', { p: plans.free, w: 'NOW' }) },
+  ])('refuses $what once the trial has ended, until the first charge settles, so a charged plan is never cut short', async ({ go }) => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('trialOwner', plans.big)
+    const ended = new Date(clock.getTime() - 60_000)
+    await db.sql`update store_subscription set trial_ends_at = ${ended}, period_end = ${ended} where store_id = ${t.storeA2}`
+    await db.sql`update store set trial_ends_at = ${ended} where id = ${t.storeA2}`
+    expect((await go()).code).toBe('CHANGE_IN_PROGRESS')
+    expect(rz.calls).not.toContain(`cancel_now:${subscriptionId}`)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', store_status: 'trial', next_plan_id: plans.big, subscription_id: subscriptionId })
+  })
+
+  it('tells only the store’s own Owner which plan was paid for in the trial', async () => {
+    await connect(t.partnerA)
+    await subscribe(t.storeA1, t.partnerA, plans.growth, 'trial', 99_900, new Date('2026-11-01T00:00:00Z'), trialEnd)
+    const planOf = async (who: Who) => (await store('{ storeState { status trialPlan } }', who)).data?.['storeState']
+    await subscribeVia('trialOwner', plans.big)
+    expect(await planOf('trialOwner')).toEqual({ status: 'trial', trialPlan: 'Big' })
+    expect(await planOf('trialManager')).toEqual({ status: 'trial', trialPlan: null })
+    expect(await planOf('owner')).toEqual({ status: 'trial', trialPlan: null })
+    await subscribeVia('owner', plans.growth)
+    expect(await planOf('owner')).toEqual({ status: 'trial', trialPlan: 'Growth' })
+    expect(await planOf('trialOwner')).toEqual({ status: 'trial', trialPlan: 'Big' })
+  })
+
+  it('ends a subscription approved while the trial store was closing', async () => {
+    await connect(t.partnerA)
+    const started = (await store(q.start, 'trialOwner', { p: plans.big })).data?.['startPlanPayment'] as Checkout
+    const answer = authorise(started.subscriptionId)
+    await store(q.close, 'trialOwner')
+    await store(q.confirm, 'trialOwner', answer)
+    expect(rz.calls).toContain(`cancel_now:${started.subscriptionId}`)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'cancelled', subscription_id: null })
+  })
+
+  it('never cuts a trial in its last hour short: it runs on until Razorpay can take the first charge', async () => {
+    await connect(t.partnerA)
+    const soon = new Date(clock.getTime() + 10 * 60_000)
+    await db.sql`update store_subscription set trial_ends_at = ${soon}, period_end = ${soon} where store_id = ${t.storeA2}`
+    await db.sql`update store set trial_ends_at = ${soon} where id = ${t.storeA2}`
+    const later = new Date(clock.getTime() + 3_600_000)
+    const started = (await store(q.start, 'trialOwner', { p: plans.growth })).data?.['startPlanPayment'] as Checkout
+    expect(subOf(started.subscriptionId).start_at).toBe(seconds(later))
+    // The trial's end passes while the Owner is still in Checkout.
+    await endTrialUnpaid(t.storeA2, soon)
+    clock = new Date(soon.getTime() + 5 * 60_000)
+    await store(q.confirm, 'trialOwner', authorise(started.subscriptionId))
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', store_status: 'trial', trial_ends_at: later, store_trial_ends_at: later, next_plan_id: plans.growth })
+  })
+
+  it('settles from a webhook alone, even one that first comes after the charge', async () => {
+    await connect(t.partnerA)
+    const started = (await store(q.start, 'trialOwner', { p: plans.big })).data?.['startPlanPayment'] as Checkout
+    authorise(started.subscriptionId)
+    clock = new Date(trialEnd.getTime() + 60_000)
+    renew(started.subscriptionId, trialEnd, new Date('2026-12-15T00:00:00Z'))
+    expect(await tell(started.subscriptionId)).toBe('settled')
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'active', store_status: 'active', plan_id: plans.big, next_plan_id: null, trial_ends_at: null })
+  })
+
+  it('keeps its end and its pick from the partner’s console, and loses the pick with the partner’s keys', async () => {
+    await connect(t.partnerA)
+    await subscribeVia('trialOwner', plans.big)
+    const actions = createPartnerStoreActions({ sql: db.sql, caller: callerOf(t.partnerA, 'partner-owner'), facts, activity: activityLog, now: () => clock })
+    expect(await actions.extendTrial(t.storeA2, { days: 7, reason: 'Asked for longer' })).toEqual({ ok: false, reason: 'PLAN_PAID_IN_TRIAL' })
+    expect(await actions.changeStorePlan(t.storeA2, { planId: plans.free, when: 'now', reason: 'Asked for it' })).toEqual({ ok: false, reason: 'PLAN_PAID_IN_TRIAL' })
+    expect(await trialRow(t.storeA2)).toMatchObject({ trial_ends_at: trialEnd, next_plan_id: plans.big })
+    await disconnectAll()
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', next_plan_id: null, subscription_id: null })
   })
 })
 

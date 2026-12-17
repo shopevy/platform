@@ -1719,6 +1719,7 @@
       "NOT_STUCK": "Nothing is stuck: the setup is running or finished.",
       "NO_BILLING_DATE": "{name} has no billing date yet, so the change can’t wait for one. Move it now instead.",
       "PAID_BY_SUBSCRIPTION": "{name} pays for its plan by subscription, so the change can’t wait for its billing date. Move it now instead.",
+      "PLAN_PAID_IN_TRIAL": "{name} has already paid for a plan that starts when its trial ends, so its plan and trial can’t be changed until then.",
       "SAME_PLAN": "{name} is already on that plan.",
       "PLAN_NOT_LIVE": "That plan isn’t live, so no store can move to it.",
       "UNPRICED_CURRENCY": "That plan has no price in {name}’s currency yet.",

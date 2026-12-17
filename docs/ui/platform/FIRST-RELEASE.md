@@ -307,7 +307,7 @@ disabled with the reason.
 | Action | Who | Offered when | Needs | Consequence stated before confirming |
 |---|---|---|---|---|
 | **Change plan** | Owner, Admin | Not cancelled | A Live plan; **from the next billing date** or **now with proration** ("$3.33 charged today" / "credit on the next invoice"); reason | "{store} moves from Growth ($49.00 / month) to Pro ($99.00 / month), charged by Shopevy for Northstar. Its limits change to Pro's." The merchant gets an email |
-| **Extend trial** | Owner, Admin, Finance | On trial | 3, 7 or 14 days; reason | "The trial ends 30 Sep. It will end 7 Oct instead. Nothing is charged until then." |
+| **Extend trial** | Owner, Admin, Finance | On trial, with no plan paid for yet (SAAS §7.4) | 3, 7 or 14 days; reason | "The trial ends 30 Sep. It will end 7 Oct instead. Nothing is charged until then." |
 | **Add a limit override** | Owner, Admin | Not cancelled | Limit, amount, **this month only** or **until removed**; reason | "{store} gets +10 'Publish now' presses this month only. Its plan and price stay the same." |
 | **Resend owner invitation** | Owner, Admin | Always | | "{owner} ({email}) gets a new invitation to set their password. The old link stops working." |
 | **Restore** | Owner, Admin | Suspended | Reason | "Its shop takes orders again and its team can sign in and make changes. Billing restarts from today." |
@@ -1112,7 +1112,8 @@ api/README.md §2.1); a partner id in a request is not authority.
 - `extendTrial(id, days, reason)`: 3, 7 or 14 days from the later of the trial's end and now.
   `store(id).trialOffers` sends those three with the end each would give, on the server's clock, so
   the dialog shows what the API will grant (decided on #166's review).
-  A plan change scheduled for the trial's end moves with it.
+  A plan change scheduled for the trial's end moves with it. A trial whose plan the Owner has paid for is refused
+  `PLAN_PAID_IN_TRIAL`, here and on `changeStorePlan`: its provider charges on the trial's end (SAAS §7.4, #1862).
 - `addLimitOverride` and `removeLimitOverride(id, overrideId, reason)`: `stores.plan`, since
   ACCESS §5.3 has no permission of its own for overrides. A month override is for the
   current UTC month.
@@ -1138,7 +1139,8 @@ api/README.md §2.1); a partner id in a request is not authority.
 - **Comparisons are English sentences composed by the API**, as §5 requires ("94% of August so
   far, with 2 days to go", "+4% vs July", "+15% vs the 90 days before"; "up from 29% last
   month"). Conversion is the share of trials that ended in the range and became paid, `null`
-  when none ended.
+  when none ended. The store keeps when its trial ended (`store.trial_ends_at`), and it became paid when its provider
+  charges it or it is active on a paid plan billed by hand: never one that ended unpaid or moved to a free plan.
 - Each store count matches the Stores list under the filter its link applies: status,
   `created=month` (also Signups started), and `near=yes`.
 - Needs attention lists past-due stores, stuck setup (the console's step names), a domain

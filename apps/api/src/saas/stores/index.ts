@@ -14,4 +14,4 @@ export {
 } from './service'
 export { archivable, closeStore, endStripeSubscription } from './archive'
 export { reissueOwnerInvitation, storeInvitationDays } from './invitations'
-export { daysPastDue, extendTrial, transitionStore, trialDaysLeft } from './states'
+export { daysPastDue, extendTrial, reopenTrial, transitionStore, trialDaysLeft, trialLapsed } from './states'

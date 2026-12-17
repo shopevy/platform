@@ -19,6 +19,7 @@ import {
   scheduleSubscriptionMove,
   selectStoreAccount,
   selectSubscriptionForUpdate,
+  selectTrialPaid,
   type SubscriptionRow,
 } from '#db/scoped/storeAccount'
 import { partnerEndSubscription } from '#db/scoped/storeBilling'
@@ -55,7 +56,7 @@ export const storeActionAudit = {
 } as const
 
 export type StateRefusal = 'NOT_ON_TRIAL' | 'ALREADY_SUSPENDED' | 'NOT_SUSPENDED' | 'CANCELLED' | 'NOT_STUCK' | 'NO_PENDING_INVITATION'
-export type InputRefusal = 'NOT_FOUND' | 'INVALID_INPUT' | 'PLAN_NOT_LIVE' | 'SAME_PLAN' | 'UNPRICED_CURRENCY' | 'NO_BILLING_DATE' | 'PAID_BY_SUBSCRIPTION' | 'PROVIDER_UNAVAILABLE'
+export type InputRefusal = 'NOT_FOUND' | 'INVALID_INPUT' | 'PLAN_NOT_LIVE' | 'SAME_PLAN' | 'UNPRICED_CURRENCY' | 'NO_BILLING_DATE' | 'PAID_BY_SUBSCRIPTION' | 'PLAN_PAID_IN_TRIAL' | 'PROVIDER_UNAVAILABLE'
 export type StoreActionRefusal = ActionRefusal | StateRefusal | InputRefusal
 export type StoreActionResult<T = object> = ({ ok: true } & T) | { ok: false; reason: StoreActionRefusal }
 
@@ -167,6 +168,8 @@ export const createPartnerStoreActions = ({ sql, caller, facts, activity, billin
     const done = await act<{ proration: Proration; currency: string }>(storeId, 'changePlan', async (tx, store, _row, at) => {
       if (planId === store.plan_id) return { ok: false, reason: 'SAME_PLAN' }
       const sub = await selectSubscriptionForUpdate(tx, store.id)
+      // The Owner's pick is charged when the trial ends, and a move now would lose it (SAAS §7.4, #1862).
+      if (sub?.status === 'trial' && sub.paid_by_subscription) return { ok: false, reason: 'PLAN_PAID_IN_TRIAL' }
       const live = (await selectLivePlanChoices(tx, partnerId, null)).find((p) => p.id === planId)
       if (!live) return { ok: false, reason: 'PLAN_NOT_LIVE' }
       const option = (await planOptions(tx, store, sub, at)).plans.find((p) => p.id === planId)
@@ -224,6 +227,7 @@ export const createPartnerStoreActions = ({ sql, caller, facts, activity, billin
     if (!parsed.success) return Promise.resolve({ ok: false, reason: 'INVALID_INPUT' })
     const { days, reason } = parsed.data
     return act<{ trialEndsAt: Date }>(storeId, 'extendTrial', async (tx, store, _row, at) => {
+      if (await selectTrialPaid(tx, store.id)) return { ok: false, reason: 'PLAN_PAID_IN_TRIAL' }
       const trialEndsAt = trialEndAfter(store.trial_ends_at, days, at)
       // The admin console's own transition, so a guard added there holds here too.
       if (!(await extendStoreTrial(tx, store, trialEndsAt)).ok) return { ok: false, reason: 'NOT_ON_TRIAL' }

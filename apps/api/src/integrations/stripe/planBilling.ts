@@ -41,6 +41,8 @@ export interface CheckoutInput {
   customer: string
   price: SubscriptionPrice
   metadata: Record<string, string>
+  /** The subscription's trial runs until then and nothing is charged before; Stripe refuses one under 48 hours away. */
+  trialEnd?: Date | null
   successUrl: string
   cancelUrl: string
 }
@@ -66,7 +68,7 @@ export const stripePlanBilling =
       verify: async () => {
         await call(z.unknown(), 'GET', '/customers?limit=1')
       },
-      createCheckout: ({ customer, price, metadata, successUrl, cancelUrl }, idempotencyKey) =>
+      createCheckout: ({ customer, price, metadata, trialEnd, successUrl, cancelUrl }, idempotencyKey) =>
         call(sessionSchema, 'POST', '/checkout/sessions', {
           body: form({
             mode: 'subscription',
@@ -79,6 +81,7 @@ export const stripePlanBilling =
             success_url: successUrl,
             cancel_url: cancelUrl,
             metadata,
+            'subscription_data[trial_end]': trialEnd ? String(Math.floor(trialEnd.getTime() / 1000)) : undefined,
             // The subscription carries the same, which renewals and the scheduled change are read by (dunning.ts).
             ...Object.fromEntries(Object.entries(metadata).map(([k, v]) => [`subscription_data[metadata][${k}]`, v])),
           }),
