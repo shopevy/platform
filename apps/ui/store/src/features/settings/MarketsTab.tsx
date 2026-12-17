@@ -311,11 +311,13 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
       return fill(draft.id === null ? words.created : words.saved, { name: stored.name })
     })
   }
-  const remove = () =>
+  const remove = () => {
+    // The saved parent, not one picked since: it serves these countries once this market is gone.
+    const savedParent = markets.find((m) => m.id === markets.find((own) => own.id === draft.id)?.parentId)
     setAsk({
       title: fill(words.deleteTitle, { name: draft.name }),
       target: draft.name,
-      consequence: fill(words.deleteBody, { countries: formatList(draft.countries.map(countryName)) || words.theseCountries }),
+      consequence: fill(savedParent?.active ? words.deleteBodyParent : words.deleteBody, { countries: formatList(draft.countries.map(countryName)) || words.theseCountries, parent: savedParent?.name ?? '' }),
       confirmLabel: words.delete,
       danger: true,
       onConfirm: () =>
@@ -328,6 +330,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
           return fill(words.deleted, { name: draft.name })
         }),
     })
+  }
 
   return (
     <div className="df-mkt" ref={tab}>

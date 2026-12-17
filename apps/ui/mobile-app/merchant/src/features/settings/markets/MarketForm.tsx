@@ -92,7 +92,10 @@ export function MarketForm({ client, markets, loc, market, suggested, canEdit, n
 
   const where = formatList(draft.countries.map((country) => regionName(country, locale)), locale) || t('settings.markets.theseCountries')
   const subMarkets = markets.filter((other) => other.parentId === draft.id).length
-  const deleteBody = [t(market?.everywhereElse ? 'settings.markets.deleteBodyFallback' : 'settings.markets.deleteBody', { countries: where }), subMarkets > 0 ? tCount('settings.markets.deleteSubs', subMarkets) : ''].filter(Boolean).join(' ')
+  // The saved parent, not one picked since: it serves these countries once this market is gone.
+  const savedParent = markets.find((other) => other.id === market?.parentId)
+  const leaves = savedParent?.active ? t('settings.markets.deleteBodyParent', { countries: where, parent: savedParent.name }) : t(market?.everywhereElse ? 'settings.markets.deleteBodyFallback' : 'settings.markets.deleteBody', { countries: where })
+  const deleteBody = [leaves, subMarkets > 0 ? tCount('settings.markets.deleteSubs', subMarkets) : ''].filter(Boolean).join(' ')
 
   const refused = (error: unknown) => {
     // Someone else changed or deleted it: read the markets again, so the next try starts from what is saved.

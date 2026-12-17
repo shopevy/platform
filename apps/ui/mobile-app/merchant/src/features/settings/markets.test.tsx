@@ -312,6 +312,18 @@ describe('Markets', () => {
     expect(asked(calls, 'mutation DeleteMarket')[0]?.variables).toEqual({ id: 'mk-us' })
   })
 
+  it.each([
+    ['its parent’s settings when the parent is selling', true, 'Shoppers in United States get America’s settings instead. Orders already placed aren’t affected.'],
+    ['“Everywhere else” when the parent isn’t selling', false, 'Shoppers in United States get your “Everywhere else” settings instead.'],
+  ])('says deleting a sub-market leaves its shoppers with %s', async (_, active, body) => {
+    const parent = market({ id: 'mk-us', name: 'America', primary: false, active, countries: ['US'], currency: 'USD', language: 'en-US', webMode: 'path', pathPrefix: 'us' })
+    const sub = market({ id: 'mk-ny', name: 'New York', primary: false, parentId: 'mk-us', countries: ['US'], currency: 'USD', language: 'en-US', webMode: 'path', pathPrefix: 'ny' })
+    const { renderer } = await editor('mk-ny', { 'query Markets(': () => ({ markets: paged([markets[0], parent, sub]) }) })
+
+    await click(renderer, 'Delete market')
+    expect(hasText(renderer, body)).toBe(true)
+  })
+
   it('says a market that is not here is a 404, and one in a read-only store can only be looked at', async () => {
     const missing = await editor('nope')
     expect(hasText(missing.renderer, 'This page isn’t here any more')).toBe(true)
