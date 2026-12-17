@@ -16,7 +16,7 @@ import { fill, formatCount, messages, plural } from '../../messages'
 import { seasonalDatesFor } from '../collections/seasonal'
 import { offerAccessOf } from './offerAccess'
 import { offerRefusal } from './offerActions'
-import { blankDraft, draftOf, errorsOf, fitsDraft, inputOf, localOf, offerLimits, offerOf, recipes, suggestedName, type Field, type OfferDraft, type Recipe, type StoreFacts } from './offerDraft'
+import { amountOk, blankDraft, draftOf, errorsOf, fitsDraft, inputOf, localOf, offerLimits, offerOf, recipes, suggestedName, type Field, type OfferDraft, type Recipe, type StoreFacts } from './offerDraft'
 import { editorSample, editorStates } from './offerStates'
 import { OfferForm, typedMoney, type FormLists } from './OfferForm'
 import { zoneName } from '../orders/orderView'
@@ -233,7 +233,7 @@ export const OfferEditor = () => {
         : words.extras.offOrder
   const warns = [
     draft.kind === 'percent' && Number(draft.percent) > 50 && draft.type !== 'bxgy' && draft.type !== 'shipping' ? fill(words.warns.big, { percent: draft.percent, tenth: String(Math.round(Number(draft.percent) / 10)) }) : '',
-    draft.type === 'order' && draft.kind === 'fixed' && !draft.tiers.length && draft.minimum === 'none' ? fill(words.warns.noMinimum, { amount: value }) : '',
+    draft.type === 'order' && draft.kind === 'fixed' && !draft.tiers.length && draft.minimum === 'none' && amountOk(draft.amounts[facts.main] ?? '', facts.main) ? fill(words.warns.noMinimum, { amount: value }) : '',
     draft.trigger === 'code' && !draft.singleUse && !draft.endsAt && !draft.totalLimited && !draft.perCustomer ? words.warns.openCode : '',
   ].filter(Boolean)
   const will = isNew ? (startsLater && shaped.startsAt ? { key: 'scheduled' as const, text: fill(words.will.scheduled, { date: dateTimeText(shaped.startsAt, facts.timeZone) }) } : { key: 'live' as const, text: words.will.live }) : { key: statusKeyOf(offer, now), text: timeLine(offer, now, facts.timeZone) }

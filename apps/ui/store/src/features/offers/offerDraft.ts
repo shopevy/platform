@@ -563,7 +563,7 @@ export type Field = 'value' | 'targets' | 'buy' | 'get' | 'code' | 'batch' | 'na
 export const offerLimits = { ids: offerIdLimit, code: [3, 32] as const, prefix: codeBatchLimits.prefix, codeLength: [6, 16] as const, name: 120, note: 120, quantity: 99, minimum: 999, perCustomer: 1000, total: 100_000_000, batch: codeBatchLimits.count, tiers: [2, 5] as const } as const
 const codePattern = new RegExp(`^[A-Z0-9][A-Z0-9_-]{${offerLimits.code[0] - 1},${offerLimits.code[1] - 1}}$`)
 
-const amountOk = (text: string, currency: string) => {
+export const amountOk = (text: string, currency: string) => {
   const minor = minorOf(text, currency)
   return typeof minor === 'number' && minor > 0
 }
