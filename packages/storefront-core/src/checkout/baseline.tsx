@@ -14,6 +14,7 @@ import { addressDraft, useCheckout, type CheckoutStepId, type ContactField } fro
 import type { AddressField, FieldProblem } from './address'
 import { FastrrButton } from './fastrr'
 import { PlaceOrder } from './place'
+import { SavedAddressChoice } from './saved'
 
 // The baseline checkout (ARCHITECTURE §2.1 `checkout`, §3.3): core's own, in core's words and look, which a shopper gets for
 // the rest of the visit once the theme's checkout throws (CheckoutBoundary). Its classes are core's, styled below.
@@ -39,6 +40,8 @@ const css = `
 .df-bc fieldset{display:grid;gap:8px;border:0;margin:0;padding:0}
 .df-bc legend{font-weight:600;margin-bottom:8px}
 .df-bc fieldset label{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #d9dee3;border-radius:8px;font-weight:400}
+.df-bc-saved{display:grid;gap:2px;font-weight:600}
+.df-bc-saved-line{font-weight:400;color:#52606d;overflow-wrap:anywhere}
 .df-bc small{font-weight:400;color:#52606d}
 .df-bc small[role=alert],.df-bc-alert{color:#a61b1b}
 .df-bc-alert{margin:0 0 12px;padding:10px 12px;border:1px solid currentColor;border-radius:8px}
@@ -153,17 +156,23 @@ export const BaselineCheckout = () => {
       )
     }
     if (id === 'address') {
-      const draft = address ?? addressDraft(cart.shippingAddress, c.countries[0] ?? '')
       return (
-        <Form onSubmit={() => void c.saveAddress(draft, keepAddress).then(setAddressErrors)}>
-          <AddressFields value={draft} onChange={setAddress} countries={c.countries} errors={addressErrors} t={t} locale={locale} className="df-bc-fields" phoneClassName="df-bc-phone" />
-          {c.canKeepAddress && (
-            <Checkbox checked={keepAddress} onChange={setKeepAddress} className="df-bc-check">
-              {t('checkout.keepAddress')}
-            </Checkbox>
-          )}
-          <SubmitButton disabled={c.busy}>{t('checkout.continue')}</SubmitButton>
-        </Form>
+        <SavedAddressChoice checkout={c} submit={<SubmitButton disabled={c.busy}>{t('checkout.continue')}</SubmitButton>} textClassName="df-bc-saved" addressClassName="df-bc-saved-line" differentClassName="df-bc-change">
+          {(start) => {
+            const draft = address ?? addressDraft(start, c.countries[0] ?? '')
+            return (
+              <Form onSubmit={() => void c.saveAddress(draft, keepAddress).then(setAddressErrors)}>
+                <AddressFields value={draft} onChange={setAddress} countries={c.countries} errors={addressErrors} t={t} locale={locale} className="df-bc-fields" phoneClassName="df-bc-phone" />
+                {c.canKeepAddress && (
+                  <Checkbox checked={keepAddress} onChange={setKeepAddress} className="df-bc-check">
+                    {t('checkout.keepAddress')}
+                  </Checkbox>
+                )}
+                <SubmitButton disabled={c.busy}>{t('checkout.continue')}</SubmitButton>
+              </Form>
+            )
+          }}
+        </SavedAddressChoice>
       )
     }
     if (id === 'delivery') {

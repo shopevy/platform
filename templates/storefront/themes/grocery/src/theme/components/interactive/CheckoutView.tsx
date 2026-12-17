@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { clsx } from 'clsx'
-import { AddressFields, AgeConfirmation, Checkbox, Choices, CodeField, FastrrButton, Form, Link, OrderSummary, PaymentElement, PhoneField, PlaceOrder, Price, SubmitButton, TextField, addressDraft, useAccount, useCart, useCheckout, useStorefront, type AddressField, type CheckoutStepId, type DeliveryOption, type FieldProblem } from '@shopevy/storefront-core/theme'
+import { AddressFields, AgeConfirmation, Checkbox, Choices, CodeField, FastrrButton, Form, Link, OrderSummary, PaymentElement, PhoneField, PlaceOrder, Price, SavedAddressChoice, SubmitButton, TextField, addressDraft, useAccount, useCart, useCheckout, useStorefront, type AddressField, type CheckoutStepId, type DeliveryOption, type FieldProblem } from '@shopevy/storefront-core/theme'
 import { Notice } from '../Notice'
 import { PaymentMethod } from '../PaymentMethod'
 import { Retry } from './Retry'
@@ -133,19 +133,25 @@ export const CheckoutView = () => {
       )
     }
     if (id === 'address') {
-      const draft = address ?? addressDraft(cart.shippingAddress, c.countries[0] ?? '')
       return (
-        <Form className={styles.form} onSubmit={() => void c.saveAddress(draft, keepAddress).then(setAddressErrors)}>
-          <AddressFields value={draft} onChange={setAddress} countries={c.countries} errors={addressErrors} t={t} locale={locale} className={styles.fields} fieldClassName={styles.field} phoneClassName={styles.phone} />
-          {c.canKeepAddress && (
-            <Checkbox checked={keepAddress} onChange={setKeepAddress} className={accountStyles.check}>
-              {t('shop.checkout.keepAddress')}
-            </Checkbox>
-          )}
-          <SubmitButton className={shop.primary} disabled={c.busy}>
-            {t('shop.checkout.continue')}
-          </SubmitButton>
-        </Form>
+        <SavedAddressChoice checkout={c} submit={<SubmitButton className={shop.primary} disabled={c.busy}>{t('shop.checkout.continue')}</SubmitButton>} className={styles.form} choicesClassName={styles.choices} choiceClassName={clsx(styles.choiceBase, styles.chosen)} textClassName={styles.choiceText} nameClassName={styles.choiceName} addressClassName={styles.choiceNote} differentClassName={styles.change}>
+          {(start) => {
+            const draft = address ?? addressDraft(start, c.countries[0] ?? '')
+            return (
+              <Form className={styles.form} onSubmit={() => void c.saveAddress(draft, keepAddress).then(setAddressErrors)}>
+                <AddressFields value={draft} onChange={setAddress} countries={c.countries} errors={addressErrors} t={t} locale={locale} className={styles.fields} fieldClassName={styles.field} phoneClassName={styles.phone} />
+                {c.canKeepAddress && (
+                  <Checkbox checked={keepAddress} onChange={setKeepAddress} className={accountStyles.check}>
+                    {t('shop.checkout.keepAddress')}
+                  </Checkbox>
+                )}
+                <SubmitButton className={shop.primary} disabled={c.busy}>
+                  {t('shop.checkout.continue')}
+                </SubmitButton>
+              </Form>
+            )
+          }}
+        </SavedAddressChoice>
       )
     }
     if (id === 'delivery') {

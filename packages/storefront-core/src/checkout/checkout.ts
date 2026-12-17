@@ -32,10 +32,10 @@ export type PayPhase =
 
 type State = { phase: PayPhase; editing: CheckoutStepId | null; chosen: string | null; host: HTMLElement | null; busy: boolean; error: string | null; problems: string[]; instructions: string | null; soleDeliveryFailed: boolean; ageConfirmed: boolean }
 
-const optionsQuery = `query PaymentOptions { paymentOptions { provider kind instructions mode publicKey } store { markets { id countries } } }`
+const optionsQuery = `query PaymentOptions { paymentOptions { provider kind instructions mode publicKey } store { marketId markets { id countries primary } } }`
 const optionsSchema = z.object({
   paymentOptions: z.array(z.object({ provider: z.string(), kind: z.string(), instructions: z.string().nullable().optional(), mode: z.string().nullable().optional() })).nullable(),
-  store: z.object({ markets: z.array(z.object({ countries: z.array(z.string()).nullable().optional() })).nullable().optional() }).nullable().optional(),
+  store: z.object({ marketId: z.string().nullable().optional(), markets: z.array(z.object({ id: z.string().nullable().optional(), countries: z.array(z.string()).nullable().optional(), primary: z.boolean().nullable().optional() })).nullable().optional() }).nullable().optional(),
 })
 const startFields = 'providerRef publicKey accountId clientSecret sessionId redirectUrl'
 const startSchema = z.object({ providerRef: z.string(), publicKey: z.string().nullable().optional(), accountId: z.string().nullable().optional(), clientSecret: z.string().nullable().optional(), sessionId: z.string().nullable().optional(), redirectUrl: z.string().nullable().optional() }).transform((s): PaymentStart => ({ providerRef: s.providerRef, publicKey: s.publicKey ?? null, accountId: s.accountId ?? null, clientSecret: s.clientSecret ?? null, sessionId: s.sessionId ?? null, redirectUrl: s.redirectUrl ?? null }))
@@ -134,6 +134,7 @@ export type CheckoutPage = {
   saveContact: (c: { email: string; phone: string; business?: { name: string; taxId: string } | null | undefined }) => Promise<Partial<Record<ContactField, FieldProblem>>>
   /** "Buying for a business? Add GSTIN": the store is in India. */
   businessAllowed: boolean
+  /** Where the store delivers; the shopper's market's countries come first, else the primary market's, so a form starts there. */
   countries: string[]
   /** With `keep`, a signed-in shopper's account saves it too, unless it holds that place already. */
   saveAddress: (a: AddressDraft, keep?: boolean) => Promise<Partial<Record<AddressField, FieldProblem>>>
@@ -206,7 +207,12 @@ export const useCheckout = (): CheckoutPage => {
   // Asked alongside the cart, not after it: the store's ways to pay don't depend on the cart.
   const options = useShopData(mayHaveCart() ? 'paymentOptions' : null, (c) => c.query(optionsQuery, optionsSchema))
   const payments = useMemo(() => (options.data?.paymentOptions ?? []).map((o): PaymentChoice => ({ provider: o.provider, kind: o.kind, instructions: o.instructions ?? null, test: o.mode === 'test' })), [options.data])
-  const countries = useMemo(() => [...new Set((options.data?.store?.markets ?? []).flatMap((m) => m.countries ?? []))], [options.data])
+  const countries = useMemo(() => {
+    const { marketId = null, markets } = options.data?.store ?? {}
+    const all = markets ?? []
+    const here = (marketId === null ? undefined : all.find((m) => m.id === marketId)) ?? all.find((m) => m.primary)
+    return [...new Set([here, ...all].flatMap((m) => m?.countries ?? []))]
+  }, [options.data])
   const steps = stepsOf(cart, state)
   const open = steps.find((s) => s.state === 'open')?.id ?? 'review'
 
