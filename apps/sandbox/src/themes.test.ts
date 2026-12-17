@@ -335,6 +335,19 @@ describe.each(gated(keys))('the %s theme', (key) => {
     } finally {
       await away.context().close()
     }
+    // A version with no price in the shopper's currency says the same, and the others still sell (#2048).
+    const unpriced = await openProduct(browser, out, { ...kit, soldHere: true, versions: kit.versions.map((v) => (v.id === 'v0' ? { ...v, price: null } : v)) })
+    try {
+      await unpriced.goto('https://k7f3q9f2xa.webpreview.store/products/kit/v0/')
+      await unpriced.getByText('Not available in your country', { exact: true }).waitFor()
+      expect(await lines(unpriced)).toEqual([])
+      expect(await addable(unpriced)).toEqual({ add: true, buy: true })
+      await unpriced.goto('https://k7f3q9f2xa.webpreview.store/products/kit/v2/')
+      await unpriced.getByRole('button', { name: 'Add to cart' }).first().waitFor()
+      expect(await addable(unpriced)).toEqual({ add: false, buy: false })
+    } finally {
+      await unpriced.context().close()
+    }
     // A product with no options is one version: untracked, it says nothing; tracked, it says so.
     const single = (available: number | null) => productWith([], [{ values: [], inStock: available !== 0, available }])
     for (const [available, expected] of [[null, []], [4, ['In stock']], [0, ['Sold out']]] as const) {
