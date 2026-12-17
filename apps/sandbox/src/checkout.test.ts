@@ -258,6 +258,18 @@ describe.skipIf(!chrome)('the baseline checkout', () => {
     }
   })
 
+  it('shows only the message and the gift card box at the payment step when the store has no way to pay', async () => {
+    const api = engine()
+    const { context, page } = await ready({ ...api, answer: (r) => (r.query.includes('paymentOptions') ? { data: { paymentOptions: [], store: { markets: [{ id: 'm', countries: ['US'] }] } } } : api.answer(r)) })
+    try {
+      await page.getByText("This shop can't take payment right now. Try again later.").waitFor()
+      await page.getByLabel('Gift card number').waitFor()
+      expect(await page.getByRole('button', { name: 'Continue' }).count()).toBe(0)
+    } finally {
+      await context.close()
+    }
+  })
+
   it('gives a paid order its downloads, licence keys and a gift card’s recipient', async () => {
     const { context, page, errors } = await orderPage(() => ({ data: { confirmPayment: { ...placed, paymentState: 'paid', paymentMethod: 'stripe', paymentDueBy: null, lines: [{ name: 'Gift card', versionName: null, quantity: 1, unitPrice: usd(5000), lineTotal: usd(5000), gift: { recipientName: 'Asha', recipientEmail: 'asha@example.com', sendOn: null } }], downloads: [{ name: 'Pattern PDF', url: `${previewOrigin}/dl/abc`, usesLeft: 5, expiresAt: '2026-11-12T10:00:00.000Z' }], licenceKeys: [{ name: 'Font licence', key: 'AAAA-BBBB-CCCC' }] } } }))
     try {
