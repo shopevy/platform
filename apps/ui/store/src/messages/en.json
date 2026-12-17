@@ -519,6 +519,8 @@
       "pastDue": {
         "title": "Your store is view-only.",
         "body": "Your last payment didn’t go through. Everything is safe — pay to start editing again.",
+        "trialEnded": "Your free trial ended on {date}. Everything is safe — pay for a plan to start editing again.",
+        "trialEndedStaff": "The free trial ended on {date}. Everything is safe — editing starts again once the store’s owner pays for a plan.",
         "action": "Go to billing"
       },
       "trial": {
@@ -7190,6 +7192,11 @@
       "YEAR": "Yearly"
     },
     "banners": {
+      "trialEnded": {
+        "title": "Your free trial ended on {date}.",
+        "one": "Pay for {plan} to keep your shop selling.",
+        "many": "Choose a plan and pay to keep your shop selling."
+      },
       "ownDomain": {
         "until": "{host} works until {date}.",
         "paused": "{host} is paused.",
@@ -7225,7 +7232,7 @@
         "YEAR": "Not offered yearly"
       },
       "free": "Free",
-      "choose": "Choose {plan}",
+      "pay": "Pay for {plan}",
       "upgrade": "Upgrade",
       "downgrade": "Downgrade",
       "switchTo": {
@@ -7437,12 +7444,15 @@
     },
     "change": {
       "title": "Switch to {plan}",
+      "titlePay": "Pay for {plan}",
       "titleKeep": "Keep {plan}?",
       "target": "{plan} · {price}",
       "loading": "Working out what it costs…",
       "when": "When",
       "whenNow": "Now",
       "whenLater": "At the end of this period",
+      "payStart": "It starts today. You pay {today} today, then {price} {per}.",
+      "endsTrial": "Paying today ends your free trial, which otherwise runs until {date}.",
       "start": "It starts today. Charged today: {today}, then {price} {per}.",
       "now": "Today: {today} — {charge} for the rest of this period on {plan}, less {credit} unused on {current}. From {from}, {price} {per}.",
       "later": "Nothing changes until {from}. Then you move to {plan} at {price} {per}, and anything over its limits is paused — never deleted.",
@@ -7458,6 +7468,7 @@
       "changeNote": "Razorpay opens for you to approve AutoPay on the new plan, as it does for every plan change. It takes what is due today, or only checks your card or UPI when nothing is, and ends your current AutoPay.",
       "noCard": "You’ll need the card that pays for your plan first.",
       "confirm": "Switch to {plan}",
+      "confirmPay": "Pay {today}",
       "confirmKeep": "Keep {plan}",
       "cancel": "Cancel",
       "done": "You’re on {plan}.",

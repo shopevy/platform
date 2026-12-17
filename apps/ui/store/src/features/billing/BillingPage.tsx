@@ -13,7 +13,7 @@ import { refusalIn } from '../common/refusal'
 import { BillingDetailsDialog } from './BillingDetailsDialog'
 import { billingSeat } from './billingSeat'
 import { billingSample, billingStates } from './billingStates'
-import { billToLines, dayOf, invoiceCsvRows, invoiceRow, isFree, metersOf, money } from './billingView'
+import { billToLines, dayOf, invoiceCsvRows, invoiceRow, isFree, isUnpaid, metersOf, money, priceOf, trialEndedAt } from './billingView'
 import { PaymentMethodCard } from './PaymentMethodCard'
 import { PlanGrid } from './PlanGrid'
 import { openCheckout } from './razorpayCheckout'
@@ -36,7 +36,7 @@ export const BillingPage = () => {
   const router = useRouter()
   const forced = useScreenState(billingStates, harnessEnabled)
   const sample = useMemo(() => billingSample(forced), [forced])
-  const seat = useMemo(() => billingSeat(forced && { denied: forced === 'denied', readOnly: forced === 'readOnly' || forced === 'pastDue' || forced === 'closing' }, acting, state), [forced, acting, state])
+  const seat = useMemo(() => billingSeat(forced && { denied: forced === 'denied', readOnly: forced === 'readOnly' || forced === 'pastDue' || forced === 'trialEnded' || forced === 'closing' }, acting, state), [forced, acting, state])
 
   const [view, setView] = useState<View>({ kind: 'loading' })
   const [period, setPeriod] = useState<BillingInterval | null>(null)
@@ -87,6 +87,8 @@ export const BillingPage = () => {
 
   const read = view.kind === 'ready' ? view.read : null
   const sub = read?.subscription ?? null
+  const unpaid = Boolean(read && sub && isUnpaid(sub, read.payments))
+  const trialEnded = sub && trialEndedAt(sub)
   const free = read?.plans.find((p) => isFree(p) && !p.current)
   const shown = period ?? sub?.interval ?? 'MONTH'
 
@@ -107,8 +109,8 @@ export const BillingPage = () => {
   const pick = async (plan: CataloguePlan, thenKeep = false) => {
     if (!sub) return
     setNotice(null)
-    if (plan.current && sub.scheduled && sub.interval === shown) return openChange({ plan, interval: shown, keep: sub.scheduled.plan.name })
-    if (sample) return openChange({ plan, interval: shown, quotes: sampleQuotes(plan, shown, sub), thenKeep })
+    if (plan.current && sub.scheduled && sub.interval === shown && !unpaid) return openChange({ plan, interval: shown, keep: sub.scheduled.plan.name })
+    if (sample) return openChange({ plan, interval: shown, quotes: sampleQuotes(plan, shown, sub, unpaid), thenKeep })
     setPending(plan.id)
     try {
       const quotes: Partial<Record<PlanChangeWhen, PlanChangeQuote>> = {}
@@ -230,7 +232,12 @@ export const BillingPage = () => {
           </div>
         )}
       </div>
-      {seat.readOnly && <p className="df-billing-readonly">{words.readOnly}</p>}
+      {seat.readOnly && !(trialEnded && canChange) && <p className="df-billing-readonly">{words.readOnly}</p>}
+      {read && trialEnded && canChange && (
+        <Strip tone="warning">
+          <strong>{fill(words.banners.trialEnded.title, { date: dayOf(trialEnded) })}</strong> {trialEndedBody(read.plans)}
+        </Strip>
+      )}
       {sub?.cancelAt && (
         <Strip
           tone="warning"
@@ -277,7 +284,7 @@ export const BillingPage = () => {
       {read && !sub && <EmptyState title={words.noPlan.title} body={words.noPlan.body} />}
       {read && sub && (
         <>
-          <PlanGrid plans={read.plans} sub={sub} interval={shown} canChange={canChange} pending={pending} onPick={(plan) => void pick(plan)} />
+          <PlanGrid plans={read.plans} sub={sub} unpaid={unpaid} interval={shown} canChange={canChange} pending={pending} onPick={(plan) => void pick(plan)} />
           {sub.status === 'trial' && free && (
             <Link className="df-billing-link" to="/billing/keep" search={(prev) => harnessSearch(prev)}>
               {fill(words.plans.keepLink, { plan: free.name })}
@@ -301,7 +308,7 @@ export const BillingPage = () => {
         </>
       )}
       {change && sub && (
-        <ChangeDialog change={change} sub={sub} checkout={sub.collectedBy === 'partner' && payments?.available ? checkoutOf(payments) : null} busy={busy} error={changeError} onConfirm={confirmChange} onCancel={() => openChange(null)} />
+        <ChangeDialog change={change} sub={sub} unpaid={unpaid} checkout={sub.collectedBy === 'partner' && payments?.available ? checkoutOf(payments) : null} busy={busy} error={changeError} onConfirm={confirmChange} onCancel={() => openChange(null)} />
       )}
       {editing && read && <BillingDetailsDialog details={read.details} store={read.store} sample={Boolean(sample)} onSaved={savedDetails} onCancel={() => setEditing(false)} />}
       {closing && sub && (
@@ -318,11 +325,18 @@ const changedToast = (after: Subscription, change: Change): string => {
   return fill(words.change.done, { plan: after.plan.name })
 }
 
+/** After the trial: the one paid plan by name, or a choice of them (#1862). */
+const trialEndedBody = (plans: readonly CataloguePlan[]): string => {
+  const payable = plans.filter((p) => !isFree(p) && (priceOf(p, 'MONTH') || priceOf(p, 'YEAR')))
+  const only = payable.length === 1 ? payable[0] : undefined
+  return only ? fill(words.banners.trialEnded.one, { plan: only.name }) : words.banners.trialEnded.many
+}
+
 /** The harness's quote: the dialog's words without asking the API. */
-const sampleQuotes = (plan: CataloguePlan, interval: BillingInterval, sub: Subscription): Partial<Record<PlanChangeWhen, PlanChangeQuote>> => {
+const sampleQuotes = (plan: CataloguePlan, interval: BillingInterval, sub: Subscription, unpaid: boolean): Partial<Record<PlanChangeWhen, PlanChangeQuote>> => {
   const price = (interval === 'YEAR' ? plan.yearly : plan.monthly) ?? sub.price
   const zero = { amount: '0', currency: price.currency }
-  return sub.status === 'trial'
+  return unpaid
     ? { NOW: { offered: ['NOW'], charge: price, credit: zero, today: price, from: new Date().toISOString(), nextPrice: price } }
     : { PERIOD_END: { offered: ['PERIOD_END'], charge: zero, credit: zero, today: zero, from: sub.periodEnd, nextPrice: price } }
 }
@@ -332,7 +346,7 @@ const sampleQuotes = (plan: CataloguePlan, interval: BillingInterval, sub: Subsc
 type CheckoutKind = 'first' | 'change' | 'stripe' | null
 const checkoutOf = (p: PlanPayments): CheckoutKind => (p.provider === 'stripe' ? (p.subscribed ? null : 'stripe') : p.subscribed ? 'change' : 'first')
 
-const ChangeDialog = ({ change, sub, checkout, busy, error, onConfirm, onCancel }: { change: Change; sub: Subscription; checkout: CheckoutKind; busy: boolean; error: string | null; onConfirm: (when: PlanChangeWhen, pay: boolean) => void; onCancel: () => void }) => {
+const ChangeDialog = ({ change, sub, unpaid, checkout, busy, error, onConfirm, onCancel }: { change: Change; sub: Subscription; unpaid: boolean; checkout: CheckoutKind; busy: boolean; error: string | null; onConfirm: (when: PlanChangeWhen, pay: boolean) => void; onCancel: () => void }) => {
   const w = words.change
   const per = w.per[change.interval]
   if ('keep' in change)
@@ -353,11 +367,14 @@ const ChangeDialog = ({ change, sub, checkout, busy, error, onConfirm, onCancel 
     )
   const ways = (['NOW', 'PERIOD_END'] as const).filter((when) => change.quotes[when])
   const first = ways[0] ?? 'NOW'
+  const due = change.quotes[first]?.today
+  const paying = unpaid && due !== undefined && due.amount !== '0' ? due : null
   const consequence = (when: PlanChangeWhen) => {
     const q = change.quotes[when]
     if (!q) return ''
     const price = money(q.nextPrice)
     if (when === 'PERIOD_END') return fill(w.later, { from: dayOf(q.from), plan: change.plan.name, price, per })
+    if (paying) return fill(w.payStart, { today: money(q.today), price, per })
     if (q.credit.amount === '0' && q.charge.amount === q.today.amount) return fill(w.start, { today: money(q.today), price, per })
     return fill(w.now, { today: money(q.today), charge: money(q.charge), plan: change.plan.name, credit: money(q.credit), current: sub.plan.name, from: dayOf(q.from), price, per })
   }
@@ -372,11 +389,15 @@ const ChangeDialog = ({ change, sub, checkout, busy, error, onConfirm, onCancel 
   return (
     <ConfirmDialog
       open
-      title={fill(w.title, { plan: change.plan.name })}
+      title={fill(paying ? w.titlePay : w.title, { plan: change.plan.name })}
       target={fill(w.target, { plan: change.plan.name, price: nextPrice ? `${money(nextPrice)} ${per}` : '' })}
       consequence={(_, picks) => consequence(ways.find((when) => when === picks['when']) ?? first)}
-      notes={payWith(first) ? [w.tax, payNote] : [w.tax]}
-      confirmLabel={fill(w.confirm, { plan: change.plan.name })}
+      notes={[
+        ...(paying && sub.status === 'trial' && sub.trialEndsAt ? [fill(w.endsTrial, { date: dayOf(sub.trialEndsAt) })] : []),
+        w.tax,
+        ...(payWith(first) ? [payNote] : []),
+      ]}
+      confirmLabel={paying ? fill(w.confirmPay, { today: money(paying) }) : fill(w.confirm, { plan: change.plan.name })}
       cancelLabel={w.cancel}
       choices={[
         ...(ways.length > 1 ? [{ key: 'when', label: w.when, options: ways.map((when) => ({ value: when, label: when === 'NOW' ? w.whenNow : w.whenLater })), initial: first, error: () => null }] : []),

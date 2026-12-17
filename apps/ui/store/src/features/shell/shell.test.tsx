@@ -93,6 +93,12 @@ describe('the shell’s banners', () => {
     expect(text(await banners(owner, pastDue))).toContain('Your store is view-only.')
     expect(await banners(owner, pastDue)).toContain('href="/billing"')
     expect(await banners(manager, pastDue)).not.toContain('href="/billing"')
+    const trialEnded = text(await banners(owner, { ...pastDue, trialEndsAt: '2026-10-20T00:00:00.000Z' }))
+    expect(trialEnded).toContain('Your free trial ended on Oct 20, 2026.')
+    expect(trialEnded).not.toContain('last payment')
+    const managers = text(await banners(manager, { ...pastDue, trialEndsAt: '2026-10-20T00:00:00.000Z' }))
+    expect(managers).toContain('once the store’s owner pays for a plan.')
+    expect(managers).not.toContain('pay for a plan to start')
   })
 
   const session = (over: Partial<NonNullable<StoreState['support']>> = {}) => ({ partnerName: 'Northstar Commerce', agentFirstName: 'Priya', endsAt: new Date(Date.now() + 28 * 60_000).toISOString(), sessionId: 'ss1', access: 'read' as const, allowedBy: null, writeRequest: null, extendable: null, ...over })
