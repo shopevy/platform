@@ -198,7 +198,7 @@ every store on this device"). On a phone the menu is a drawer behind a button.
 | **Trial** | Store in Trial | "Free trial · N days left. You have everything in {plan}. No card needed." → Choose a plan (Owner) |
 | **Trial ends tomorrow / ended** | Day 9 · after `trial_ends_at` | Ended drops to the free plan and pauses what is over its limits → **Choose what to keep** (`PortalKeep`, SAAS §6.2) |
 | **Plan changed by the partner** | A partner's Change plan made now (#1942) | Owners only: "Your store is now on the {plan} plan." with what is newly included or raised, what is lower, and what was paused to fit it → **Choose what to keep** when something was, and **Dismiss**, which hides it for every Owner until the next change. Warning when something was paused, else info, as the trial banners (`storeState.planNotice`, `dismissPlanNotice`) |
-| **Past due** | Billing webhook | **Read-only everywhere**: every save disabled with the reason, sign-in and reads keep working, the Owner gets "Pay the overdue invoice" (SAAS §4.2) |
+| **Past due** | Billing webhook | **Read-only everywhere**: every save disabled with the reason, sign-in and reads keep working, the Owner gets "Pay the overdue invoice" (SAAS §4.2). After a trial that ended unpaid it says when the trial ended, not that a payment failed (#1862) |
 | **Suspended / cancelled** | SAAS §4.2 | Suspended: sign-in shows why and **the partner's** support contact. Cancelled: read-only until the period ends, then export only |
 | **Provisioning** | Steps 4–8 of SAAS §5 still running | "Setting up your storefront…" with the real step; Storefront and Settings open when done |
 | **Import running** | An import job | A banner with progress on every screen; leaving the page never stops it |
@@ -1159,8 +1159,12 @@ card. A plan change reads `planChangeQuote` first, `NOW` and, where offered, `PE
 charge, the credit, the date and the next price before `changePlan`; a refusal stays in the dialog. A support session
 reads and changes nothing; while past due the Owner may still choose a plan. Decided here:
 - **Prices are the API's, as charged**: the yearly price reads "/year", never split into months, and the switch claims
-  no saving (ui/README §3). The cards run cheapest first, and the button's words (Upgrade, Downgrade; in the trial,
-  "Choose {plan}" on the trial's own plan) follow the API's ranking by monthly price; when it happens is the quote's.
+  no saving (ui/README §3). The cards run cheapest first, and the button's words (Upgrade, Downgrade)
+  follow the API's ranking by monthly price; when it happens is the quote's.
+- **A store not on a paid plan pays, it never switches** (#1862): in the trial, after it, on a free plan, or past due with
+  no subscription, every paid plan's button and the dialog's title say "Pay for {plan}", and the dialog's button
+  "Pay {amount}". In the trial the dialog also says paying today ends it, and until when it otherwise runs. After a trial
+  that ended unpaid, Billing says "Your free trial ended on {date}." with the one plan to pay for, or to choose one.
 - **A plan's card leads with products, staff, markets and bandwidth**, as the prototype's do, and "What each plan
   includes" lists every value the plan carries in the API's order (decided on #337), a choice by name and a monthly
   quota "a month". A usage row whose limit is 0 with nothing used is a feature the plan leaves out, not a meter.

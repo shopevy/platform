@@ -1,6 +1,6 @@
 import { formatMoney, moneyText } from '@dripfunnel/shared/format'
 import type { ApiMoney } from '../../api/orders'
-import type { BillingDetails, BillingInterval, CataloguePlan, Invoice, PlanValue, Subscription, Usage } from '../../api/billing'
+import type { BillingDetails, BillingInterval, CataloguePlan, Invoice, PlanPayments, PlanValue, Subscription, Usage } from '../../api/billing'
 import { fill, formatCount, formatDay, locale, messages, plural } from '../../messages'
 
 // What the Billing screen says about the API's plan, usage and invoices (PortalBilling); nothing here prices anything.
@@ -18,6 +18,13 @@ const isZero = (m: ApiMoney | null) => m === null || Number(m.amount) === 0
 
 /** A plan that costs nothing either way: what "Move to Free" moves to (FIRST-RELEASE §16). */
 export const isFree = (plan: CataloguePlan): boolean => isZero(plan.monthly) && isZero(plan.yearly)
+
+/** When the free trial ended with nothing paid: the API keeps the date only until a plan is paid for (SAAS §4.2). */
+export const trialEndedAt = (sub: Subscription): string | null => (sub.status === 'past_due' ? sub.trialEndsAt : null)
+
+/** Not on a paid plan yet, so a paid one is paid for, never switched to (#1862): in or after the trial, on a free plan, or past due with no subscription. */
+export const isUnpaid = (sub: Subscription, payments: PlanPayments): boolean =>
+  sub.status === 'trial' || isZero(sub.price) || trialEndedAt(sub) !== null || (sub.status === 'past_due' && sub.collectedBy === 'partner' && !payments.subscribed)
 
 /** The API's own ranking (SAAS §7.2): the monthly price, or a twelfth of the yearly. The cards' order and buttons follow it. */
 const rankOf = (plan: CataloguePlan): number => (plan.monthly ? Number(plan.monthly.amount) : plan.yearly ? Number(plan.yearly.amount) / 12 : 0)

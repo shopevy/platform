@@ -299,6 +299,11 @@ const subscribeVia = async (who: Who, planId: string) => {
 const subRow = async (storeId: string) =>
   (await db.sql<{ status: string; plan_id: string; period_end: Date; stripe_subscription_id: string | null; stripe_customer_id: string | null; stripe_mode: string | null; payment_method_last4: string | null; next_plan_id: string | null; cancel_at: Date | null }[]>`
     select status, plan_id, period_end, stripe_subscription_id, stripe_customer_id, stripe_mode, payment_method_last4, next_plan_id, cancel_at from store_subscription where store_id = ${storeId}`)[0]
+/** The trial ended two days ago with nothing paid: the store is past due (SAAS §4.2). */
+const endTrialUnpaid = async (storeId: string, endedAt = new Date(clock.getTime() - 2 * day)) => {
+  await db.sql`update store_subscription set status = 'past_due', trial_ends_at = ${endedAt}, period_end = ${endedAt} where store_id = ${storeId}`
+  await db.sql`update store set status = 'past_due', past_due_since = ${endedAt} where id = ${storeId}`
+}
 const storeStatus = async (storeId: string) => (await db.sql<{ status: string }[]>`select status from store where id = ${storeId}`)[0]?.status
 const invoiceCount = async (storeId: string) => (await db.sql`select 1 from invoice where store_id = ${storeId}`).length
 
@@ -524,6 +529,16 @@ describe('the first payment', () => {
     expect((await store(q.payments, 'trialOwner')).data?.['planPayments']).toEqual({ available: true, provider: 'stripe', mode: 'test', subscribed: true })
     // Once subscribed, a paid plan is a change, never a second Checkout.
     expect((await store(q.start, 'trialOwner', { p: plans.big })).code).toBe('INVALID_INPUT')
+  })
+
+  it('takes the payment after the trial ended unpaid, starting today with no new trial (#1862)', async () => {
+    await connect(t.partnerA)
+    await endTrialUnpaid(t.storeA2)
+    const subscriptionId = await subscribeVia('trialOwner', plans.growth)
+    expect(await subRow(t.storeA2)).toMatchObject({ status: 'active', plan_id: plans.growth, stripe_subscription_id: subscriptionId })
+    expect(await db.sql`select trial_ends_at from store_subscription where store_id = ${t.storeA2}`).toEqual([{ trial_ends_at: null }])
+    expect(await storeStatus(t.storeA2)).toBe('active')
+    expect(await invoiceCount(t.storeA2)).toBe(1)
   })
 
   it('settles once, whether the return, a repeated return or the webhook reports it first', async () => {

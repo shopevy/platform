@@ -3,7 +3,7 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import type { Brand } from '../../api/brand'
 import { supportContact } from '../../brand/current'
 import type { Acting, StoreState } from '../../api/shell'
-import { fill, formatCount, messages, plural } from '../../messages'
+import { fill, formatCount, formatDay, messages, plural } from '../../messages'
 import type { Seat } from '../../nav'
 import { useOnline } from '../common/online'
 import { isRunning, useImportRun } from '../imports/importRun'
@@ -44,7 +44,7 @@ export const StoreBanners = ({ seat, acting, state, brand, inSupport = false }: 
       )}
       {state?.status === 'past_due' && (
         <Strip tone="warning" action={owner ? <Link className="df-strip-button" to="/billing">{words.pastDue.action}</Link> : undefined}>
-          <Said title={words.pastDue.title} body={words.pastDue.body} />
+          <Said title={words.pastDue.title} body={state.trialEndsAt ? fill(words.pastDue.trialEnded, { date: formatDay(state.trialEndsAt.slice(0, 10)) }) : words.pastDue.body} />
         </Strip>
       )}
       {owner && days !== null && days > 1 && (

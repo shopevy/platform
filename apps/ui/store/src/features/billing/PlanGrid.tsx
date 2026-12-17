@@ -9,14 +9,16 @@ const includes = messages.billing.includes
 type Action = { label: string; primary: boolean } | null
 
 /** The button a plan's card offers; the API decides what the change is and refuses what it can't be. */
-const actionOf = (plan: CataloguePlan, sub: Subscription, interval: BillingInterval, current: CataloguePlan | undefined): Action => {
+const actionOf = (plan: CataloguePlan, sub: Subscription, unpaid: boolean, interval: BillingInterval, current: CataloguePlan | undefined): Action => {
   if (!priceOf(plan, interval) || isFree(plan)) return null
-  if (plan.current && sub.status === 'trial') return { label: fill(words.choose, { plan: plan.name }), primary: true }
+  const pay = { label: fill(words.pay, { plan: plan.name }), primary: true }
+  if (plan.current && unpaid) return pay
   if (plan.current) {
     if (interval !== sub.interval) return { label: words.switchTo[interval], primary: interval === 'YEAR' }
     return sub.scheduled ? { label: fill(words.keep, { plan: plan.name }), primary: true } : null
   }
   if (sub.scheduled?.plan.id === plan.id && sub.scheduled.interval === interval) return null
+  if (unpaid) return pay
   return isUpgrade(plan, current) ? { label: words.upgrade, primary: true } : { label: words.downgrade, primary: false }
 }
 
@@ -29,6 +31,8 @@ const tagOf = (plan: CataloguePlan, sub: Subscription): { text: string; current:
 export interface PlanGridProps {
   plans: readonly CataloguePlan[]
   sub: Subscription
+  /** Not on a paid plan yet: every paid plan's button pays for it. */
+  unpaid: boolean
   interval: BillingInterval
   canChange: boolean
   /** The plan whose quote is being read. */
@@ -49,7 +53,7 @@ export const PlanGrid = ({ plans: unsorted, sub, interval, canChange, pending, o
         {plans.map((plan) => {
           const price = priceOf(plan, interval)
           const tag = tagOf(plan, sub)
-          const action = canChange ? actionOf(plan, sub, interval, current) : null
+          const action = canChange ? actionOf(plan, sub, unpaid, interval, current) : null
           return (
             <article key={plan.id} className={plan.current ? 'df-billing-plan df-billing-plan--current' : 'df-billing-plan'} aria-label={plan.name}>
               <div className="df-billing-plan-head">

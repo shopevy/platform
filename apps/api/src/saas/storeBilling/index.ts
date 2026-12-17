@@ -171,8 +171,10 @@ const rankOf = (prices: Prices, currency: string, fallback: number): number => {
   return p?.monthly ?? (p?.yearly != null ? Math.round(p.yearly / 12) : fallback)
 }
 
-// A partner's own billing has no Stripe subscription: out of the trial, its plan is a paid one (#1744).
-const paidOf = (sub: BillingSubscriptionRow) => sub.status !== 'trial' && (sub.stripe_subscription_id !== null || sub.billing_mode === 'own')
+// A plan the partner bills by hand has no subscription and is a paid one (#1744), unless the store is past due: nothing
+// pays for it, so it makes its first payment (SAAS §4.2, §6.3; #1862).
+const paidOf = (sub: BillingSubscriptionRow) =>
+  sub.status !== 'trial' && (sub.stripe_subscription_id !== null || (sub.billing_mode === 'own' && (sub.razorpay_subscription_id !== null || sub.store_status !== 'past_due')))
 
 const subscriptionDto = (s: BillingSubscriptionRow) => ({
   plan: { id: s.plan_id, name: s.plan_name },
@@ -389,7 +391,7 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
       // The partner moved this currency to the other provider; the move ends the old subscription first (SAAS §7.6).
       if (sub.billing_mode === 'own' && (provider === 'stripe' ? sub.razorpay_subscription_id !== null : onPartnerStripe(sub))) return refused('CHANGE_IN_PROGRESS')
       if (sub.status === 'cancelled' || sub.cancel_at) return refused('CANCELLED')
-      // Read-only, the only plan change is the one that pays: a trial that ended with no plan choosing one (SAAS §4.2).
+      // Read-only, the only plan change is the one that pays: a store no subscription pays for choosing a plan (SAAS §4.2).
       if (sub.store_status === 'past_due' && paidOf(sub)) return refused('READ_ONLY')
       const plan = await selectLivePlan(tx, partnerId, planId)
       if (!plan) return refused('PLAN_NOT_LIVE')

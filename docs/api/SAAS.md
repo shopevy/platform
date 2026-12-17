@@ -755,7 +755,8 @@ charged it from the cron (Razorpay's on-demand Recurring Payments API) is kept i
   and sets up AutoPay. UPI AutoPay only for a charge under ₹15,000 (Razorpay's rule for Subscriptions); a card always.
   Nothing the browser says is taken as paid: Checkout's signature (`payment|subscription`) is checked and the subscription
   read back first; then the plan applies from the period Razorpay started, and the store's subscription and customer ids are
-  kept.
+  kept. A store past due with no subscription (a trial that ended unpaid, §4.2, or a scheduled move, §6.3) makes its first
+  payment the same way, on any plan, from today and with no new trial (#1862); on Stripe too (§7.5).
 - **Renewals and failures are Razorpay's.** Razorpay charges each period, sends the pre-debit notice and retries. The
   platform follows: a new period it charged moves the store's period on (one `store_plan_charge` per period), a `pending` or
   `halted` subscription makes the store past due (§7.3's 14 days then apply), and paid again it is active. **A reminder
