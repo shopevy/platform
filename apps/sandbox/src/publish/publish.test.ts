@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, type Browser, type Page } from 'playwright-core'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { catalogueSnapshotSchema, type CatalogueSnapshot, type GateReport } from '@shopevy/storefront-core/guard'
+import { catalogueSnapshotSchema, pageBudgets, type CatalogueSnapshot, type GateReport } from '@shopevy/storefront-core/guard'
 import { buildRuntime } from '../runtime/build'
 import { buildSite } from './build'
 import { browserMetrics, checkSite, difference, type LoadMetrics } from './check'
@@ -53,6 +53,14 @@ const catalogueSnapshot = catalogueSnapshotSchema.parse({
     collections: [{ slug: 'summer' }],
   },
 })
+
+// The smallest well-formed WebP, 4 by 3: the validator reads its structure before anything builds.
+const webp = Buffer.from([...Buffer.from('RIFF'), 18, 0, 0, 0, ...Buffer.from('WEBPVP8L'), 5, 0, 0, 0, 0x2f, 0x03, 0x80, 0x00, 0x00, 0])
+const picturedHome = readFileSync(join(baselineDir, 'src/theme/pages/HomePage.tsx'), 'utf8')
+  .replace('import { useStorefront }', 'import { ThemeImage, useStorefront }')
+  .replace(/<\/Shell>/, "  <ThemeImage src=\"haldi-home.webp\" alt={t('pages.home.title')} ratio={1.5} />\n    </Shell>")
+/** The baseline theme with a picture of its own on the home page. */
+const pictured = { 'src/theme/media/haldi-home.webp': webp, 'src/theme/pages/HomePage.tsx': picturedHome }
 
 /** A live store's: its pages load their JS and CSS from the asset host. */
 const hosted = catalogueSnapshotSchema.parse({ ...snapshot, csp: { ...snapshot.csp, assetOrigin: 'https://sf-assets.example.com', portalOrigin: 'https://store.partner-a.example' }, assetBase: 'https://sf-assets.example.com/stores/s1/builds/b1/assets/' })
@@ -148,12 +156,7 @@ describe('step build', () => {
   })
 
   it('ships a pushed theme image to the build’s assets and names it in the page as hydration will (#1405)', async () => {
-    // The smallest well-formed WebP, 4 by 3: the validator reads its structure before anything builds.
-    const webp = Buffer.from([...Buffer.from('RIFF'), 18, 0, 0, 0, ...Buffer.from('WEBPVP8L'), 5, 0, 0, 0, 0x2f, 0x03, 0x80, 0x00, 0x00, 0])
-    const home = readFileSync(join(baselineDir, 'src/theme/pages/HomePage.tsx'), 'utf8')
-      .replace('import { useStorefront }', 'import { ThemeImage, useStorefront }')
-      .replace(/<\/Shell>/, "  <ThemeImage src=\"haldi-home.webp\" alt={t('pages.home.title')} ratio={1.5} />\n    </Shell>")
-    const source = await sourceOf('theme-image', { 'src/theme/media/haldi-home.webp': webp, 'src/theme/pages/HomePage.tsx': home })
+    const source = await sourceOf('theme-image', pictured)
     for (const [name, s] of [['theme-image-own', snapshot], ['theme-image-hosted', hosted]] as const) {
       writeFileSync(join(root, `${name}.json`), JSON.stringify(s))
       await cli(['build', ...stepArgs(source, join(root, `${name}.json`)), '--out', join(root, name)])
@@ -528,6 +531,25 @@ describe.skipIf(!chrome)('step check', () => {
     cpSync(join(out, 'site'), live, { recursive: true })
     const { report } = await checkSite({ site: join(out, 'site'), out, live, snapshot: hosted, theme, strictLook: true, browser })
     expect(report.checks.find((c) => c.name === 'visual-diff')).toEqual({ name: 'visual-diff', passed: true })
+  })
+
+  it('answers a resized picture itself on the built and the live site, and never loads its original (#2053)', async () => {
+    const source = await sourceOf('resized', pictured)
+    const out = join(root, 'resized-built')
+    const theme = await checkout(source.bundle, source.commit, join(root, 'resized-src'))
+    await buildSite({ repo: join(root, 'resized-src'), theme, snapshot: hosted, runtimeDir: runtime, out, work: join(root, 'resized-work') })
+    // An original over the page weight budget on its own, and black: loading it fails the budgets or the visual diff.
+    const page = await browser.newPage({ viewport: { width: 40, height: 40 } })
+    await page.setContent('<body style="background:#000"></body>')
+    const original = Buffer.concat([await page.screenshot(), Buffer.alloc(pageBudgets.pageBytes)])
+    await page.close()
+    const copy = readdirSync(join(out, 'site/assets')).find((f) => /^media-[0-9a-f]{16}\.webp$/.test(f))
+    if (!copy) throw new Error('The build has no copy of the theme’s picture.')
+    writeFileSync(join(out, 'site/assets', copy), original)
+    const live = join(root, 'resized-live')
+    cpSync(join(out, 'site'), live, { recursive: true })
+    const { report } = await checkSite({ site: join(out, 'site'), out, live, snapshot: hosted, theme, strictLook: true, browser, metrics: steady(() => 20) })
+    expect(report.checks.filter((c) => !c.passed)).toEqual([])
   })
 
   it('counts every pixel when two screenshots differ in size', async () => {
