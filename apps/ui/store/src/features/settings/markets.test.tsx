@@ -510,6 +510,28 @@ describe('markets', () => {
     expect(list().queryByText('UAE')).toBeNull()
   })
 
+  it('delete a sub-market saying its shoppers get its saved parent’s settings', async () => {
+    const texas = market({ id: 'tx', name: 'Texas', parentId: 'us', countries: ['US'], currency: 'USD', language: 'en-US', webMode: 'path', pathPrefix: 'tx' })
+    api.loadAllMarkets.mockResolvedValue([india, { ...us, name: 'America' }, texas, gulf])
+    await show()
+    open('Texas')
+    fireEvent.change(screen.getByLabelText(w.parent), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: w.delete }))
+    expect(dialog().getByText('Shoppers in United States get America’s settings instead. Orders already placed aren’t affected.')).toBeTruthy()
+  })
+
+  it.each<[string, Partial<Market>]>([
+    ['isn’t selling', { active: false }],
+    ['has no web address of its own', { active: true, webMode: 'main', pathPrefix: null }],
+  ])('delete a sub-market whose parent %s saying its shoppers get “Everywhere else”', async (_, parent) => {
+    const dubai = market({ id: 'du', name: 'Dubai', parentId: 'ae', countries: ['AE'], currency: 'AED', webMode: 'path', pathPrefix: 'du' })
+    api.loadAllMarkets.mockResolvedValue([india, us, { ...gulf, ...parent }, dubai])
+    await show()
+    open('Dubai')
+    fireEvent.click(screen.getByRole('button', { name: w.delete }))
+    expect(dialog().getByText(/Shoppers in United Arab Emirates get your “Everywhere else” settings instead/)).toBeTruthy()
+  })
+
   it('saves a sub-market after its parent is deleted at the revision the API moved it to', async () => {
     const texas = market({ id: 'tx', name: 'Texas', parentId: 'us', countries: ['US'], currency: 'USD', language: 'en-US', webMode: 'path', pathPrefix: 'tx', revision: 2 })
     api.loadAllMarkets.mockResolvedValue([india, { ...us, everywhereElse: false }, texas, gulf])

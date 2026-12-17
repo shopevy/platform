@@ -311,11 +311,14 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
       return fill(draft.id === null ? words.created : words.saved, { name: stored.name })
     })
   }
-  const remove = () =>
+  const remove = () => {
+    // The saved parent, not one picked since. It serves these countries next only if it sells and shoppers can reach it (LIVE-SHOP.md §5 step 4).
+    const savedParent = markets.find((m) => m.id === markets.find((own) => own.id === draft.id)?.parentId)
+    const parentServes = savedParent?.active && (savedParent.primary || savedParent.webMode === 'path')
     setAsk({
       title: fill(words.deleteTitle, { name: draft.name }),
       target: draft.name,
-      consequence: fill(words.deleteBody, { countries: formatList(draft.countries.map(countryName)) || words.theseCountries }),
+      consequence: fill(parentServes ? words.deleteBodyParent : words.deleteBody, { countries: formatList(draft.countries.map(countryName)) || words.theseCountries, parent: savedParent?.name ?? '' }),
       confirmLabel: words.delete,
       danger: true,
       onConfirm: () =>
@@ -328,6 +331,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
           return fill(words.deleted, { name: draft.name })
         }),
     })
+  }
 
   return (
     <div className="df-mkt" ref={tab}>
