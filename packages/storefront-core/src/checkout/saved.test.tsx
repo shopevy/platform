@@ -150,11 +150,11 @@ describe('the saved address at checkout (#2037)', () => {
   })
 
   it('shows no form that would be swapped away while the account loads', async () => {
-    const account = later<void>()
+    const account = later<null>()
     engine({ saved: [home], account: account.promise })
     await show()
     expect(screen.queryByLabelText('Country *')).toBeNull()
-    account.settle()
+    account.settle(null)
     await settle()
     expect(saved()?.checked).toBe(true)
   })
