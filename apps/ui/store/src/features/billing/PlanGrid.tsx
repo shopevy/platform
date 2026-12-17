@@ -41,7 +41,7 @@ export interface PlanGridProps {
 }
 
 /** The partner's plans, cheapest first, each with its price for the period shown and its limits (decided on #337: plans show their limits and quotas). */
-export const PlanGrid = ({ plans: unsorted, sub, interval, canChange, pending, onPick }: PlanGridProps) => {
+export const PlanGrid = ({ plans: unsorted, sub, unpaid, interval, canChange, pending, onPick }: PlanGridProps) => {
   const [open, setOpen] = useState(false)
   const tableId = useId()
   const plans = byPrice(unsorted)
