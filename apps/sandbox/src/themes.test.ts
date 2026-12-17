@@ -68,6 +68,8 @@ const snapshot: CatalogueSnapshot = catalogueSnapshotSchema.parse({
   posts: [{ path: '/blog/why-linen', title: 'Why we work in linen', seoTitle: null, seoDescription: null, author: null, publishedAt: '2026-10-01T10:00:00.000Z', image: null }],
   assetBase: null,
 })
+// As a deployed store publishes: a picture the gate can't resize falls back to its original on the asset host (#2041).
+const hosted: CatalogueSnapshot = { ...snapshot, csp: { ...snapshot.csp, assetOrigin: 'https://sf-assets.example.com' }, assetBase: 'https://sf-assets.example.com/stores/s1/builds/b1/assets/' }
 
 /** One address for each route and custom page, as a shopper would open it on the preview host. */
 const addresses = (routesJson: string) => {
@@ -484,11 +486,11 @@ describe.each(gated(keys))('the %s theme', (key) => {
     const theme = themeFiles(key)
     const repo = join(root, `${key}-repo`)
     cpSync(dir, repo, { recursive: true })
-    const built = await buildSite({ repo, theme, snapshot, runtimeDir: runtime, out, work: join(root, `${key}-work`) })
+    const built = await buildSite({ repo, theme, snapshot: hosted, runtimeDir: runtime, out, work: join(root, `${key}-work`) })
     if (!built.ok) throw new Error(JSON.stringify(built.report))
     // A shared runner's clock can't gate a page, so the timings are fixed as publish.test.ts fixes them.
     const metrics = async (page: Page): Promise<LoadMetrics> => ({ ...(await browserMetrics(page)), lcp: 500, tbt: 20 })
-    const { report } = await checkSite({ site: join(out, 'site'), out, live: null, snapshot, theme, strictLook: false, browser, metrics })
+    const { report } = await checkSite({ site: join(out, 'site'), out, live: null, snapshot: hosted, theme, strictLook: false, browser, metrics })
     expect(report.checks.filter((c) => !c.passed)).toEqual([])
     expect(report.passed).toBe(true)
   })
