@@ -496,6 +496,25 @@ describe('a cart with an age-restricted product (#1443)', () => {
   })
 })
 
+describe('a cart with a gift card (#2070)', () => {
+  it.each([
+    ['covers it all', 2800, 0, 'gift_card'],
+    ['covers part of it', 1000, 1800, 'cod'],
+  ])('places the order the way the engine takes it when the card %s', async (_, applied, due, provider) => {
+    const gifted = { ...ready, giftCard: { applied: usd(applied), balance: usd(0), expiresAt: null, last4: '5678' }, amountDue: usd(due) }
+    const asked = shop('live', (a) => {
+      if (a.query.includes('checkout {')) return { data: { checkout: gifted } }
+      if (a.query.startsWith('query Cart ')) return { data: { cart: gifted } }
+      if (a.query.includes('placeOrder')) return { data: { placeOrder: { orderId: 'o-1', total: usd(2800), instructions: null, payment: null } } }
+      return undefined
+    })
+    mount('live')
+    await payWith('cod')
+    expect(asked.filter((a) => a.query.includes('placeOrder')).map((a) => a.variables)).toEqual([{ provider }])
+    expect(assign).toHaveBeenCalledWith('/order/o-1/')
+  })
+})
+
 describe('the calls checkout makes', () => {
   const names = (asked: readonly Asked[]) => asked.map((a) => a.query.split(' ')[1])
 

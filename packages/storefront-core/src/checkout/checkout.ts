@@ -9,7 +9,7 @@ import { inMarket } from '../platform/browser/market'
 import { navigate } from '../platform/browser/router'
 import { useShopData } from '../platform/render/data'
 import { useStorefront, type RenderMode } from '../platform/store/context'
-import { moneySchema, type Money } from '../pricing/money'
+import { isZero, moneySchema, type Money } from '../pricing/money'
 import { addressInput, addressProblems, compact, emailPattern, isPhone, samePlace, type AddressDraft, type AddressField, type FieldProblem } from './address'
 import { browserSdk, paymentAdapters, type PaySession, type PaymentStart, type Sdk } from './payments'
 
@@ -304,10 +304,12 @@ export const useCheckout = (): CheckoutPage => {
       // One order per cart: while one is being placed or paid, or failed with its order, only payAgain goes on.
       if (mode === 'studio' || !provider || (phase.kind !== 'idle' && !(phase.kind === 'failed' && phase.orderId === null))) return
       if (cart?.needsAgeConfirmation && !store.get().ageConfirmed) return
+      // The engine takes nothing else once a gift card covers it all (CATALOG-DESIGN T14 part 3).
+      const payWith = cart?.giftCard && isZero(cart.amountDue) ? 'gift_card' : provider
       store.set({ phase: { kind: 'placing' }, error: null })
       let placed: z.infer<typeof placeSchema>['placeOrder']
       try {
-        placed = (await client.query(placeMutation, placeSchema, { provider, ...(cart?.needsAgeConfirmation ? { ageConfirmed: true } : {}) })).placeOrder
+        placed = (await client.query(placeMutation, placeSchema, { provider: payWith, ...(cart?.needsAgeConfirmation ? { ageConfirmed: true } : {}) })).placeOrder
       } catch (error) {
         store.set({ phase: { kind: 'failed', orderId: null, amount: null, code: codeOf(error), message: null } })
         return void carts.reload()
