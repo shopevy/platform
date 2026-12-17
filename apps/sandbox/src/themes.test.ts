@@ -88,7 +88,7 @@ let runtime: string
 let browser: Browser | null = null
 
 /** A page on the preview host whose shop answers `product` and whose files are the built `out` and the runtime. */
-const openProduct = async (b: Browser, out: string, product: { slug: string }, width = 1440): Promise<Page> => {
+const openProduct = async (b: Browser, out: string, product: { slug: string; [field: string]: unknown }, width = 1440): Promise<Page> => {
   const origin = 'https://k7f3q9f2xa.webpreview.store'
   const context = await b.newContext({ viewport: { width, height: 900 } })
   await context.route('**/*', async (route) => {
