@@ -323,6 +323,18 @@ describe.each(gated(keys))('the %s theme', (key) => {
     } finally {
       await page.context().close()
     }
+    // One the shopper's market doesn't sell says so, before a size is chosen and after, tracked or not (#1990).
+    const away = await openProduct(browser, out, { ...kit, soldHere: false })
+    try {
+      for (const version of ['', 'v0/', 'v2/']) {
+        await away.goto(`https://k7f3q9f2xa.webpreview.store/products/kit/${version}`)
+        await away.getByText('Not available in your country', { exact: true }).waitFor()
+        expect(await lines(away)).toEqual([])
+        expect(await addable(away)).toEqual({ add: true, buy: true })
+      }
+    } finally {
+      await away.context().close()
+    }
     // A product with no options is one version: untracked, it says nothing; tracked, it says so.
     const single = (available: number | null) => productWith([], [{ values: [], inStock: available !== 0, available }])
     for (const [available, expected] of [[null, []], [4, ['In stock']], [0, ['Sold out']]] as const) {

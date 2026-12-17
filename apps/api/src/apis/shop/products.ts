@@ -242,7 +242,7 @@ export const registerProducts = ({ builder, pageInfo, image, money: MoneyType }:
       compareAt: t.field({ type: MoneyType, nullable: true, resolve: (p) => p.product.compareAt }),
       maxPrice: t.field({ type: MoneyType, nullable: true, resolve: (p) => p.product.maxPrice }),
       inStock: t.boolean({ resolve: (p) => p.product.inStock }),
-      // Whether the shopper's market sells it now: allowed there, priced in the cart's currency, its legal details given (CATALOG T2).
+      // Whether the shopper's market sells it now: allowed there and priced in the cart's currency, as the cart decides it.
       soldHere: t.boolean({ resolve: (p) => p.soldHere }),
       photos: t.field({ type: [Photo], resolve: (p) => p.product.photos }),
       badges: t.field({ type: [Badge], resolve: (p) => p.product.badges }),

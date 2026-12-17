@@ -58,6 +58,7 @@
     "failed": "We couldn't load this product",
     "video": "Play the video",
     "choose": "Choose a {option} to see stock",
+    "notSoldHere": "Not available in your country",
     "inStock": "In stock",
     "outOfStock": "Sold out",
     "unavailable": "{value}, sold out",

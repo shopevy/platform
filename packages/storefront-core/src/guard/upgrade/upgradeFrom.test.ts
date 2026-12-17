@@ -126,6 +126,21 @@ describe('a checkout of every live version, upgraded to 6.0.0, offers the saved 
   })
 })
 
+describe('a product page of every live version, upgraded to 5.1.0, says when the market does not sell the product (#1990)', () => {
+  const page = 'src/theme/pages/ProductPage.tsx'
+  const words = 'content/en/shop.json'
+  const cases = liveVersions.flatMap((version) => Object.entries(readFixture(version).themes).map(([theme, { files, media }]) => ({ version, theme, files, media })))
+
+  it.each(cases)('$theme from $version', async ({ version, files, media }) => {
+    const once = applyCodemods(new Map(Object.entries(files)), notesBetween(version, '5.1.0').flatMap((n) => n.codemods))
+    expect((once.get(page) ?? '').split("{!page.soldHere ? t('shop.product.notSoldHere') : ")).toHaveLength(2)
+    expect((once.get(words) ?? '').split('"notSoldHere": "Not available in your country"')).toHaveLength(2)
+    expect(applyCodemods(once, notesBetween('5.0.0', '5.1.0').flatMap((n) => n.codemods))).toEqual(once)
+    const result = await validateTheme([...[...once].map(([path, content]) => ({ path, content })), ...media.map(image)], context)
+    expect(result.problems.map((p) => `${p.file ?? ''}:${p.line ?? ''} ${p.rule} ${p.message}`)).toEqual([])
+  })
+})
+
 describe('a Search page of every live version, upgraded to 5.0.0, leaves the store one search box', () => {
   const page = 'src/theme/pages/SearchPage.tsx'
   const layout = 'src/theme/components/Layout.tsx'

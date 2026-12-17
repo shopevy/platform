@@ -57,6 +57,21 @@ export const coreUpgradeNotes: readonly UpgradeNote[] = [
       { kind: 'replace', paths: ['src/theme/components/interactive/CheckoutView.tsx'], find: 'SubmitButton, TextField, addressDraft', replace: 'SavedAddressChoice, SubmitButton, TextField, addressDraft', unless: 'SavedAddressChoice,', onlyIf: { path: 'src/theme/components/interactive/CheckoutView.tsx', holds: '<SavedAddressChoice' } },
     ],
   },
+  // #1990: its own entry, so it can ship before 6.0.0's major.
+  {
+    version: '5.1.0',
+    kind: 'minor',
+    security: false,
+    notes: [
+      "A product the shopper's market doesn't sell can't be added from its page: `useProduct().soldHere` is false, and `stock` and `version.stock` say `inStock: false`, so a theme that disables Add to cart and Buy now for a sold-out version needs no change there.",
+      'The stock line then says "Not available in your country". The codemods add it to a product page that still has the shipped line, and the `shop.product.notSoldHere` word to each language\'s `shop.json` in English: a store in another language words it in its own. A theme with its own line shows that word when `page.soldHere` is false, before any other.',
+    ].join('\n'),
+    codemods: [
+      { kind: 'replace', paths: ['src/theme/pages/ProductPage.tsx'], find: "{firstMissing || typeof page.stock?.available === 'number' ? (", replace: "{!page.soldHere || firstMissing || typeof page.stock?.available === 'number' ? (" },
+      { kind: 'replace', paths: ['src/theme/pages/ProductPage.tsx'], find: "{firstMissing ? t('shop.product.choose', { option: firstMissing.name }) : page.stock?.inStock ?", replace: "{!page.soldHere ? t('shop.product.notSoldHere') : firstMissing ? t('shop.product.choose', { option: firstMissing.name }) : page.stock?.inStock ?" },
+      { kind: 'replace', paths: ['content/*/shop.json'], find: '    "inStock": ', replace: '    "notSoldHere": "Not available in your country",\n    "inStock": ', unless: '"notSoldHere": "Not available in your country"' },
+    ],
+  },
   // #2032: 5.0.0 ships #2030's one search box, with 4.3.0's and 4.2.0's entries below, neither published alone. A major, since a store's look changes.
   {
     version: '5.0.0',
