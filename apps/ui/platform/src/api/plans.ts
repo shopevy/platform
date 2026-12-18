@@ -75,6 +75,8 @@ export interface PlanEditor {
   // Live plans this one's stores could move to when it retires, and the dates offered.
   retireTargets: readonly { id: string; name: string }[]
   retireDates: readonly string[]
+  // A retired plan's stores still waiting to move on a date to come; Make live cancels it (FIRST-RELEASE.md §7.3).
+  pendingMove: { stores: number; to: { id: string; name: string }; on: string } | null
 }
 
 const money = z.object({ amount: z.number().int().min(0), currency: z.string().min(3).max(3) })
@@ -187,6 +189,7 @@ const editorSchema = z.object({
       price: permission,
       retireTargets: z.array(z.object({ id: z.string(), name: z.string() })),
       retireDates: z.array(z.string()),
+      pendingMove: z.object({ stores: z.number().int(), to: z.object({ id: z.string(), name: z.string() }), on: z.string() }).nullable(),
     })
     .nullable(),
 })
@@ -198,7 +201,7 @@ export const loadPlanEditor = async (id: string | null): Promise<PlanEditor | nu
       planEditor(id: $id) {
         plan { row { ${rowFields} } entitlements { ${entitlementFields} } }
         ceilings { key amount } powered { allowed note }
-        currencies trials chargedBy edit { allowed reason } price { allowed reason } retireTargets { id name } retireDates
+        currencies trials chargedBy edit { allowed reason } price { allowed reason } retireTargets { id name } retireDates pendingMove { stores to { id name } on }
       }
     }`,
     editorSchema,
@@ -214,6 +217,7 @@ export const loadPlanEditor = async (id: string | null): Promise<PlanEditor | nu
     permission: { edit: e.edit, price: e.price },
     retireTargets: e.retireTargets,
     retireDates: e.retireDates,
+    pendingMove: e.pendingMove,
   }
 }
 

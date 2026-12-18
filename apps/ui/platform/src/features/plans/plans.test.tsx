@@ -9,7 +9,7 @@ import { PlanEditor } from './PlanEditor'
 import { makeLiveRefusal, withLeft } from './PlanEditorScreen'
 import { UNLIMITED } from '../../api/planKeys'
 import { draftOf, inputOf, isDirty, numbersWith, rowsAboveCeiling } from './planDraft'
-import { makeDefaultDialog, retireDialog, retireInput, saveDialog } from './planDialogs'
+import { makeDefaultDialog, makeLiveDialog, retireDialog, retireInput, saveDialog } from './planDialogs'
 import { Plans } from './Plans'
 import { growthEditors, newPlanEditor, plansPages } from './plansTestData'
 
@@ -257,6 +257,28 @@ describe('the plan editor', () => {
       expect(inputOf({ ...saved, numbers: { ...saved.numbers, ai_mode: '1' } }, editor.ceilings)?.entitlements.ai_prompts).toBe(1000)
       expect(inputOf({ ...saved, numbers: { ...saved.numbers, ai_mode: '2' } }, editor.ceilings)?.entitlements.ai_prompts).toBe(200)
     })
+  })
+
+  it('shows Make live on a Retired plan, not Retire, and disables it while there are unsaved changes (#1855)', async () => {
+    const base = editorFor('growth')
+    if (!base.plan) throw new Error('no plan')
+    const retired = { ...base, plan: { ...base.plan, status: 'retired' as const } }
+    const saved = draftOf(retired.plan, retired.currencies, 14)
+    const show = (draft: typeof saved) =>
+      render(<PlanEditor me={owner} editor={retired} draft={draft} original={saved} quoted={[]} forced={null} busy={false} onDraft={noop} onSave={noop} onDiscard={noop} onMakeLive={noop} onRetire={noop} onReload={noop} />, '/plans/growth')
+    const clean = await show(saved)
+    expect(clean).toMatch(/<button type="button" class="df-button">Make live<\/button>/)
+    expect(clean).not.toContain('Retire plan')
+    expect(await show({ ...saved, description: 'Back soon' })).toMatch(/<button[^>]*disabled=""[^>]*>Make live<\/button>/)
+  })
+
+  it('confirms Make live on a Retired plan, and says which stores stay when a move was waiting (#1855)', () => {
+    const plain = makeLiveDialog('Growth', null)
+    expect(plain).toMatchObject({ title: 'Make Growth live again?', target: 'Growth', confirmLabel: words.dialogs.makeLive.confirm })
+    expect(plain.consequence).toBe('Growth shows at signup and in Compare plans again.')
+    const move = { stores: 44, to: { id: 'pro', name: 'Pro' }, on: '2026-11-01T00:00:00Z' }
+    expect(makeLiveDialog('Growth', move).consequence).toMatch(/^Growth shows at signup and in Compare plans again\. 44 stores were going to move to Pro on .*2026\. They’ll stay on Growth\.$/)
+    expect(makeLiveDialog('Growth', { ...move, stores: 1 }).consequence).toContain('1 store was going to move to Pro')
   })
 
   it('reads prices as money and keeps a half-typed one as text', () => {
