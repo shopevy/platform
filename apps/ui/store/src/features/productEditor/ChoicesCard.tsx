@@ -1,6 +1,6 @@
 import { ConfirmDialog, type ConfirmDialogProps } from '@dripfunnel/shared/ui'
 import { formatMoney, minorOf } from '@dripfunnel/shared/format'
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { fill, formatCount, locale, messages, plural } from '../../messages'
 import type { StockLevel, Warehouse } from '../../api/stock'
 import { AssetImage } from '../common/AssetImage'
@@ -366,9 +366,57 @@ const VersionsTable = ({ draft, update, disabled, currency, problems, ask, stock
   )
 }
 
+/** The suggested kinds not taken yet and Custom…, for both "Pick a kind:" and "Add another:" (CATALOG-DESIGN D1–D2). */
+const KindChips = ({ label, taken, shown, onPick, ask, firstChip, children }: { label: string; taken: readonly DraftOption[]; shown: number; onPick: (name: string) => void; ask: Ask; firstChip?: Ref<HTMLButtonElement>; children?: ReactNode }) => {
+  const id = useId()
+  const names = words.choices.suggest.filter((s) => !taken.some((o) => sameName(o.name, s))).slice(0, shown)
+  return (
+    <div className="df-editor-suggest" role="group" aria-labelledby={id}>
+      <span id={id}>{label}</span>
+      {names.map((s, i) => (
+        <button key={s} ref={i === 0 ? firstChip : undefined} type="button" className="df-editor-chip" onClick={() => onPick(s)}>
+          + {s}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="df-editor-chip"
+        onClick={() =>
+          ask({
+            title: words.choices.customTitle,
+            target: words.choices.customTitle,
+            consequence: words.choices.askSub,
+            confirmLabel: messages.editor.apply,
+            input: { label: words.choices.customLabel, type: 'text', initial: '', error: (value) => (value.trim() === '' ? words.choices.customTitle : taken.some((o) => sameName(o.name, value)) ? fill(words.choices.duplicate, { name: value.trim() }) : null) },
+            onConfirm: (_, value) => onPick(value ?? ''),
+          })
+        }
+      >
+        {words.choices.custom}
+      </button>
+      {children}
+    </div>
+  )
+}
+
 /** "Does it come in different sizes, colours or other choices?": up to three kinds, then their versions. */
 export const ChoicesCard = ({ draft, update, disabled, currency, problems, ask, onToast, stock, photos, manual = [] }: { draft: Draft; update: Update; disabled: boolean; currency: string; problems: readonly DraftProblem[]; ask: Ask; onToast: (text: string) => void; stock: VersionStock | null; photos: VersionPhotos; manual?: readonly string[] }) => {
-  const addOption = (name: string) => update((d) => ({ ...d, options: [...d.options, { id: null, name: name.trim().slice(0, 60), values: [] }] }))
+  // Picking the first kind is local state, so opening or cancelling it leaves the draft unchanged (#2084).
+  const [picking, setPicking] = useState(false)
+  const toggled = useRef(false)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const firstChip = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (toggled.current) (picking ? firstChip : addButton).current?.focus()
+  }, [picking])
+  const pick = (open: boolean) => {
+    toggled.current = true
+    setPicking(open)
+  }
+  const addOption = (name: string) => {
+    setPicking(false)
+    update((d) => ({ ...d, options: [...d.options, { id: null, name: name.trim().slice(0, 60), values: [] }] }))
+  }
   if (draft.options.length === 0)
     return (
       <Card>
@@ -377,19 +425,25 @@ export const ChoicesCard = ({ draft, update, disabled, currency, problems, ask, 
             <h2>{words.choices.ask}</h2>
             <p className="df-editor-hint">{words.choices.askSub}</p>
           </div>
-          {!disabled && (
-            <button type="button" className="df-button" onClick={() => addOption(words.choices.suggest[0] ?? '')}>
+          {!disabled && !picking && (
+            <button ref={addButton} type="button" className="df-button" onClick={() => pick(true)}>
               {words.choices.add}
             </button>
           )}
         </div>
+        {!disabled && picking && (
+          <KindChips label={words.choices.pickKind} taken={draft.options} shown={6} onPick={addOption} ask={ask} firstChip={firstChip}>
+            <button type="button" className="df-editor-link" onClick={() => pick(false)}>
+              {words.cancel}
+            </button>
+          </KindChips>
+        )}
       </Card>
     )
   const combos = combinationsOf(draft.options).length
   const fresh = newVersionCount(draft)
   const made = draft.versions.some((v) => v.choices.length === draft.options.length && draft.options.length > 0)
   const parts = draft.options.filter((o) => o.values.length > 0).map((o) => fill(words.choices.makesPart, { name: o.name, count: formatCount(o.values.length) })).join(' × ')
-  const suggestions = words.choices.suggest.filter((s) => !draft.options.some((o) => sameName(o.name, s))).slice(0, 5)
   const create = () => update((d) => ({ ...d, versions: syncVersions(d) }))
   // The first versions start at the first price and at stock 0, so the stock typed now is lost (#1450).
   const generate = () => {
@@ -410,32 +464,7 @@ export const ChoicesCard = ({ draft, update, disabled, currency, problems, ask, 
       {draft.options.map((o, i) => (
         <OptionRow key={o.id ?? `new-${i}`} draft={draft} index={i} update={update} disabled={disabled} ask={ask} onToast={onToast} />
       ))}
-      {!disabled && draft.options.length < maxOptions && (
-        <div className="df-editor-suggest">
-          <span>{words.choices.addAnother}</span>
-          {suggestions.map((s) => (
-            <button key={s} type="button" className="df-editor-chip" onClick={() => addOption(s)}>
-              + {s}
-            </button>
-          ))}
-          <button
-            type="button"
-            className="df-editor-chip"
-            onClick={() =>
-              ask({
-                title: words.choices.customTitle,
-                target: words.choices.customTitle,
-                consequence: words.choices.askSub,
-                confirmLabel: messages.editor.apply,
-                input: { label: words.choices.customLabel, type: 'text', initial: '', error: (value) => (value.trim() === '' ? words.choices.customTitle : draft.options.some((o) => sameName(o.name, value)) ? fill(words.choices.duplicate, { name: value.trim() }) : null) },
-                onConfirm: (_, value) => addOption(value ?? ''),
-              })
-            }
-          >
-            {words.choices.custom}
-          </button>
-        </div>
-      )}
+      {!disabled && draft.options.length < maxOptions && <KindChips label={words.choices.addAnother} taken={draft.options} shown={5} onPick={addOption} ask={ask} />}
       {combos > maxVersions ? (
         <p className="df-editor-generate df-editor-generate--bad" role="alert">
           {fill(words.choices.tooMany, { count: formatCount(combos) })}

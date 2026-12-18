@@ -1612,6 +1612,7 @@
       "colourPlaceholder": "Type a colour, press Enter",
       "removeValue": "Remove {name}",
       "duplicate": "“{name}” is already a choice",
+      "pickKind": "Pick a kind:",
       "addAnother": "Add another:",
       "suggest": [
         "Size",

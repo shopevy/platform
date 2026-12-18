@@ -238,6 +238,7 @@ describe('the product editor', () => {
     it('puts the number of versions first, then each choice as “Name (count)”, for one, two and three kinds, and for the merchant’s own name', async () => {
       await show(owner)
       fireEvent.click(screen.getByRole('button', { name: words.choices.add }))
+      fireEvent.click(screen.getByRole('button', { name: '+ Size' }))
       type('Size', ['0–3 m', '3–6 m', '6–12 m'])
       line('3 versions', 'Size (3)')
       fireEvent.click(screen.getByRole('button', { name: '+ Colour' }))
@@ -253,8 +254,47 @@ describe('the product editor', () => {
     it('says “1 version” for one, and keeps the line’s number the same as the button’s', async () => {
       await show(owner)
       fireEvent.click(screen.getByRole('button', { name: words.choices.add }))
+      fireEvent.click(screen.getByRole('button', { name: '+ Size' }))
       type('Size', ['One size'])
       line('1 version', 'Size (1)')
+    })
+  })
+
+  describe('picking the first kind of choice (#2084)', () => {
+    const picker = () => screen.getByRole('group', { name: words.choices.pickKind })
+    const kinds = () => screen.getAllByLabelText(words.choices.kindName).map((input) => (input as HTMLInputElement).value)
+
+    it('offers every kind and adds nothing until one is picked; Cancel goes back to the question unchanged', async () => {
+      await show(owner)
+      fireEvent.click(screen.getByRole('button', { name: words.choices.add }))
+      expect(within(picker()).getAllByRole('button').map((b) => b.textContent)).toEqual(['+ Size', '+ Colour', '+ Material', '+ Style', '+ Pack of', '+ Scent', words.choices.custom, words.cancel])
+      expect(screen.queryAllByLabelText(words.choices.kindName)).toEqual([])
+      expect(screen.queryByRole('region', { name: words.bar.unsaved })).toBeNull()
+      fireEvent.click(within(picker()).getByRole('button', { name: words.cancel }))
+      expect(screen.getByText(words.choices.ask)).toBeTruthy()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: words.choices.add }))
+      expect(screen.queryByRole('region', { name: words.bar.unsaved })).toBeNull()
+    })
+
+    it('makes the picked kind the first, and goes back to the question when it is removed', async () => {
+      await show(owner)
+      fireEvent.click(screen.getByRole('button', { name: words.choices.add }))
+      fireEvent.click(within(picker()).getByRole('button', { name: '+ Colour' }))
+      expect(kinds()).toEqual(['Colour'])
+      fireEvent.click(screen.getByRole('button', { name: fill(words.choices.removeKind, { name: 'Colour' }) }))
+      fireEvent.click(within(document.querySelector('dialog') as HTMLElement).getByRole('button', { name: fill(words.choices.removeKind, { name: 'Colour' }) }))
+      expect(screen.getByText(words.choices.ask)).toBeTruthy()
+      expect(screen.queryByRole('group', { name: words.choices.pickKind })).toBeNull()
+    })
+
+    it('names a custom first kind', async () => {
+      await show(owner)
+      fireEvent.click(screen.getByRole('button', { name: words.choices.add }))
+      fireEvent.click(within(picker()).getByRole('button', { name: words.choices.custom }))
+      const dialog = document.querySelector('dialog') as HTMLElement
+      fireEvent.change(within(dialog).getByLabelText(words.choices.customLabel), { target: { value: 'Length' } })
+      fireEvent.click(within(dialog).getByRole('button', { name: words.apply }))
+      expect(kinds()).toEqual(['Length'])
     })
   })
 
@@ -262,6 +302,7 @@ describe('the product editor', () => {
     api.saveProduct.mockResolvedValue({ id: 'p1', revision: 3, approval: null })
     await show(owner)
     fireEvent.click(screen.getByRole('button', { name: words.choices.add }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Size' }))
     const values = screen.getByLabelText(`Size: ${words.choices.valuePlaceholder}`)
     for (const size of ['S', 'M']) {
       fireEvent.change(values, { target: { value: size } })
@@ -286,6 +327,7 @@ describe('the product editor', () => {
   describe('the window before the first versions are made (#1450)', () => {
     const sizes = (names: string[]) => {
       fireEvent.click(screen.getByRole('button', { name: words.choices.add }))
+      fireEvent.click(screen.getByRole('button', { name: '+ Size' }))
       const values = screen.getByLabelText(`Size: ${words.choices.valuePlaceholder}`)
       for (const size of names) {
         fireEvent.change(values, { target: { value: size } })
@@ -344,6 +386,7 @@ describe('the product editor', () => {
   it('blocks a save while choices changed and the versions weren’t updated', async () => {
     await show(owner)
     fireEvent.click(screen.getByRole('button', { name: words.choices.add }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Size' }))
     const values = screen.getByLabelText(`Size: ${words.choices.valuePlaceholder}`)
     fireEvent.change(values, { target: { value: 'S' } })
     fireEvent.keyDown(values, { key: 'Enter' })
