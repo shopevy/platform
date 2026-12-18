@@ -281,6 +281,7 @@ describe('the product editor', () => {
       fireEvent.click(screen.getByRole('button', { name: words.choices.add }))
       fireEvent.click(within(picker()).getByRole('button', { name: '+ Colour' }))
       expect(kinds()).toEqual(['Colour'])
+      expect(document.activeElement).toBe(screen.getByLabelText(`Colour: ${words.choices.valuePlaceholder}`))
       fireEvent.click(screen.getByRole('button', { name: fill(words.choices.removeKind, { name: 'Colour' }) }))
       fireEvent.click(within(document.querySelector('dialog') as HTMLElement).getByRole('button', { name: fill(words.choices.removeKind, { name: 'Colour' }) }))
       expect(screen.getByText(words.choices.ask)).toBeTruthy()

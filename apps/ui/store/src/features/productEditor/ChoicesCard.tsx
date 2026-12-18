@@ -27,9 +27,13 @@ const isColour = (name: string) => /colou?r/i.test(name)
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 /** One kind of choice with its values: renamed, moved up, its values added with Enter and removed with ×. */
-const OptionRow = ({ draft, index, update, disabled, ask, onToast }: { draft: Draft; index: number; update: Update; disabled: boolean; ask: Ask; onToast: (text: string) => void }) => {
+const OptionRow = ({ draft, index, update, disabled, ask, onToast, focus = false }: { draft: Draft; index: number; update: Update; disabled: boolean; ask: Ask; onToast: (text: string) => void; focus?: boolean }) => {
   const id = useId()
   const [typed, setTyped] = useState('')
+  const valueInput = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (focus) valueInput.current?.focus()
+  }, [focus])
   const option = draft.options[index]
   if (!option) return null
   const made = draft.versions.some((v) => v.id !== null || v.choices.length === draft.options.length)
@@ -103,6 +107,7 @@ const OptionRow = ({ draft, index, update, disabled, ask, onToast }: { draft: Dr
         ))}
         {!disabled && (
           <input
+            ref={valueInput}
             id={id}
             className="df-editor-value-input"
             aria-label={`${option.name}: ${words.choices.valuePlaceholder}`}
@@ -403,6 +408,7 @@ const KindChips = ({ label, taken, shown, onPick, ask, firstChip, children }: { 
 export const ChoicesCard = ({ draft, update, disabled, currency, problems, ask, onToast, stock, photos, manual = [] }: { draft: Draft; update: Update; disabled: boolean; currency: string; problems: readonly DraftProblem[]; ask: Ask; onToast: (text: string) => void; stock: VersionStock | null; photos: VersionPhotos; manual?: readonly string[] }) => {
   // Picking the first kind is local state, so opening or cancelling it leaves the draft unchanged (#2084).
   const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState(false)
   const toggled = useRef(false)
   const addButton = useRef<HTMLButtonElement>(null)
   const firstChip = useRef<HTMLButtonElement>(null)
@@ -411,6 +417,7 @@ export const ChoicesCard = ({ draft, update, disabled, currency, problems, ask, 
   }, [picking])
   const pick = (open: boolean) => {
     toggled.current = true
+    setPicked(false)
     setPicking(open)
   }
   const addOption = (name: string) => {
@@ -432,7 +439,7 @@ export const ChoicesCard = ({ draft, update, disabled, currency, problems, ask, 
           )}
         </div>
         {!disabled && picking && (
-          <KindChips label={words.choices.pickKind} taken={draft.options} shown={6} onPick={addOption} ask={ask} firstChip={firstChip}>
+          <KindChips label={words.choices.pickKind} taken={draft.options} shown={6} onPick={(name) => { setPicked(true); addOption(name) }} ask={ask} firstChip={firstChip}>
             <button type="button" className="df-editor-link" onClick={() => pick(false)}>
               {words.cancel}
             </button>
@@ -462,7 +469,7 @@ export const ChoicesCard = ({ draft, update, disabled, currency, problems, ask, 
   return (
     <Card title={words.choices.title} aside={<span className="df-editor-meter">{words.choices.limits}</span>}>
       {draft.options.map((o, i) => (
-        <OptionRow key={o.id ?? `new-${i}`} draft={draft} index={i} update={update} disabled={disabled} ask={ask} onToast={onToast} />
+        <OptionRow key={o.id ?? `new-${i}`} draft={draft} index={i} update={update} disabled={disabled} ask={ask} onToast={onToast} focus={picked && i === 0} />
       ))}
       {!disabled && draft.options.length < maxOptions && <KindChips label={words.choices.addAnother} taken={draft.options} shown={5} onPick={addOption} ask={ask} />}
       {combos > maxVersions ? (
