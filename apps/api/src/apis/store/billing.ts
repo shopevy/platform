@@ -290,6 +290,24 @@ export const registerBilling = (builder: StoreBuilder) => {
       extensions: { access: { ...read, whileReadOnly: true, audit: storeBillingAudit.changePlan } },
       resolve: async (_, { sessionId }, ctx) => answered(await service(ctx).confirmStripePayment(sessionId)),
     }),
+    // Update card (#1949): Razorpay Checkout on a new subscription, approved with confirmPlanPayment; nothing charged.
+    startCardChange: t.field({
+      type: Checkout,
+      extensions: { access: { ...read, audit: storeBillingAudit.setPaymentMethod } },
+      resolve: async (_, __, ctx) => answered(await service(ctx).startCardChange()),
+    }),
+    // Update card on Stripe: its Checkout in setup mode, which comes back to Billing with `stripe_card`.
+    startStripeCardChange: t.field({
+      type: StripeCheckout,
+      extensions: { access: { ...read, audit: storeBillingAudit.setPaymentMethod } },
+      resolve: async (_, __, ctx) => answered(await service(ctx).startStripeCardChange()),
+    }),
+    confirmStripeCardChange: t.field({
+      type: Confirmed,
+      args: { sessionId: t.arg.string({ required: true }) },
+      extensions: { access: { ...read, audit: storeBillingAudit.setPaymentMethod } },
+      resolve: async (_, { sessionId }, ctx) => answered(await service(ctx).confirmStripeCardChange(sessionId)),
+    }),
   }))
 
   builder.mutationFields((t) => ({

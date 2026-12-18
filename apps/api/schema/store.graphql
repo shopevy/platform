@@ -1206,6 +1206,7 @@ type Mutation {
   chooseTemplate(keepWords: Boolean!, key: String!): String
   confirmCatalogImport(id: ID!, locations: [CatalogImportLocationInput!], matching: CatalogImportMatching!, warehouseId: ID): Boolean
   confirmPlanPayment(paymentId: String!, signature: String!, subscriptionId: String!): PlanPaymentConfirmed
+  confirmStripeCardChange(sessionId: String!): PlanPaymentConfirmed
   confirmStripePlanPayment(sessionId: String!): PlanPaymentConfirmed
   connectCourier(channelId: String, email: String, password: String, provider: String!, webhookToken: String): String
   connectDomain(host: String!): StorefrontDomain
@@ -1381,10 +1382,12 @@ type Mutation {
   shipItems(courierName: String, lines: [ShipLineInput!]!, orderId: ID!, trackingNumber: String, trackingUrl: String, warehouseId: ID!): [ID!]
   signOutOtherSessions: Int
   skipSetupStep(skipped: Boolean!, step: SetupStep!): Boolean
+  startCardChange: PlanCheckout
   startCatalogImport(currency: String, file: String!, inventory: String, source: CatalogImportSource): ID
   startPlanPayment(interval: BillingInterval!, planId: ID!, when: PlanChangeWhen): PlanCheckout
   startReturn(lines: [ShipLineInput!]!, note: String, orderId: ID!, reason: ReturnReason!): ID
   startShopifyImport(all: Boolean, productIds: [ID!]): ID
+  startStripeCardChange: StripePlanCheckout
   startStripePlanPayment(interval: BillingInterval!, planId: ID!): StripePlanCheckout
   stopCartReminders(cartId: ID!, note: String): Boolean
   stopWishlistReminders(customerId: ID!, note: String): Boolean

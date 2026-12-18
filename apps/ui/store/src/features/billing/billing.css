@@ -219,6 +219,11 @@
   font-weight: 700;
 }
 
+.df-billing-card > .df-button {
+  align-self: flex-start;
+  font-size: 13px;
+}
+
 .df-billing-card-head {
   display: flex;
   align-items: center;

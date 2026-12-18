@@ -56,6 +56,30 @@ describe('plan billing on the partner’s Stripe account', () => {
     await expect(refused.verify()).rejects.toBeInstanceOf(StripeRefused)
   })
 
+  it('opens Checkout in setup mode for a card alone, nothing to charge (#1949)', async () => {
+    const seen: Request[] = []
+    const api = stripePlanBilling({ fetchImpl: recording([{ status: 200, json: { ...session, mode: 'setup' } }], seen) })('sk_test_AbCdEf123456')
+    await api.createCardSetup({ customer: 'cus_1', metadata: { store_id: 's1' }, successUrl: 'https://s.example/billing?x', cancelUrl: 'https://s.example/billing' }, 'card-setup:k1')
+    const body = new URLSearchParams(await seen[0]?.text())
+    expect(seen[0]?.headers.get('idempotency-key')).toBe('card-setup:k1')
+    expect(body.get('mode')).toBe('setup')
+    expect(body.get('payment_method_types[0]')).toBe('card')
+    expect(body.has('line_items[0][price_data][unit_amount]')).toBe(false)
+    expect(body.get('metadata[store_id]')).toBe('s1')
+  })
+
+  it('makes the subscription renew on a card, and leaves it when it already does', async () => {
+    const card = { id: 'pm_2', card: { brand: 'visa', last4: '4444', exp_month: 8, exp_year: 2029 } }
+    const seen: Request[] = []
+    const changed = await stripePlanBilling({ fetchImpl: recording([{ status: 200, json: { default_payment_method: 'pm_1' } }, { status: 200, json: {} }, { status: 200, json: card }], seen) })('sk_test_AbCdEf123456').setSubscriptionCard('sub_1', 'pm_2')
+    expect(changed).toEqual({ card: card.card, changed: true })
+    expect(seen.map((r) => r.method)).toEqual(['GET', 'POST', 'GET'])
+    expect(new URLSearchParams(await seen[1]?.text()).get('default_payment_method')).toBe('pm_2')
+    const again: Request[] = []
+    expect((await stripePlanBilling({ fetchImpl: recording([{ status: 200, json: { default_payment_method: 'pm_2' } }, { status: 200, json: card }], again) })('sk_test_AbCdEf123456').setSubscriptionCard('sub_1', 'pm_2')).changed).toBe(false)
+    expect(again.map((r) => r.method)).toEqual(['GET', 'GET'])
+  })
+
   it('trusts only Stripe’s own https pages', () => {
     expect(isStripeUrl('https://checkout.stripe.com/c/pay/x')).toBe(true)
     expect(isStripeUrl('https://pay.stripe.com/invoice/x/pdf')).toBe(true)

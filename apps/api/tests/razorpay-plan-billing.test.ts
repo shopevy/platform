@@ -72,7 +72,7 @@ const fake: RazorpayBilling = {
     return planId
   },
   createSubscription: async (_k, s) => {
-    const sub: RazorpaySubscription = { id: id('sub'), status: 'created', plan_id: s.razorpayPlanId, customer_id: null, current_start: null, current_end: null, start_at: s.startAt ? seconds(s.startAt) : null, paid_count: 0, notes: { df_store_id: s.storeId } }
+    const sub: RazorpaySubscription = { id: id('sub'), status: 'created', plan_id: s.razorpayPlanId, customer_id: null, current_start: null, current_end: null, start_at: s.startAt ? seconds(s.startAt) : null, paid_count: 0, notes: { df_store_id: s.storeId, ...(s.purpose ? { df_purpose: s.purpose } : {}) } }
     rz.subs.set(sub.id, sub)
     if (s.addon) rz.addons.set(sub.id, s.addon.amount)
     return sub
@@ -786,6 +786,106 @@ describe('changes on a running subscription', () => {
     await store(q.close, 'owner')
     expect(rz.calls).toContain(`cancel_at_cycle_end:${subscriptionId}`)
     expect((await subRow(t.storeA1))?.cancel_at).toEqual(new Date(clock.getTime() + 30 * day))
+  })
+})
+
+describe('the card that pays for the plan (#1949)', () => {
+  const cardChange = 'mutation { startCardChange { keyId subscriptionId amount { amount currency } mode upi } }'
+  const cardLogs = async (storeId: string) =>
+    (await db.sql<{ changes: { field: string; before: string | null; after: string | null }[] }[]>`select changes from activity_log where store_id = ${storeId} and action = 'billing.payment_method_set' order by occurred_at`).map((r) => r.changes)
+
+  it('adds a card in the trial with nothing charged, logged with the last 4 only, and the plan renews on it when the trial ends', async () => {
+    await connect(t.partnerA)
+    const started = (await store(q.start, 'trialOwner', { p: plans.growth })).data?.['startPlanPayment'] as Checkout
+    expect(started.amount.amount).toBe('0')
+    expect(subOf(started.subscriptionId).start_at).toBe(seconds(trialEnd))
+    await store(q.confirm, 'trialOwner', authorise(started.subscriptionId, { card: { last4: '4242', network: 'Visa' } }))
+    expect((await store('{ subscription { card { brand last4 } } }', 'trialOwner')).data?.['subscription']).toEqual({ card: { brand: 'visa', last4: '4242' } })
+    expect(await cardLogs(t.storeA2)).toEqual([[{ field: 'payment_method', before: null, after: 'visa 4242' }]])
+    expect(await db.sql`select 1 from invoice where store_id = ${t.storeA2}`).toHaveLength(0)
+    renew(started.subscriptionId, trialEnd, new Date('2026-12-15T00:00:00Z'))
+    clock = new Date(trialEnd.getTime() + 60_000)
+    const hook = webhook(started.subscriptionId)
+    await settleFromRazorpayWebhook(deps(), t.partnerA, hook.body, hook.signature)
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'active', plan_id: plans.growth, subscription_id: started.subscriptionId })
+  })
+
+  it('updates a card added in the trial from the trial’s end, keeping the plan picked', async () => {
+    await connect(t.partnerA)
+    const first = await subscribeVia('trialOwner', plans.big)
+    const started = (await store(cardChange, 'trialOwner')).data?.['startCardChange'] as Checkout
+    expect(started.amount.amount).toBe('0')
+    expect(subOf(started.subscriptionId).start_at).toBe(seconds(trialEnd))
+    expect(rz.plans.get(subOf(started.subscriptionId).plan_id)?.amount).toBe(2_000_000)
+    await store(q.confirm, 'trialOwner', authorise(started.subscriptionId, { card: { last4: '4444', network: 'Visa' } }))
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', plan_id: plans.growth, next_plan_id: plans.big, subscription_id: started.subscriptionId })
+    expect(rz.calls).toContain(`cancel_now:${first}`)
+    expect((await cardLogs(t.storeA2)).at(-1)).toEqual([{ field: 'payment_method', before: 'visa 1111', after: 'visa 4444' }])
+    expect(subOf(started.subscriptionId).notes).toMatchObject({ df_purpose: 'card' })
+    // Only the card is logged for Update card; a plan pick still logs the plan, even with the same card.
+    expect(await entries(t.storeA2, 'billing.change_scheduled')).toBe(1)
+    await subscribeVia('trialOwner', plans.growth)
+    expect(await entries(t.storeA2, 'billing.change_scheduled')).toBe(2)
+    expect(await cardLogs(t.storeA2)).toHaveLength(3)
+  })
+
+  it('updates the card on a running subscription: the same plan from the period’s end, nothing today, the old one ended once approved', async () => {
+    await connect(t.partnerA)
+    const old = await subscribeVia('owner', plans.growth)
+    const before = await subRow(t.storeA1)
+    const started = (await store(cardChange, 'owner')).data?.['startCardChange'] as Checkout
+    expect(started.amount.amount).toBe('0')
+    expect(rz.addons.has(started.subscriptionId)).toBe(false)
+    expect(subOf(started.subscriptionId).start_at).toBe(seconds(before?.period_end ?? clock))
+    expect(rz.plans.get(subOf(started.subscriptionId).plan_id)?.amount).toBe(99_900)
+    // Until Checkout's answer is confirmed, the old subscription and card stay.
+    expect((await subRow(t.storeA1))?.razorpay_subscription_id).toBe(old)
+    expect(rz.calls).not.toContain(`cancel_now:${old}`)
+    const confirmed = await store(q.confirm, 'owner', authorise(started.subscriptionId, { card: { last4: '4444', network: 'MasterCard' } }))
+    expect(confirmed.data?.['confirmPlanPayment']).toMatchObject({ subscription: { status: 'active', plan: { id: plans.growth }, card: { last4: '4444' } } })
+    expect(await subRow(t.storeA1)).toMatchObject({ plan_id: plans.growth, next_plan_id: null, period_end: before?.period_end, razorpay_subscription_id: started.subscriptionId })
+    expect(rz.calls).toContain(`cancel_now:${old}`)
+    expect(await db.sql`select 1 from invoice where store_id = ${t.storeA1}`).toHaveLength(1)
+    expect((await cardLogs(t.storeA1)).at(-1)).toEqual([{ field: 'payment_method', before: 'visa 1111', after: 'mastercard 4444' }])
+    expect(await entries(t.storeA1, 'billing.change_cancelled')).toBe(0)
+    // The next renewal is the new subscription's.
+    const end = before?.period_end ?? clock
+    renew(started.subscriptionId, end, new Date(end.getTime() + 30 * day))
+    const hook = webhook(started.subscriptionId)
+    expect(await settleFromRazorpayWebhook(deps(), t.partnerA, hook.body, hook.signature)).toBe('settled')
+    expect((await subRow(t.storeA1))?.period_start).toEqual(end)
+  })
+
+  it('keeps a scheduled downgrade when the card is updated, on the plan to come from its date', async () => {
+    await connect(t.partnerA)
+    await subscribeVia('owner', plans.big)
+    const down = await subscribeVia('owner', plans.growth, 'PERIOD_END')
+    const started = (await store(cardChange, 'owner')).data?.['startCardChange'] as Checkout
+    expect(subOf(started.subscriptionId).start_at).toBe(subOf(down).start_at)
+    expect(rz.plans.get(subOf(started.subscriptionId).plan_id)?.amount).toBe(99_900)
+    await store(q.confirm, 'owner', authorise(started.subscriptionId))
+    expect(await subRow(t.storeA1)).toMatchObject({ plan_id: plans.big, next_plan_id: plans.growth, razorpay_subscription_id: started.subscriptionId })
+  })
+
+  it('keeps the old card when the new one is never approved or Checkout’s answer is wrong', async () => {
+    await connect(t.partnerA)
+    const old = await subscribeVia('owner', plans.growth)
+    const started = (await store(cardChange, 'owner')).data?.['startCardChange'] as Checkout
+    const answer = authorise(started.subscriptionId, { card: { last4: '4444', network: 'Visa' } })
+    expect((await store(q.confirm, 'owner', { ...answer, g: 'd'.repeat(64) })).code).toBe('PAYMENT_FAILED')
+    expect(await subRow(t.storeA1)).toMatchObject({ razorpay_subscription_id: old })
+    expect((await store('{ subscription { card { last4 } } }', 'owner')).data?.['subscription']).toEqual({ card: { last4: '1111' } })
+    expect(rz.calls).not.toContain(`cancel_now:${old}`)
+  })
+
+  it('refuses a store with no card yet, one past due or closing (read-only), and everyone but the Owner', async () => {
+    await connect(t.partnerA)
+    expect((await store(cardChange, 'trialOwner')).code).toBe('NO_CARD')
+    expect((await store(cardChange, 'owner')).code).toBe('READ_ONLY')
+    await subscribeVia('trialOwner', plans.growth)
+    expect((await store(cardChange, 'trialManager')).code).toBe('FORBIDDEN')
+    await store(q.close, 'trialOwner')
+    expect((await store(cardChange, 'trialOwner')).code).toBe('READ_ONLY')
   })
 })
 

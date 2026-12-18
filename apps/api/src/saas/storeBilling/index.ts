@@ -15,7 +15,7 @@ import { selectCurrentVersions } from '#db/scoped/partnerPlans'
 import { planValuesOf, UNLIMITED } from '#db/scoped/planKeys'
 import { selectStoreAccount } from '#db/scoped/storeAccount'
 import { selectPlanProvider } from '#db/scoped/planProviders'
-import { billingGatewayMode, hasBillingGateway, type BillingProvider } from '#db/scoped/razorpayBilling'
+import { billingGatewayMode, hasBillingGateway, selectPlanPrice, type BillingProvider } from '#db/scoped/razorpayBilling'
 import { selectStoreForUpdate } from '#db/scoped/stores'
 import {
   applyPlan,
@@ -56,7 +56,7 @@ import { selectPlanDomain, selectSwitchesOnNow, selectVersionSwitchesOn } from '
 import { enforcedSwitches } from './features'
 import { addInterval, offeredWays, quoteChange, type CurrentPlan, type Interval, type When } from './quote'
 import { cancelBeforeStart, cancelSubscription, confirmSubscription, savedMethodOf, startSubscription, type CheckoutAnswer, type PlanBillingDeps, type PlanChange, type SubscriptionCheckout } from './razorpay'
-import { cancelStripeBeforeStart, confirmStripeCheckout, onPartnerStripe, openStripeGateway, startStripeCheckout } from './stripe'
+import { cancelStripeBeforeStart, cardChangedAudit, confirmStripeCardSetup, confirmStripeCheckout, onPartnerStripe, openStripeGateway, startStripeCardSetup, startStripeCheckout } from './stripe'
 import { firstChargeAt, firstChargeDue, paidInTrial } from './trialStart'
 
 export { addInterval, offeredWays, quoteChange } from './quote'
@@ -89,7 +89,7 @@ export const storeBillingAudit = {
   keepCurrencies: 'billing.currencies_kept',
   keepLanguages: 'billing.languages_kept',
   cancelStore: 'store.cancelled',
-  setPaymentMethod: 'billing.payment_method_set',
+  setPaymentMethod: cardChangedAudit,
   saveBillingDetails: 'billing.details_saved',
   dismissPlanNotice: 'billing.plan_notice_dismissed',
 } as const
@@ -900,15 +900,16 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
       const before = await subscriptionRow()
       const result = await confirmSubscription(billing, storeId, partnerId, answer)
       if (!result.ok) return result
-      const { applied } = result.value
+      const { applied, cardChange } = result.value
       const audit = applied === 'none' ? null : { started: storeBillingAudit.changePlan, now: storeBillingAudit.changePlan, scheduled: storeBillingAudit.scheduleChange, kept: storeBillingAudit.cancelChange }[applied]
       if (audit) await system(async (tx) => {
         const after = await selectBillingSubscription(tx, storeId)
-        await activity.record(tx, entry(audit, [{ field: 'plan', before: before?.plan_id ?? null, after: after?.next_plan_id ?? after?.plan_id ?? null }]))
+        // Update card (startCardChange, read back from the subscription's notes) logs only the card.
+        if (!cardChange) await activity.record(tx, entry(audit, [{ field: 'plan', before: before?.plan_id ?? null, after: after?.next_plan_id ?? after?.plan_id ?? null }]))
         const was = before ? savedMethodOf(before) : null
         const now = result.value.method
         const asText = (m: PlanMethod | null) => (m === null ? null : m.kind === 'upi' ? `upi ${m.handle}` : `${m.brand} ${m.last4}`)
-        if (now !== null && asText(now) !== asText(was)) await activity.record(tx, entry(storeBillingAudit.setPaymentMethod, [{ field: 'payment_method', before: asText(was), after: asText(now) }]))
+        if (now !== null && (cardChange || asText(now) !== asText(was))) await activity.record(tx, entry(storeBillingAudit.setPaymentMethod, [{ field: 'payment_method', before: asText(was), after: asText(now) }]))
       })
       const settled = await subscriptionRow()
       if (settled?.cancel_at && settled.razorpay_subscription_id && settled.razorpay_mode && applied !== 'none') {
@@ -916,6 +917,73 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
         await cancelSubscription(billing, partnerId, settled.razorpay_subscription_id, settled.razorpay_mode)
       }
       return settled ? { ok: true as const, value: { subscription: subscriptionDto(settled), outcome: 'captured' } } : refused('NO_SUBSCRIPTION')
+    })
+  }
+
+  // Update card (#1949; SAAS §7.4, §7.5): the saved card or UPI AutoPay replaced, nothing charged. Not while past due,
+  // closing, or with the first charge out of the trial still settling.
+  const cardChangeable = () =>
+    system(async (tx): Promise<StoreBillingResult<{ sub: BillingSubscriptionRow; provider: BillingProvider }>> => {
+      const sub = await selectBillingSubscription(tx, storeId)
+      if (!sub) return refused('NO_SUBSCRIPTION')
+      if (sub.billing_mode !== 'own') return refused('BILLED_BY_PARTNER')
+      const provider = await selectPlanProvider(tx, partnerId, sub.currency)
+      if (!(await hasBillingGateway(tx, partnerId, provider))) return refused('BILLED_BY_PARTNER')
+      if (sub.status === 'cancelled' || sub.cancel_at) return refused('CANCELLED')
+      if (sub.status === 'past_due' || sub.store_status === 'past_due') return refused('READ_ONLY')
+      if (firstChargeDue(sub, now())) return refused('CHANGE_IN_PROGRESS')
+      const subscribed = provider === 'stripe' ? onPartnerStripe(sub) : sub.razorpay_subscription_id !== null
+      if (!subscribed || (!sub.payment_method_last4 && !sub.payment_method_label)) return refused('NO_CARD')
+      return { ok: true, value: { sub, provider } }
+    })
+
+  /** Razorpay changes no subscription's card: a new one on the plan charged next, from when it is due, ends the old once approved. */
+  const startCardChange = async () => {
+    const billing = planBilling
+    if (!billing) return refused('BILLED_BY_PARTNER')
+    return claimed<SubscriptionCheckout>(async () => {
+      const ok = await cardChangeable()
+      if (!ok.ok) return ok
+      const { sub, provider } = ok.value
+      if (provider !== 'razorpay') return refused('INVALID_INPUT')
+      const next = sub.next_plan_id !== null && sub.next_plan_version !== null
+      const planId = next ? (sub.next_plan_id ?? sub.plan_id) : sub.plan_id
+      const planVersion = next ? (sub.next_plan_version ?? sub.plan_version) : sub.plan_version
+      const interval = sub.next_interval ?? sub.interval
+      const amount = next ? await system((tx) => selectPlanPrice(tx, planId, planVersion, sub.currency, interval)) : sub.amount
+      if (!amount) return refused('NOT_PRICED')
+      const from = firstChargeAt(sub, provider, now()) ?? sub.change_at ?? sub.period_end
+      const pick = { planId, planVersion, planName: next ? (sub.next_plan_name ?? sub.plan_name) : sub.plan_name, interval, currency: sub.currency, amount }
+      return startSubscription(billing, storeId, partnerId, pick, { when: 'period_end', startAt: from, periodStart: from, periodEnd: addInterval(from, interval), today: 0 }, 'card')
+    })
+  }
+
+  /** Stripe Checkout in setup mode; the subscription renews on the card once the session is read back (confirmStripeCardChange). */
+  const startStripeCardChange = async () => {
+    const billing = planBilling
+    if (!billing || !partnerStripe) return refused('BILLED_BY_PARTNER')
+    return claimed(async () => {
+      const ok = await cardChangeable()
+      if (!ok.ok) return ok
+      if (ok.value.provider !== 'stripe') return refused('INVALID_INPUT')
+      return startStripeCardSetup(billing, { storeId, partnerId, sub: ok.value.sub, returnUrl: partnerStripe.returnUrl })
+    })
+  }
+
+  const confirmStripeCardChange = async (raw: unknown) => {
+    const sessionId = z.string().regex(/^cs_(live|test)_[A-Za-z0-9]{10,200}$/).safeParse(raw)
+    if (!sessionId.success) return refused('INVALID_INPUT')
+    const billing = planBilling
+    if (!billing) return refused('BILLED_BY_PARTNER')
+    return claimed(async () => {
+      const before = await subscriptionRow()
+      if (!before?.stripe_mode) return refused('NOT_FOUND')
+      const result = await confirmStripeCardSetup(billing, storeId, partnerId, before.stripe_mode, sessionId.data)
+      if (!result.ok) return result
+      const changed = result.value
+      if (changed !== 'none') await system((tx) => activity.record(tx, entry(storeBillingAudit.setPaymentMethod, [{ field: 'card_last4', before: changed.before, after: changed.after }])))
+      const after = await subscriptionRow()
+      return after ? { ok: true as const, value: { subscription: subscriptionDto(after), outcome: changed === 'none' ? 'already' : 'captured' } } : refused('NO_SUBSCRIPTION')
     })
   }
 
@@ -969,7 +1037,7 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
     })
   }
 
-  return { subscription, planDomain, planPayments, planCatalogue, usage, billingDetails, invoices, quotePlanChange, changePlan, setPaymentMethod, startPlanPayment, confirmPlanPayment, startStripePayment, confirmStripePayment, saveBillingDetails, downloadInvoice, planKeep, planKeepPeople, keepProducts, keepStaff: keepPeopleOf('staff'), keepSuppliers: keepPeopleOf('suppliers'), keepRiders: keepPeopleOf('riders'), keepOffers: keepSellingOf('offers'), keepCurrencies: keepSellingOf('currencies'), keepLanguages: keepSellingOf('languages'), cancelStore, dismissPlanNotice }
+  return { subscription, planDomain, planPayments, planCatalogue, usage, billingDetails, invoices, quotePlanChange, changePlan, setPaymentMethod, startPlanPayment, confirmPlanPayment, startStripePayment, confirmStripePayment, startCardChange, startStripeCardChange, confirmStripeCardChange, saveBillingDetails, downloadInvoice, planKeep, planKeepPeople, keepProducts, keepStaff: keepPeopleOf('staff'), keepSuppliers: keepPeopleOf('suppliers'), keepRiders: keepPeopleOf('riders'), keepOffers: keepSellingOf('offers'), keepCurrencies: keepSellingOf('currencies'), keepLanguages: keepSellingOf('languages'), cancelStore, dismissPlanNotice }
 }
 
 export type StoreBillingService = ReturnType<typeof createStoreBillingService>

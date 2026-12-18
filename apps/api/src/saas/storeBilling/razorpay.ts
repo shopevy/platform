@@ -268,13 +268,14 @@ export interface PlanChange {
 }
 
 /** Checkout on a new subscription: the plan's own amount for a first payment, or what a change makes due today. */
-export const startSubscription = async (deps: PlanBillingDeps, storeId: string, partnerId: string, p: PlanPick, change: PlanChange | null = null): Promise<CheckoutResult<SubscriptionCheckout>> => {
+/** `purpose: 'card'` is Update card (#1949): the same plan, only the card changes. */
+export const startSubscription = async (deps: PlanBillingDeps, storeId: string, partnerId: string, p: PlanPick, change: PlanChange | null = null, purpose: 'card' | null = null): Promise<CheckoutResult<SubscriptionCheckout>> => {
   const gateway = await openGateway(deps, partnerId)
   if (!gateway) return { ok: false, reason: 'BILLED_BY_PARTNER' }
   try {
     const razorpayPlanId = await razorpayPlanFor(deps, gateway, partnerId, p)
     const addon = change && change.today > 0 ? { name: `${p.planName} for the rest of this period`, amount: change.today, currency: p.currency } : null
-    const s = await deps.api.createSubscription(gateway.keys, { razorpayPlanId, interval: p.interval, storeId, startAt: change?.startAt ?? null, addon })
+    const s = await deps.api.createSubscription(gateway.keys, { razorpayPlanId, interval: p.interval, storeId, startAt: change?.startAt ?? null, addon, purpose })
     await withSystemScope(deps.sql, (tx) =>
       insertSubscribeCharge(tx, {
         store_id: storeId,
@@ -308,8 +309,9 @@ type Applied = 'started' | 'now' | 'scheduled' | 'kept' | 'none'
 
 // An approved subscription, read back: the one it replaces ends first so only one charges, then its plan applies.
 // Null when it isn't this store's; 'none' when it was already settled.
-const applyCheckout = async (deps: PlanBillingDeps, gateway: Gateway, partnerId: string, storeId: string, s: RazorpaySubscription, paymentId: string | null): Promise<{ method: PlanMethod | null; applied: Applied } | null> => {
+const applyCheckout = async (deps: PlanBillingDeps, gateway: Gateway, partnerId: string, storeId: string, s: RazorpaySubscription, paymentId: string | null): Promise<{ method: PlanMethod | null; applied: Applied; cardChange: boolean } | null> => {
   const notes = s.notes && !Array.isArray(s.notes) ? s.notes : {}
+  const cardChange = notes['df_purpose'] === 'card'
   if (notes['df_store_id'] !== storeId || (s.status !== 'active' && s.status !== 'authenticated')) return null
   const method = paymentId ? methodOf(await deps.api.payment(gateway.keys, paymentId)) : null
   // A change at the period's end is only authorised today (the ₹5 check): nothing paid, so no invoice to read.
@@ -319,7 +321,7 @@ const applyCheckout = async (deps: PlanBillingDeps, gateway: Gateway, partnerId:
   if (before?.cancel_at && before.trial_ends_at && pending?.change_when === 'period_end') {
     // Approved while its trial store was closing: ended now, so it never charges.
     await deps.api.cancelNow(gateway.keys, s.id)
-    return { method, applied: 'none' }
+    return { method, cardChange, applied: 'none' }
   }
   if (before?.razorpay_subscription_id && before.razorpay_subscription_id !== s.id && before.razorpay_mode) {
     const old = await openGateway(deps, partnerId, before.razorpay_mode)
@@ -331,7 +333,7 @@ const applyCheckout = async (deps: PlanBillingDeps, gateway: Gateway, partnerId:
   return withSystemScope(deps.sql, async (tx) => {
     const locked = await selectSubscribeCharge(tx, partnerId, s.id)
     const sub = await selectBillingSubscription(tx, storeId, true)
-    if (!locked || !sub || locked.store_id !== storeId || locked.status === 'captured') return { method, applied: 'none' as const }
+    if (!locked || !sub || locked.store_id !== storeId || locked.status === 'captured') return { method, cardChange, applied: 'none' as const }
     const start = locked.period_start ?? dateOf(s.current_start) ?? at
     const end = locked.period_end ?? dateOf(s.current_end) ?? addInterval(start, locked.interval)
     await saveRazorpaySubscription(tx, storeId, { subscriptionId: s.id, customerId: s.customer_id ?? null, mode: gateway.mode, method })
@@ -340,7 +342,7 @@ const applyCheckout = async (deps: PlanBillingDeps, gateway: Gateway, partnerId:
       if (sub.cancel_at) throw new PaymentUnavailable('the store closed while its plan was being approved')
       await bookTrial(tx, storeId, { ...move, at: start, stripeSubscriptionId: null })
       await markChargeCaptured(tx, locked.id, { paymentId, periodStart: start, periodEnd: end }, at)
-      return { method, applied: 'scheduled' as const }
+      return { method, cardChange, applied: 'scheduled' as const }
     }
     let applied: Applied = locked.change_when === 'now' ? 'now' : 'started'
     if (locked.change_when === 'period_end') {
@@ -354,12 +356,12 @@ const applyCheckout = async (deps: PlanBillingDeps, gateway: Gateway, partnerId:
     const paid = locked.change_when === 'period_end' ? undefined : paidInvoice(invoices, paymentId)
     if (paid) await insertRazorpayInvoice(tx, invoiceRowOf(storeId, paid, locked.change_when === 'now' ? 'proration' : 'subscription', locked.plan_id, { start, end }))
     await toActive(deps, tx, storeId, at)
-    return { method, applied }
+    return { method, cardChange, applied }
   })
 }
 
 /** Checkout's answer: its signature is checked with the key secret, then the subscription is read back and applied. */
-export const confirmSubscription = async (deps: PlanBillingDeps, storeId: string, partnerId: string, answer: CheckoutAnswer): Promise<CheckoutResult<{ method: PlanMethod | null; applied: Applied }>> => {
+export const confirmSubscription = async (deps: PlanBillingDeps, storeId: string, partnerId: string, answer: CheckoutAnswer): Promise<CheckoutResult<{ method: PlanMethod | null; applied: Applied; cardChange: boolean }>> => {
   const pending = await withSystemScope(deps.sql, (tx) => selectSubscribeCharge(tx, partnerId, answer.subscriptionId))
   if (!pending || pending.store_id !== storeId) return { ok: false, reason: 'NOT_FOUND' }
   const gateway = await openGateway(deps, partnerId, pending.mode)
