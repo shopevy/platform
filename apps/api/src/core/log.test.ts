@@ -34,11 +34,13 @@ describe('failureCode', () => {
     expect(failureCode('a string')).toBe('string')
   })
 
-  it('reads the class a Workflow step lost from the message, and nothing else of it (#784)', () => {
-    expect(failureCode(new Error('TemplateMissing: templates/current.json names 9.9.9'))).toBe('TemplateMissing')
-    expect(failureCode(Object.assign(new Error('PostgresError: password authentication failed'), { code: '28P01' }))).toBe('PostgresError:28P01')
-    expect(failureCode(new Error('boom'))).toBe('Error')
-    expect(failureCode(new Error('has spaces: before the colon'))).toBe('Error')
-    expect(failureCode(new TypeError('Other: x'))).toBe('TypeError')
+  it('reads a listed class a Workflow step lost from the message, and nothing else of it (#784)', () => {
+    const classes = ['TemplateMissing', 'GitHubRefused']
+    expect(failureCode(new Error('TemplateMissing: templates/current.json names 9.9.9'), classes)).toBe('TemplateMissing')
+    expect(failureCode(Object.assign(new Error('GitHubRefused: GitHub answered 422'), { code: 'E422' }), classes)).toBe('GitHubRefused:E422')
+    expect(failureCode(new Error('Priya: card declined'), classes)).toBe('Error')
+    expect(failureCode(new Error('TemplateMissing: x'))).toBe('Error')
+    expect(failureCode(new Error('boom'), classes)).toBe('Error')
+    expect(failureCode(new TypeError('TemplateMissing: x'), classes)).toBe('TypeError')
   })
 })

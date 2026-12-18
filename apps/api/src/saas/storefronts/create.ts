@@ -57,6 +57,9 @@ export const createFailedMessage = 'We couldn’t set up the site. Nothing was k
 /** A step's answer when its job is no longer running (finished, undone, or the store changed): nothing to do or undo. */
 const stopped = 'stopped'
 
+/** The classes a step throws, which reach the catch below only as a name in the message (core/log failureCode, #784). */
+const stepClasses = ['TemplateMissing', 'GitHubUnavailable', 'GitHubRefused']
+
 class Stopped extends Error {
   override name = 'Stopped'
 }
@@ -267,7 +270,7 @@ export const runCreateStorefront = async (deps: CreateDeps, p: CreateParams, ste
     return 'created'
   } catch (error) {
     if (error instanceof Stopped) return 'stopped'
-    const failed = { by: 'failure' as const, step: at, code: failureCode(error) }
+    const failed = { by: 'failure' as const, step: at, code: failureCode(error, stepClasses) }
     logEvent({ event: 'storefront_create_failed', api: 'system', storeId: p.storeId, code: `${failed.step}:${failed.code}` })
     await steps.do('undo', () => undoStep(deps, p, failed))
     return 'undone'
