@@ -405,12 +405,6 @@ describe('making live and retiring', () => {
     expect((await entriesFor(id)).sort()).toEqual(['plan.created', 'plan.made_live', 'plan.updated'])
   })
 
-  it('keeps a retired plan as its stores bought it', async () => {
-    const [retired] = await db.sql<{ id: string }[]>`select id from plan where partner_id = ${ids.ns} and status = 'retired' limit 1`
-    const input = await inputFrom(retired?.id ?? '', callerOf(ids.ns, 'partner-owner'))
-    expect((await run<Outcome>(update, callerOf(ids.ns, 'partner-owner'), { id: retired?.id ?? '', input, applyTo: 'renewal' })).data?.updatePlan).toMatchObject({ ok: false, reason: 'INVALID_STATE' })
-  })
-
   it('never leaves a partner without a Live plan, even when two are retired at once', async () => {
     const [p] = await db.sql<{ id: string }[]>`insert into partner (name) values ('Two Plans') returning id`
     const pid = p?.id ?? ''
@@ -493,5 +487,95 @@ describe('making live and retiring', () => {
     expect(await db.sql`select status, retire_move_to_plan_id from plan where id = ${basisId}`).toEqual([{ status: 'retired', retire_move_to_plan_id: plusId }])
     expect((await run<Record<string, unknown>>(retire, owner, { id: plusId, input: { keep: true } })).data?.['retirePlan']).toMatchObject({ ok: false, reason: 'LAST_LIVE_PLAN' })
     expect(await entriesFor(basisId)).toEqual(['plan.retired'])
+  })
+})
+
+// Card #1855: a retired plan can be edited and made live again; a store move still waiting is cancelled.
+describe('a retired plan', () => {
+  const live = `mutation($id: ID!) { makePlanLive(id: $id) { ok reason currency } }`
+  const retire = `mutation($id: ID!, $input: RetirePlanInput!) { retirePlan(id: $id, input: $input) { ok reason } }`
+  const pending = `query($id: ID) { planEditor(id: $id) { pendingMove { stores on to { id name } } } }`
+  const day = '2026-11-01T00:00:00.000Z'
+
+  // A partner with two Live plans (A, B) and three stores on A.
+  const setup = async (name: string) => {
+    const [p] = await db.sql<{ id: string }[]>`insert into partner (name) values (${name}) returning id`
+    const partnerId = p?.id ?? ''
+    const owner = callerOf(partnerId, 'partner-owner')
+    const input = await inputFrom(ids.starter, callerOf(ids.ns, 'partner-owner'))
+    const made = async (plan: string) => {
+      const draft = { ...input, name: plan, entitlements: { ...input.entitlements, powered_by_removal: false }, prices: [{ currency: 'USD', monthly: { amount: 2900, currency: 'USD' }, yearly: null }] }
+      const id = (await run<Outcome>(create, owner, { input: draft })).data?.createPlan?.id ?? ''
+      await run<Record<string, unknown>>(live, owner, { id })
+      return { id }
+    }
+    const a = await made('A')
+    const b = await made('B')
+    const stores: string[] = []
+    for (const code of ['one', 'two', 'three']) {
+      const [store] = await db.sql<{ id: string }[]>`insert into store (partner_id, name, code) values (${partnerId}, ${code}, ${code}) returning id`
+      stores.push(store?.id ?? '')
+      await db.sql`insert into store_subscription (store_id, partner_id, plan_id, plan_version, status, interval, currency, amount, period_start, period_end)
+        values (${store?.id ?? ''}, ${partnerId}, ${a.id}, 1, 'active', 'month', 'USD', 2900, '2026-10-01', '2026-11-01')`
+    }
+    return { partnerId, owner, a, b, stores }
+  }
+  const moveOf = async (store: string) => (await db.sql<{ plan_id: string; next_plan_id: string | null; change_at: Date | null }[]>`select plan_id, next_plan_id, change_at from store_subscription where store_id = ${store}`)[0]
+  const pendingOf = async (id: string, caller: PartnerCaller) => (await run<{ planEditor: { pendingMove: unknown } }>(pending, caller, { id })).data?.planEditor.pendingMove
+
+  it('is made live again straight away, and the stores that kept it stay on it', async () => {
+    const { owner, a, stores } = await setup('Come Back Keep')
+    expect((await run<Record<string, unknown>>(retire, owner, { id: a.id, input: { keep: true } })).data?.['retirePlan']).toMatchObject({ ok: true })
+    expect((await run<Record<string, unknown>>(live, owner, { id: a.id })).data?.['makePlanLive']).toMatchObject({ ok: true })
+    expect(await db.sql`select status, retire_at, retire_move_to_plan_id from plan where id = ${a.id}`).toEqual([{ status: 'live', retire_at: null, retire_move_to_plan_id: null }])
+    expect(await moveOf(stores[0] ?? '')).toMatchObject({ plan_id: a.id, next_plan_id: null })
+    expect((await entriesFor(a.id)).sort()).toEqual(['plan.created', 'plan.made_live', 'plan.made_live', 'plan.retired'])
+    expect((await run<Record<string, unknown>>(live, owner, { id: a.id })).data?.['makePlanLive']).toMatchObject({ ok: false, reason: 'INVALID_STATE' })
+  })
+
+  it('cancels the move of its stores that is still to come, leaves one already made, and says how many', async () => {
+    const { owner, a, b, stores } = await setup('Come Back Move')
+    expect((await run<Record<string, unknown>>(retire, owner, { id: a.id, input: { keep: false, moveTo: b.id, on: day } })).data?.['retirePlan']).toMatchObject({ ok: true })
+    await db.sql`update store_subscription set plan_id = ${b.id}, next_plan_id = null, next_plan_version = null, change_at = null where store_id = ${stores[0] ?? ''}`
+    expect(await pendingOf(a.id, owner)).toEqual({ stores: 2, on: day, to: { id: b.id, name: 'B' } })
+    expect((await run<Record<string, unknown>>(live, owner, { id: a.id })).data?.['makePlanLive']).toMatchObject({ ok: true })
+    expect(await moveOf(stores[0] ?? '')).toMatchObject({ plan_id: b.id, next_plan_id: null })
+    for (const store of stores.slice(1)) expect(await moveOf(store)).toEqual({ plan_id: a.id, next_plan_id: null, change_at: null })
+    expect(await pendingOf(a.id, owner)).toBeNull()
+    const [entry] = await db.sql<{ reason: string | null }[]>`select reason from activity_log where target_type = 'plan' and target_id = ${a.id} and action = 'plan.made_live' order by occurred_at desc limit 1`
+    expect(entry?.reason).toBe('cancelled the move of its stores')
+  })
+
+  it('leaves a move whose date has come', async () => {
+    const { owner, a, b, stores } = await setup('Come Back Late')
+    expect((await run<Record<string, unknown>>(retire, owner, { id: a.id, input: { keep: false, moveTo: b.id, on: day } })).data?.['retirePlan']).toMatchObject({ ok: true })
+    await db.sql`update store_subscription set change_at = '2026-10-02T00:00:00Z' where plan_id = ${a.id}`
+    await db.sql`update plan set retire_at = '2026-10-02T00:00:00Z' where id = ${a.id}`
+    expect(await pendingOf(a.id, owner)).toBeNull()
+    expect((await run<Record<string, unknown>>(live, owner, { id: a.id })).data?.['makePlanLive']).toMatchObject({ ok: true })
+    expect(await moveOf(stores[0] ?? '')).toMatchObject({ next_plan_id: b.id })
+  })
+
+  it('is edited and saved first, and stays retired until Make live', async () => {
+    const { owner, a, stores } = await setup('Come Back Edit')
+    expect((await run<Record<string, unknown>>(retire, owner, { id: a.id, input: { keep: true } })).data?.['retirePlan']).toMatchObject({ ok: true })
+    const input = await inputFrom(a.id, owner)
+    expect((await run<Outcome>(update, owner, { id: a.id, input: { ...input, description: 'Back soon' }, applyTo: 'new' })).data?.updatePlan).toMatchObject({ ok: true })
+    expect(await db.sql`select status, description, version from plan where id = ${a.id}`).toEqual([{ status: 'retired', description: 'Back soon', version: 2 }])
+    expect(await moveOf(stores[0] ?? '')).toMatchObject({ plan_id: a.id, next_plan_id: null })
+    expect((await run<Record<string, unknown>>(live, owner, { id: a.id })).data?.['makePlanLive']).toMatchObject({ ok: true })
+    expect((await entriesFor(a.id)).sort()).toEqual(['plan.created', 'plan.made_live', 'plan.made_live', 'plan.retired', 'plan.updated'])
+  })
+
+  it('is made live again by Owners and Admins only, and never by another partner', async () => {
+    const { partnerId, owner, a } = await setup('Come Back Roles')
+    expect((await run<Record<string, unknown>>(retire, owner, { id: a.id, input: { keep: true } })).data?.['retirePlan']).toMatchObject({ ok: true })
+    for (const role of ['partner-finance', 'partner-support', 'partner-read-only'] as const) {
+      const refused = await run<Record<string, { ok: boolean }>>(live, callerOf(partnerId, role), { id: a.id })
+      expect(refused.data?.['makePlanLive'] ?? { ok: false, reason: refused.code }).toMatchObject({ ok: false })
+    }
+    expect((await db.sql`select status from plan where id = ${a.id}`)[0]).toMatchObject({ status: 'retired' })
+    expect((await run<Record<string, unknown>>(live, callerOf(ids.kl, 'partner-owner'), { id: a.id })).data?.['makePlanLive']).toMatchObject({ ok: false, reason: 'NOT_FOUND' })
+    expect((await run<Record<string, unknown>>(live, callerOf(partnerId, 'partner-admin'), { id: a.id })).data?.['makePlanLive']).toMatchObject({ ok: true })
   })
 })

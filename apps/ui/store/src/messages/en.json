@@ -3753,8 +3753,14 @@
       "inviteSent": "Invite sent to {email}",
       "filterPeople": "Show",
       "everyone": "Everyone",
-      "staff": "Staff",
       "waiting": "Waiting",
+      "seats": "Staff seats: {used} of {allowed} used. Owners don’t use a seat.",
+      "seatsUnlimited": "Unlimited staff seats. Owners don’t use a seat.",
+      "seatsFull": {
+        "one": "Your plan includes 1 staff seat, and it’s in use. Remove someone or change plans to invite another Manager or Staff.",
+        "other": "Your plan includes {count} staff seats, and they’re all in use. Remove someone or change plans to invite another Manager or Staff."
+      },
+      "seeBilling": "Go to Billing",
       "nobody": "Nobody here yet.",
       "you": "you",
       "invitedOn": "invited {when}",

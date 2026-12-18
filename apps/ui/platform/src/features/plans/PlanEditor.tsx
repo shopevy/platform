@@ -147,7 +147,7 @@ export const PlanEditor = ({ me, editor, draft, original, quoted, forced, busy, 
               <PlanStatusPill status={plan?.status ?? 'draft'} />
               <span className="df-muted">{sub}</span>
             </div>
-            {plan?.status === 'draft' && <ActionControl label={words.makeLive} refusal={makeLiveRefusal(draft, canEdit)} disabled={busy || dirty} onRun={onMakeLive} />}
+            {(plan?.status === 'draft' || plan?.status === 'retired') && <ActionControl label={words.makeLive} refusal={makeLiveRefusal(draft, canEdit)} disabled={busy || dirty} onRun={onMakeLive} />}
             {plan?.status === 'live' && <ActionControl label={words.retire} refusal={canEdit ? null : messages.plans.refused.OWNERS_AND_ADMINS_ONLY} disabled={busy || dirty} onRun={onRetire} />}
           </section>
         </aside>

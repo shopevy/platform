@@ -4,6 +4,7 @@ import '@dripfunnel/shared/ui/states.css'
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { loadActivity } from '../../api/activity'
+import { loadStaffSeats } from '../../api/billing'
 import { loadApps } from '../../api/apps'
 import { loadCustomerAccounts } from '../../api/customerAccounts'
 import { loadApiKeyChoices, loadApiKeys, loadDeliveries, loadWebhookEvents, loadWebhooks } from '../../api/developers'
@@ -57,7 +58,7 @@ interface Done {
 type Render = (done: Done, canEdit: boolean) => ReactNode
 type View = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; render: Render }
 
-const apiReads: SettingsReads = { storeInfo: loadStoreInfo, locale: loadLocale, people: loadPeople, suppliers: loadSuppliers, approval: loadApproval, tax: loadTax, invoice: loadInvoiceSettings, markets: loadAllMarkets, catalogue: loadProductBasics, gateways: loadGateways, fastrr: loadFastrr, shipping: loadShipping, customerAccounts: loadCustomerAccounts, apiKeys: loadApiKeys, apiKeyChoices: loadApiKeyChoices, webhooks: loadWebhooks, webhookEvents: loadWebhookEvents, deliveries: loadDeliveries, apps: loadApps, supportAccess: loadSupportAccess, activity: loadActivity, riders: loadRiders, riderPlan: loadRiderPlan, mobileApps: loadMobileApps, places: loadPlaces }
+const apiReads: SettingsReads = { storeInfo: loadStoreInfo, locale: loadLocale, people: loadPeople, staffSeats: loadStaffSeats, suppliers: loadSuppliers, approval: loadApproval, tax: loadTax, invoice: loadInvoiceSettings, markets: loadAllMarkets, catalogue: loadProductBasics, gateways: loadGateways, fastrr: loadFastrr, shipping: loadShipping, customerAccounts: loadCustomerAccounts, apiKeys: loadApiKeys, apiKeyChoices: loadApiKeyChoices, webhooks: loadWebhooks, webhookEvents: loadWebhookEvents, deliveries: loadDeliveries, apps: loadApps, supportAccess: loadSupportAccess, activity: loadActivity, riders: loadRiders, riderPlan: loadRiderPlan, mobileApps: loadMobileApps, places: loadPlaces }
 
 /** What the Own delivery card checks against: the first page of riders and the locations. */
 const deliveryCurrency = async (reads: SettingsReads) => ((await reads.riderPlan()).ownDelivery ? (await reads.shipping()).currency : null)
@@ -77,8 +78,9 @@ const loaders = (reads: SettingsReads, seat: { planName: string | null; owner: b
     return (done, canEdit) => <StoreInfoTab info={info} locale={locale} canEdit={canEdit} onSaved={done.toast} onMainChanged={done.reload} />
   },
   people: async () => {
-    const people = await reads.people()
-    return (done, canEdit) => <PeopleTab people={people} canEdit={canEdit} onChanged={done.reload} />
+    // Without the seats the list still shows: they're a note beside it.
+    const [people, seats] = await Promise.all([reads.people(), reads.staffSeats().catch(() => null)])
+    return (done, canEdit) => <PeopleTab people={people} seats={seats} canEdit={canEdit} onChanged={done.reload} />
   },
   supplier: async () => {
     const [suppliers, approval] = await Promise.all([reads.suppliers(), reads.approval()])

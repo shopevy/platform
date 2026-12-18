@@ -6,7 +6,7 @@ import { harnessEnabled } from '../../harness'
 import { fill, formatCount, messages, plural } from '../../messages'
 import { planEditorStates } from './plansHarness'
 import { draftOf, inputOf, type PlanDraft } from './planDraft'
-import { retireDialog, retireInput, saveDialog, type PlanDialog } from './planDialogs'
+import { makeLiveDialog, retireDialog, retireInput, saveDialog, type PlanDialog } from './planDialogs'
 import { PlanEditor, PlanEditorError } from './PlanEditor'
 
 // UNPRICED_CURRENCY names the currency when the API knows which one; without it, a plan with no prices at all.
@@ -26,7 +26,7 @@ const shellRoute = getRouteApi('/_app')
 // Waits for a pause in typing before asking the API to quote the fee and margin again.
 const quoteDelayMs = 300
 
-type Pending = { kind: 'save' } | { kind: 'retire' }
+type Pending = { kind: 'save' } | { kind: 'retire' } | { kind: 'live' }
 
 export const PlanEditorScreen = () => {
   const editor = planRoute.useLoaderData()
@@ -123,7 +123,7 @@ export const PlanEditorScreen = () => {
       })
   }
 
-  const dialog: PlanDialog | null = pending ? (pending.kind === 'save' ? saveDialog(name, stores) : retireDialog(name, stores, editor)) : null
+  const dialog: PlanDialog | null = pending ? (pending.kind === 'save' ? saveDialog(name, stores) : pending.kind === 'live' ? makeLiveDialog(name, editor.pendingMove) : retireDialog(name, stores, editor)) : null
 
   return (
     <>
@@ -138,7 +138,7 @@ export const PlanEditorScreen = () => {
         onDraft={setDraft}
         onSave={() => setPending({ kind: 'save' })}
         onDiscard={() => setDraft(original)}
-        onMakeLive={makeLive}
+        onMakeLive={() => (editor.plan?.status === 'retired' ? setPending({ kind: 'live' }) : makeLive())}
         onRetire={() => setPending({ kind: 'retire' })}
         onReload={() => void router.invalidate()}
       />
@@ -156,6 +156,7 @@ export const PlanEditorScreen = () => {
           setPending(null)
           if (kind === 'save') save(stores > 0 ? (picks.who === 'renewal' ? 'renewal' : 'new') : null)
           if (kind === 'retire') retire(picks)
+          if (kind === 'live') makeLive()
         }}
         onCancel={() => setPending(null)}
       />

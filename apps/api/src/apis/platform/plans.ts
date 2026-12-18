@@ -91,6 +91,14 @@ const Powered = builder.objectRef<PlanEditorDto['powered']>('PoweredByRule').imp
 
 const Target = builder.objectRef<{ id: string; name: string }>('RetireTarget').implement({ fields: (t) => ({ id: t.exposeID('id'), name: t.exposeString('name') }) })
 
+const PendingMove = builder.objectRef<NonNullable<PlanEditorDto['pendingMove']>>('PlanPendingMove').implement({
+  fields: (t) => ({
+    stores: t.exposeInt('stores'),
+    to: t.field({ type: Target, resolve: (m) => m.to }),
+    on: t.string({ resolve: (m) => m.on.toISOString() }),
+  }),
+})
+
 const EditorType = builder.objectRef<PlanEditorDto>('PlanEditor').implement({
   fields: (t) => ({
     plan: t.field({ type: PlanType, nullable: true, resolve: (e) => e.plan }),
@@ -103,6 +111,7 @@ const EditorType = builder.objectRef<PlanEditorDto>('PlanEditor').implement({
     price: t.field({ type: PermissionType, resolve: (e) => e.permission.price }),
     retireTargets: t.field({ type: [Target], resolve: (e) => e.retireTargets }),
     retireDates: t.stringList({ resolve: (e) => e.retireDates.map((d) => d.toISOString()) }),
+    pendingMove: t.field({ type: PendingMove, nullable: true, resolve: (e) => e.pendingMove }),
   }),
 })
 

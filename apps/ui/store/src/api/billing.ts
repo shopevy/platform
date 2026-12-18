@@ -150,6 +150,10 @@ export const loadBilling = async (): Promise<BillingRead> => {
   }
 }
 
+/** The plan's staff seats for People (#1936): Billing's own meter, which never counts an Owner (ACCESS.md §14). */
+export const loadStaffSeats = async (): Promise<Usage | null> =>
+  (await query('{ usage { key used limit unlimited monthly } }', z.object({ usage: z.array(usageSchema).nullable() }))).usage?.find((u) => u.key === 'staff') ?? null
+
 const readInvoices = async (after: string | null, first: number) =>
   (await query(`query I($first: Int, $after: String) { invoices(first: $first, after: $after) { ${invoiceFields} } }`, z.object({ invoices: invoicePageSchema }), { first, after })).invoices
 

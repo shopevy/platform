@@ -421,7 +421,7 @@ export const StoreInfoTab = ({ info, locale: loc, canEdit, onSaved, onMainChange
                 <span>{c.mode === 'convert' ? fill(words.converted, { code: loc.pricingCurrency ?? '' }) : words.typed}</span>
                 {canEdit && (
                   <>
-                    <button type="button" role="switch" aria-checked={c.mode === 'convert'} aria-label={fill(words.convertNamed, { code: c.code })} className="df-switch" onClick={() => (c.mode === 'convert' ? stopConverting(c) : setCurrencies((list) => list.map((x) => (x.code === c.code ? { ...x, mode: 'convert', rounding: 'ends-99' } : x))))}>
+                    <button type="button" role="switch" aria-checked={c.mode === 'convert'} aria-label={fill(words.convertNamed, { code: c.code })} className="df-switch" onClick={() => (c.mode === 'convert' ? stopConverting(c) : setCurrencies((list) => list.map((x) => (x.code === c.code ? { ...x, mode: 'convert' } : x))))}>
                       <span aria-hidden="true" />
                       {words.convert}
                     </button>
