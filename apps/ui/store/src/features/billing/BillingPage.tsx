@@ -4,7 +4,7 @@ import { ConfirmDialog, EmptyState, ErrorState, LoadingState, reserveTab, Strip,
 import '@dripfunnel/shared/ui/states.css'
 import { getRouteApi, Link, useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { cancelStore, changePlan, confirmPlanPayment, confirmStripePlanPayment, invoicePdf, startPlanPayment, startStripePlanPayment, loadAllInvoices, loadBilling, loadMoreInvoices, quotePlanChange, type BillingDetails, type BillingInterval, type BillingRead, type CataloguePlan, type PlanChangeQuote, type PlanChangeWhen, type PlanPayments, type Subscription } from '../../api/billing'
+import { cancelStore, changePlan, confirmPlanPayment, confirmStripeCardChange, confirmStripePlanPayment, invoicePdf, startCardChange, startPlanPayment, startStripeCardChange, startStripePlanPayment, loadAllInvoices, loadBilling, loadMoreInvoices, quotePlanChange, type BillingDetails, type BillingInterval, type BillingRead, type CataloguePlan, type PlanChangeQuote, type PlanChangeWhen, type PlanPayments, type Subscription } from '../../api/billing'
 import { loadProfile } from '../../api/profile'
 import { harnessEnabled, harnessSearch } from '../../harness'
 import { fill, formatCount, formatTime, messages, plural } from '../../messages'
@@ -14,7 +14,7 @@ import { BillingDetailsDialog } from './BillingDetailsDialog'
 import { billingSeat } from './billingSeat'
 import { billingSample, billingStates } from './billingStates'
 import { billToLines, dayOf, invoiceCsvRows, invoiceRow, isFree, isUnpaid, metersOf, money, paidInTrial, priceOf, trialEndedAt } from './billingView'
-import { PaymentMethodCard } from './PaymentMethodCard'
+import { PaymentMethodCard, type CardStatus } from './PaymentMethodCard'
 import { PlanGrid } from './PlanGrid'
 import { openCheckout } from './razorpayCheckout'
 import { StoreDataPanel, useStoreDataExport } from './StoreData'
@@ -24,6 +24,8 @@ const words = messages.billing
 const shellRoute = getRouteApi('/_app')
 const billingRoute = getRouteApi('/_app/billing')
 const refused = refusalIn(words.refused)
+// The provider refused the card, so the saved one stays (#1949).
+const cardRefusal = (error: unknown): CardStatus => ({ tone: 'refused', text: isApiError(error, 'PAYMENT_FAILED') || isApiError(error, 'CARD_REFUSED') ? words.card.refused : refused(error) })
 
 type View = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; read: BillingRead }
 
@@ -85,6 +87,21 @@ export const BillingPage = () => {
         void router.navigate({ to: '/billing', search: (prev) => ({ ...prev, stripe_session: undefined }), replace: true })
       })
   }, [stripeSession, sample, seat.canRead, load, router])
+
+  // Back from Stripe's card form (#1949): confirmed once, then dropped from the address.
+  const [cardStatus, setCardStatus] = useState<CardStatus | null>(null)
+  const { stripe_card: stripeCard } = billingRoute.useSearch()
+  useEffect(() => {
+    if (!stripeCard || sample || !seat.canRead) return
+    setCardStatus({ tone: 'done', text: words.card.confirming })
+    void confirmStripeCardChange(stripeCard)
+      .then(() => setCardStatus({ tone: 'done', text: words.card.updated }))
+      .catch((error: unknown) => setCardStatus(cardRefusal(error)))
+      .finally(() => {
+        load()
+        void router.navigate({ to: '/billing', search: (prev) => ({ ...prev, stripe_card: undefined }), replace: true })
+      })
+  }, [stripeCard, sample, seat.canRead, load, router])
 
   const read = view.kind === 'ready' ? view.read : null
   const sub = read?.subscription ?? null
@@ -172,6 +189,37 @@ export const BillingPage = () => {
         setNotice(refused(error))
         load()
       })
+      .finally(() => setBusy(false))
+  }
+
+  /**
+   * Add card in the trial is the trial plan paid for from the trial's end (SAAS §7.4); Update card replaces the saved one.
+   * Nothing is charged either way (#1949). Stripe's form is its own page, which comes back here.
+   */
+  const saveCard = (update: boolean) => {
+    if (!sub || !read || sample) return
+    setCardStatus(null)
+    setBusy(true)
+    if (read.payments.provider === 'stripe') {
+      void (update ? startStripeCardChange() : startStripePlanPayment(sub.plan.id, sub.interval))
+        .then(({ url }) => window.location.assign(url))
+        .catch((error: unknown) => {
+          setCardStatus(cardRefusal(error))
+          setBusy(false)
+        })
+      return
+    }
+    const plan = sub.scheduled?.plan.name ?? sub.plan.name
+    void Promise.all([update ? startCardChange() : startPlanPayment(sub.plan.id, sub.interval, 'NOW'), loadProfile().catch(() => null)])
+      .then(([start, payer]) => openCheckout(start, { name: sub.partnerName, description: fill(words.card.checkoutLine, { plan }) }, payer))
+      .then(async (answer) => {
+        if (!answer) return
+        await confirmPlanPayment(answer)
+        setCardStatus(update ? { tone: 'done', text: words.card.updated } : null)
+        load()
+        await router.invalidate()
+      })
+      .catch((error: unknown) => setCardStatus(cardRefusal(error)))
       .finally(() => setBusy(false))
   }
 
@@ -295,7 +343,15 @@ export const BillingPage = () => {
           <div className="df-billing-two">
             <UsageCard read={read} />
             <div className="df-billing-stack">
-              <PaymentMethodCard sub={sub} payments={read.payments} />
+              <PaymentMethodCard
+                sub={sub}
+                payments={read.payments}
+                canChange={seat.canWrite && !seat.readOnly}
+                busy={busy}
+                status={cardStatus}
+                onAdd={() => saveCard(false)}
+                onUpdate={() => saveCard(true)}
+              />
               <DetailsCard read={read} canEdit={seat.canWrite && !seat.readOnly} onEdit={() => setEditing(true)} />
             </div>
           </div>

@@ -318,6 +318,10 @@ export const confirmPlanPayment = async (answer: { paymentId: string; subscripti
     )
   ).confirmPlanPayment
 
+/** Update card on Razorpay (#1949): a new subscription on the same plan, approved in Checkout with confirmPlanPayment. */
+export const startCardChange = async (): Promise<PlanCheckout> =>
+  (await query('mutation { startCardChange { keyId subscriptionId amount { amount currency } mode upi } }', z.object({ startCardChange: checkoutSchema }))).startCardChange
+
 // ---- Card through Stripe Billing on the partner's account (#1943; SAAS §7.5) ----
 
 const stripeCheckoutSchema = z.object({ url: z.string().regex(/^https:\/\/([a-z0-9-]+\.)*stripe\.com\//), mode: z.enum(['live', 'test']) })
@@ -335,3 +339,16 @@ export const confirmStripePlanPayment = async (sessionId: string): Promise<{ sub
       { s: sessionId },
     )
   ).confirmStripePlanPayment
+
+/** Update card on Stripe (#1949): its Checkout in setup mode, which comes back to Billing with `stripe_card`. */
+export const startStripeCardChange = async (): Promise<z.infer<typeof stripeCheckoutSchema>> =>
+  (await query('mutation { startStripeCardChange { url mode } }', z.object({ startStripeCardChange: stripeCheckoutSchema }))).startStripeCardChange
+
+export const confirmStripeCardChange = async (sessionId: string): Promise<{ subscription: Subscription; outcome: string }> =>
+  (
+    await query(
+      `mutation C($s: String!) { confirmStripeCardChange(sessionId: $s) { outcome subscription { ${subscriptionFields} } } }`,
+      z.object({ confirmStripeCardChange: z.object({ outcome: z.string(), subscription: subscriptionSchema }) }),
+      { s: sessionId },
+    )
+  ).confirmStripeCardChange

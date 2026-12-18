@@ -27,6 +27,9 @@ const api = vi.hoisted(() => ({
   confirmPlanPayment: vi.fn(),
   startStripePlanPayment: vi.fn(),
   confirmStripePlanPayment: vi.fn(),
+  startCardChange: vi.fn(),
+  startStripeCardChange: vi.fn(),
+  confirmStripeCardChange: vi.fn(),
   loadStoreDataExport: vi.fn(),
 }))
 vi.mock('../../api/billing', async (actual) => ({ ...(await actual<typeof import('../../api/billing')>()), ...api }))
@@ -764,5 +767,95 @@ describe('Close my store', () => {
     cleanup()
     await show(owner)
     expect(screen.getByRole('link', { name: 'Or choose what to keep on Free' }).getAttribute('href')).toBe('/billing/keep')
+  })
+})
+
+describe('adding and updating the card that pays for the plan (#1949)', () => {
+  const card = () => within(screen.getByRole('region', { name: words.card.title }))
+  const trial: Subscription = { ...sub, status: 'trial', trialEndsAt: '2026-10-20T00:00:00.000Z', card: null, collectedBy: 'partner' }
+  const paying: Subscription = { ...sub, collectedBy: 'partner' }
+  const razorpay = { available: true, provider: 'razorpay', mode: 'test', subscribed: true } as const
+  const answer = { razorpay_subscription_id: 'sub_T9', razorpay_payment_id: 'pay_T9', razorpay_signature: 'c'.repeat(64) }
+  const start = { keyId: 'rzp_test_AbCdEf123456', subscriptionId: 'sub_T9', amount: inr('0'), mode: 'test' as const, upi: true }
+
+  beforeEach(() => profile.loadProfile.mockResolvedValue(null))
+
+  it('adds a card in the trial through Razorpay as the trial’s own plan from its end, nothing charged', async () => {
+    api.loadBilling.mockResolvedValueOnce(read({ subscription: trial, payments: { ...razorpay, subscribed: false } }))
+    const booked: Subscription = { ...trial, card: { brand: 'visa', last4: '4242', expires: '2029-08' }, scheduled: { plan: { id: 'growth', name: 'Growth' }, interval: 'MONTH', at: '2026-10-20T00:00:00.000Z' } }
+    api.loadBilling.mockResolvedValue(read({ subscription: booked, payments: razorpay }))
+    api.startPlanPayment.mockResolvedValue(start)
+    api.confirmPlanPayment.mockResolvedValue({ subscription: booked, outcome: 'captured' })
+    standInCheckout(answer)
+    await show(owner)
+    fireEvent.click(card().getByRole('button', { name: words.card.add }))
+    await settle()
+    await settle()
+    expect(api.startPlanPayment).toHaveBeenCalledWith('growth', 'MONTH', 'NOW')
+    expect(api.confirmPlanPayment).toHaveBeenCalledWith({ paymentId: 'pay_T9', subscriptionId: 'sub_T9', signature: 'c'.repeat(64) })
+    expect(card().getByText('Visa ending 4242 · expires 08/29')).toBeTruthy()
+    expect(card().getByText('Saved for your plan. Nothing is charged until your trial ends on Oct 20, 2026.')).toBeTruthy()
+    expect(card().getByRole('button', { name: words.card.update })).toBeTruthy()
+    delete window.Razorpay
+  })
+
+  it('updates the card through Razorpay and says so, with no Remove', async () => {
+    api.loadBilling.mockResolvedValue(read({ subscription: paying, payments: razorpay }))
+    api.startCardChange.mockResolvedValue(start)
+    api.confirmPlanPayment.mockResolvedValue({ subscription: paying, outcome: 'captured' })
+    standInCheckout(answer)
+    await show(owner)
+    expect(card().queryByRole('button', { name: /remove/i })).toBeNull()
+    fireEvent.click(card().getByRole('button', { name: words.card.update }))
+    await settle()
+    await settle()
+    expect(api.startCardChange).toHaveBeenCalledTimes(1)
+    expect(api.startPlanPayment).not.toHaveBeenCalled()
+    expect(checkout.opened).toHaveLength(1)
+    expect(card().getByRole('status').textContent).toBe(words.card.updated)
+    delete window.Razorpay
+  })
+
+  it('keeps the old card and says so when the provider refuses the new one', async () => {
+    api.loadBilling.mockResolvedValue(read({ subscription: paying, payments: razorpay }))
+    api.startCardChange.mockResolvedValue(start)
+    api.confirmPlanPayment.mockRejectedValue(new ApiError('PAYMENT_FAILED', 'refused'))
+    standInCheckout(answer)
+    await show(owner)
+    fireEvent.click(card().getByRole('button', { name: words.card.update }))
+    await settle()
+    await settle()
+    expect(card().getByRole('alert').textContent).toBe(words.card.refused)
+    expect(card().getByText('Visa ending 4242 · expires 04/28')).toBeTruthy()
+    delete window.Razorpay
+  })
+
+  it('sends a Stripe store to Stripe’s card form, and confirms the card it comes back with once', async () => {
+    api.loadBilling.mockResolvedValue(read({ subscription: paying, payments: { ...razorpay, provider: 'stripe' } }))
+    api.startStripeCardChange.mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_test_c1', mode: 'test' })
+    const assign = vi.fn()
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
+    await show(owner)
+    fireEvent.click(card().getByRole('button', { name: words.card.update }))
+    await settle()
+    expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_c1')
+    cleanup()
+    api.confirmStripeCardChange.mockResolvedValue({ subscription: paying, outcome: 'captured' })
+    const router = await show(owner, { readOnly: false, support: null }, '/billing?stripe_card=cs_test_c1D2e3')
+    await settle()
+    expect(api.confirmStripeCardChange).toHaveBeenCalledTimes(1)
+    expect(api.confirmStripeCardChange).toHaveBeenCalledWith('cs_test_c1D2e3')
+    expect(api.confirmStripePlanPayment).not.toHaveBeenCalled()
+    expect(card().getByRole('status').textContent).toBe(words.card.updated)
+    expect(router.state.location.search).not.toHaveProperty('stripe_card')
+  })
+
+  it('offers no card buttons while the store is view-only, and nothing of the box to a Manager', async () => {
+    api.loadBilling.mockResolvedValue(read({ subscription: paying, payments: razorpay }))
+    await show(owner, { readOnly: true, support: null })
+    expect(card().queryByRole('button')).toBeNull()
+    cleanup()
+    await show(manager)
+    expect(screen.queryByRole('region', { name: words.card.title })).toBeNull()
   })
 })

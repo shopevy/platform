@@ -196,6 +196,82 @@ export const confirmStripeCheckout = async (deps: PlanBillingDeps, storeId: stri
   }
 }
 
+// ---- Changing the card, nothing charged (#1949) ----
+
+/** Every card saved or changed is logged under this action (storeBillingAudit.setPaymentMethod). */
+export const cardChangedAudit = 'billing.payment_method_set'
+
+/** Checkout in setup mode on the store's customer; the card applies only once the session is read back. */
+export const startStripeCardSetup = async (deps: PlanBillingDeps, s: { storeId: string; partnerId: string; sub: BillingSubscriptionRow; returnUrl: string }): Promise<CheckoutResult<{ url: string; mode: GatewayMode }>> => {
+  const { sub } = s
+  if (!onPartnerStripe(sub) || !sub.stripe_customer_id) return { ok: false, reason: 'NO_SUBSCRIPTION' }
+  const gateway = await openStripeGateway(deps, s.partnerId, sub.stripe_mode)
+  if (!gateway) return { ok: false, reason: 'BILLED_BY_PARTNER' }
+  try {
+    const metadata = { store_id: s.storeId, partner_id: s.partnerId, subscription_id: sub.stripe_subscription_id }
+    const session = await gateway.api.createCardSetup(
+      { customer: sub.stripe_customer_id, metadata, successUrl: `${s.returnUrl}?stripe_card={CHECKOUT_SESSION_ID}`, cancelUrl: s.returnUrl },
+      `card-setup:${s.storeId}:${sub.billing_revision}:${deps.now().getTime()}`,
+    )
+    if (!session.url || !isStripeUrl(session.url)) return { ok: false, reason: 'PROVIDER_UNAVAILABLE' }
+    return { ok: true, value: { url: session.url, mode: gateway.mode } }
+  } catch (error) {
+    return refusalOf(error)
+  }
+}
+
+export interface CardChanged {
+  store: { id: string; partner_id: string; name: string }
+  before: string | null
+  after: string
+}
+
+/**
+ * A completed setup Checkout, read back: its card becomes the one the store's subscription renews on. Null when it
+ * isn't this store's (or isn't complete); 'none' when the subscription already renewed on it.
+ */
+const settleCardSetup = async (deps: PlanBillingDeps, gateway: StripeGateway, partnerId: string, session: StripeCheckoutSession, storeId?: string): Promise<CardChanged | 'none' | null> => {
+  const forStore = session.metadata?.['store_id'] ?? ''
+  const subscriptionId = session.metadata?.['subscription_id'] ?? ''
+  if (!uuid.test(forStore) || (storeId && forStore !== storeId) || session.status !== 'complete' || !session.setup_intent || !session.customer) return null
+  const intent = await gateway.api.setupIntent(session.setup_intent)
+  if (intent.status !== 'succeeded' || !intent.payment_method || intent.customer !== session.customer) return null
+  const row = await withSystemScope(deps.sql, (tx) => selectBillingSubscription(tx, forStore))
+  if (!row || row.partner_id !== partnerId || row.stripe_mode !== gateway.mode || row.stripe_customer_id !== session.customer || row.stripe_subscription_id !== subscriptionId) return null
+  const { card, changed } = await gateway.api.setSubscriptionCard(subscriptionId, intent.payment_method)
+  if (!card) return null
+  const expires = new Date(Date.UTC(card.exp_year, card.exp_month - 1, 1))
+  // Saved again when the subscription took the card but the store's copy didn't, so a retry heals it; logged once.
+  if (row.payment_method_brand !== card.brand || row.payment_method_last4 !== card.last4 || row.payment_method_expires?.getTime() !== expires.getTime()) {
+    await withSystemScope(deps.sql, (tx) => saveCard(tx, forStore, { brand: card.brand, last4: card.last4, expires }))
+  }
+  if (!changed) return 'none'
+  const store = { id: forStore, partner_id: partnerId, name: row.store_name }
+  return { store, before: row.payment_method_last4 ? `${row.payment_method_brand ?? ''} ${row.payment_method_last4}` : null, after: `${card.brand} ${card.last4}` }
+}
+
+/** The card change logged as Stripe's when its webhook settles it before the Owner is back. */
+const cardFromWebhook = async (deps: PlanBillingDeps, gateway: StripeGateway, partnerId: string, session: StripeCheckoutSession): Promise<'followed' | 'none' | null> => {
+  const changed = await settleCardSetup(deps, gateway, partnerId, session)
+  if (changed === null || changed === 'none') return changed
+  await withSystemScope(deps.sql, (tx) => deps.activity.record(tx, systemEntry(changed.store, cardChangedAudit, 'card_updated', [{ field: 'card_last4', before: changed.before, after: changed.after }])))
+  return 'followed'
+}
+
+/** The Owner back from a setup Checkout: read back from Stripe, and only then does the subscription renew on the new card. */
+export const confirmStripeCardSetup = async (deps: PlanBillingDeps, storeId: string, partnerId: string, mode: GatewayMode, sessionId: string): Promise<CheckoutResult<CardChanged | 'none'>> => {
+  const gateway = await openStripeGateway(deps, partnerId, mode)
+  if (!gateway) return { ok: false, reason: 'BILLED_BY_PARTNER' }
+  try {
+    const session = await gateway.api.checkoutSession(sessionId)
+    if (session.mode !== 'setup') return { ok: false, reason: 'INVALID_INPUT' }
+    const settled = await settleCardSetup(deps, gateway, partnerId, session, storeId)
+    return settled ? { ok: true, value: settled } : { ok: false, reason: 'PAYMENT_FAILED' }
+  } catch (error) {
+    return refusalOf(error)
+  }
+}
+
 /** A subscription still in its trial, ended now: it never charges. */
 export const cancelStripeBeforeStart = async (deps: PlanBillingDeps, sub: BillingSubscriptionRow): Promise<CheckoutResult<null>> => {
   if (!onPartnerStripe(sub)) return { ok: true, value: null }
@@ -262,8 +338,10 @@ export const settleFromStripePlanWebhook = async (deps: PlanBillingDeps, partner
     if (!event.success || event.data.account) return 'ignored'
     const { type, data } = event.data
     let followed: 'started' | 'scheduled' | 'none' | 'followed' | 'unknown' | null = 'unknown'
-    if (type === 'checkout.session.completed') followed = await settleCheckout(deps, gateway, partnerId, await gateway.api.checkoutSession(data.object.id))
-    else if (type.startsWith('customer.subscription.')) followed = await followSubscription(deps, gateway, partnerId, data.object.id)
+    if (type === 'checkout.session.completed') {
+      const session = await gateway.api.checkoutSession(data.object.id)
+      followed = session.mode === 'setup' ? await cardFromWebhook(deps, gateway, partnerId, session) : await settleCheckout(deps, gateway, partnerId, session)
+    } else if (type.startsWith('customer.subscription.')) followed = await followSubscription(deps, gateway, partnerId, data.object.id)
     else if (type.startsWith('invoice.')) followed = await followInvoice(deps, gateway, partnerId, data.object.id)
     if (followed === null || followed === 'unknown') return 'ignored'
     const recorded = await withSystemScope(deps.sql, (tx) => insertBillingEvent(tx, { id: event.data.id, type, partnerId, storeId: null, at: deps.now() }))

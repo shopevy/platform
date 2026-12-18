@@ -53,6 +53,11 @@ const st = {
   refuseCancel: false,
   /** Objects the key of another account can't read. */
   account: new Map<string, string>(),
+  /** Setup-mode sessions (#1949), the card each saves, and the card each subscription renews on. */
+  setups: new Map<string, StripeCheckoutSession>(),
+  intents: new Map<string, { id: string; status: string; customer: string | null; payment_method: string | null }>(),
+  methods: new Map<string, { brand: string; last4: string; exp_month: number; exp_year: number }>(),
+  renewsOn: new Map<string, string>(),
 }
 const invoiceFor = (sub: StripeSubscription, amount: number, reason: string, start: Date, end: Date): StripeInvoice => {
   const invoice: StripeInvoice = {
@@ -101,9 +106,28 @@ const fakeFor: StripePlanBilling = (secretKey) => {
     },
     checkoutSession: async (id) => {
       own(secretKey, id)
-      const s = st.sessions.get(id)
+      const s = st.sessions.get(id) ?? st.setups.get(id)
       if (!s) throw new StripeRefused('resource_missing')
       return { ...s }
+    },
+    createCardSetup: async ({ customer, metadata }) => {
+      const session: StripeCheckoutSession = { id: sid('cs_test'), mode: 'setup', status: 'open', customer, subscription: null, setup_intent: null, url: `https://checkout.stripe.com/c/pay/${n}`, metadata }
+      st.setups.set(session.id, session)
+      st.account.set(session.id, secretKey)
+      return session
+    },
+    setupIntent: async (id) => {
+      own(secretKey, id)
+      const i = st.intents.get(id)
+      if (!i) throw new StripeRefused('resource_missing')
+      return { ...i }
+    },
+    setSubscriptionCard: async (subscriptionId, paymentMethodId) => {
+      own(secretKey, subscriptionId)
+      const changed = st.renewsOn.get(subscriptionId) !== paymentMethodId
+      if (changed) st.calls.push(`renew_on:${subscriptionId}:${paymentMethodId}`)
+      st.renewsOn.set(subscriptionId, paymentMethodId)
+      return { card: st.methods.get(paymentMethodId) ?? null, changed }
     },
     subscription: async (id) => {
       if (st.noSubscriptionRead) throw new StripeRefused('invalid_request_error')
@@ -155,6 +179,19 @@ const fakeFor: StripePlanBilling = (secretKey) => {
     },
   }
   return api
+}
+
+/** The Owner saves a card on Stripe's setup page; `succeeded: false` is a card Stripe refused, leaving the session open. */
+const saveOnStripe = (url: string, last4: string, succeeded = true) => {
+  const session = [...st.setups.values()].find((s) => s.url === url)
+  if (!session) throw new Error('no setup session')
+  const pm = sid('pm')
+  st.methods.set(pm, { brand: 'mastercard', last4, exp_month: 8, exp_year: 2029 })
+  const seti = sid('seti')
+  st.intents.set(seti, { id: seti, status: succeeded ? 'succeeded' : 'requires_payment_method', customer: session.customer ?? null, payment_method: succeeded ? pm : null })
+  st.account.set(seti, keys.secretKey)
+  Object.assign(session, { status: succeeded ? 'complete' : 'open', setup_intent: seti })
+  return session.id
 }
 
 /** The Owner pays on Stripe's page: the session completes, its subscription active at the price it was made with, or trialing until its trial ends. */
@@ -342,7 +379,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   clock = new Date('2026-11-10T00:00:00Z')
-  Object.assign(st, { sessions: new Map(), subs: new Map(), invoices: new Map(), calls: [], refuseKeys: false, noSubscriptionRead: false, declineChange: false, refuseCancel: false, account: new Map() })
+  Object.assign(st, { sessions: new Map(), subs: new Map(), invoices: new Map(), calls: [], refuseKeys: false, noSubscriptionRead: false, declineChange: false, refuseCancel: false, account: new Map(), setups: new Map(), intents: new Map(), methods: new Map(), renewsOn: new Map() })
   Object.assign(rz, { subs: new Map(), calls: [], cancel: 'ok' })
   await db.sql`delete from outbox where kind in ('plan.provider_switch', 'plan.provider_move')`
   await db.sql`delete from outbox where kind = ${planFollowKind}`
@@ -744,6 +781,78 @@ describe('changes on a running subscription', () => {
     const subscriptionId = await subscribeVia('owner', plans.growth)
     expect((await store(q.close, 'owner')).data?.['cancelStore']).toBeTruthy()
     expect(st.calls).toContain(`cancel_at_period_end:${subscriptionId}`)
+  })
+})
+
+describe('the card that pays for the plan (#1949)', () => {
+  const card = {
+    start: 'mutation { startStripeCardChange { url mode } }',
+    confirm: 'mutation C($s: String!) { confirmStripeCardChange(sessionId: $s) { outcome subscription { status plan { id } card { brand last4 expires } } } }',
+  }
+  const cardLogs = async (storeId: string) =>
+    db.sql<{ actor_kind: string; changes: { field: string; before: string | null; after: string | null }[] }[]>`
+      select actor_kind, changes from activity_log where store_id = ${storeId} and action = 'billing.payment_method_set' order by occurred_at`
+  const startOf = async (who: Who) => ((await store(card.start, who)).data?.['startStripeCardChange'] as { url: string; mode: string }).url
+
+  it('updates the card of a running subscription with nothing charged, and renewals go on it, logged once with the last 4 only', async () => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('owner', plans.growth)
+    const invoices = await invoiceCount(t.storeA1)
+    const session = saveOnStripe(await startOf('owner'), '4444')
+    expect(st.setups.get(session)?.metadata).toEqual({ store_id: t.storeA1, partner_id: t.partnerA, subscription_id: subscriptionId })
+    // The return alone is nothing until the session is read back.
+    expect((await subRow(t.storeA1))?.payment_method_last4).toBe('4242')
+    expect((await store(card.confirm, 'owner', { s: session })).data?.['confirmStripeCardChange']).toEqual({ outcome: 'captured', subscription: { status: 'active', plan: { id: plans.growth }, card: { brand: 'mastercard', last4: '4444', expires: '2029-08' } } })
+    expect(st.renewsOn.get(subscriptionId)).toBe(st.intents.get(st.setups.get(session)?.setup_intent ?? '')?.payment_method)
+    expect(st.calls.filter((c) => c.startsWith('change:'))).toEqual([])
+    expect(await invoiceCount(t.storeA1)).toBe(invoices)
+    expect(await subRow(t.storeA1)).toMatchObject({ stripe_subscription_id: subscriptionId, plan_id: plans.growth })
+    expect((await store(card.confirm, 'owner', { s: session })).data?.['confirmStripeCardChange']).toMatchObject({ outcome: 'already' })
+    expect((await hook(t.partnerA, event('checkout.session.completed', session, 'checkout.session'))).status).toBe(200)
+    expect(await cardLogs(t.storeA1)).toEqual([{ actor_kind: 'person', changes: [{ field: 'card_last4', before: 'visa 4242', after: 'mastercard 4444' }] }])
+    expect(JSON.stringify(await cardLogs(t.storeA1))).not.toMatch(/\d{12}/)
+  })
+
+  it('updates a card saved in the trial, which stays a trial with nothing charged', async () => {
+    await connect(t.partnerA)
+    const started = (await store(q.start, 'trialOwner', { p: plans.growth })).data?.['startStripePlanPayment'] as { url: string }
+    const subscriptionId = pay(sessionOf(started.url))
+    await store(q.confirm, 'trialOwner', { s: sessionOf(started.url) })
+    const session = saveOnStripe(await startOf('trialOwner'), '5555')
+    await store(card.confirm, 'trialOwner', { s: session })
+    expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', subscription_id: subscriptionId, store_status: 'trial' })
+    expect((await subRow(t.storeA2))?.payment_method_last4).toBe('5555')
+    expect(await invoiceCount(t.storeA2)).toBe(0)
+  })
+
+  it('settles from the webhook alone, logged as Stripe’s', async () => {
+    await connect(t.partnerA)
+    await subscribeVia('owner', plans.growth)
+    const session = saveOnStripe(await startOf('owner'), '6666')
+    expect((await hook(t.partnerA, event('checkout.session.completed', session, 'checkout.session'))).status).toBe(200)
+    expect((await subRow(t.storeA1))?.payment_method_last4).toBe('6666')
+    expect((await cardLogs(t.storeA1)).map((l) => l.actor_kind)).toEqual(['provider'])
+  })
+
+  it('keeps the old card when Stripe refuses the new one, or the session is another store’s', async () => {
+    await connect(t.partnerA)
+    const subscriptionId = await subscribeVia('owner', plans.growth)
+    const refused = saveOnStripe(await startOf('owner'), '0002', false)
+    expect((await store(card.confirm, 'owner', { s: refused })).code).toBe('PAYMENT_FAILED')
+    expect((await subRow(t.storeA1))?.payment_method_last4).toBe('4242')
+    expect(st.renewsOn.has(subscriptionId)).toBe(false)
+    await subscribeVia('trialOwner', plans.growth)
+    const theirs = saveOnStripe(await startOf('trialOwner'), '7777')
+    expect((await store(card.confirm, 'owner', { s: theirs })).code).toBe('PAYMENT_FAILED')
+    expect((await subRow(t.storeA1))?.payment_method_last4).toBe('4242')
+    expect(await cardLogs(t.storeA1)).toEqual([])
+  })
+
+  it('refuses a store with no card yet, and one past due', async () => {
+    await connect(t.partnerA)
+    expect((await store(card.start, 'trialOwner')).code).toBe('NO_CARD')
+    expect((await store(card.start, 'owner')).code).toBe('READ_ONLY')
+    expect(st.setups.size).toBe(0)
   })
 })
 

@@ -7386,7 +7386,14 @@
       "savedWithPlan": "Your card or UPI AutoPay is saved when you pay for your plan, and renewals are charged to it.",
       "paidToStripe": "Paid to {partner} through Stripe. Never used for your shoppers’ payments.",
       "savedWithPlanStripe": "Your card is saved when you pay for your plan on Stripe, and renewals are charged to it.",
-      "upi": "UPI AutoPay · {handle}"
+      "upi": "UPI AutoPay · {handle}",
+      "add": "Add card",
+      "update": "Update card",
+      "savedInTrial": "Saved for your plan. Nothing is charged until your trial ends on {date}.",
+      "updated": "Card updated.",
+      "refused": "That card couldn’t be saved. Try another.",
+      "checkoutLine": "The card for your {plan} plan",
+      "confirming": "Checking your card with Stripe…"
     },
     "details": {
       "title": "On your invoices",
