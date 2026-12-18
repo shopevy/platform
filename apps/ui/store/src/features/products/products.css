@@ -563,6 +563,22 @@
   font-size: 13px;
 }
 
+.df-products-quick-skeleton + .df-products-quick-skeleton {
+  margin-top: var(--df-space-2);
+}
+
+/* The shared skeleton grey is lighter than the info surface, so it would vanish here. */
+.df-products-quick .df-products-quick-skeleton > .df-skeleton {
+  width: 100%;
+  height: 34px;
+  background: var(--df-color-info-border);
+}
+
+.df-products-quick .df-products-quick-skeleton > .df-skeleton:first-child {
+  width: 70%;
+  height: 1rem;
+}
+
 .df-products-quick-changed,
 .df-products-quick-note {
   margin: 0;

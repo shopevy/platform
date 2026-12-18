@@ -490,6 +490,27 @@ describe('the Products list', () => {
     expect(screen.getByText('Saved 2 changes to Mara Linen Shirt')).toBeTruthy()
   })
 
+  it('shows a skeleton while quick edit loads, announcing what it waits for, then a failed load’s message (#2086)', async () => {
+    let fail: (error: Error) => void = () => undefined
+    editorApi.loadProduct.mockImplementation(() => new Promise((_, reject) => (fail = reject)))
+    editorApi.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [], badges: [] })
+    stockApi.loadProductStock.mockResolvedValue(new Map())
+    stockApi.loadWarehouses.mockResolvedValue([])
+    await show(owner)
+    openQuickEdit('Mara Linen Shirt')
+    await settle()
+    const cell = document.querySelector<HTMLElement>('.df-products-review-row')
+    if (!cell) throw new Error('no quick edit row')
+    const loading = within(cell).getByRole('status')
+    expect(loading.textContent).toBe(words.quick.loading)
+    expect(loading.className).toContain('df-visually-hidden')
+    expect(within(cell).queryByText(words.quick.loading, { ignore: '[role=status]' })).toBeNull()
+    expect(cell.querySelectorAll('.df-skeleton').length).toBe(6)
+    await act(async () => fail(new Error('offline')))
+    expect(within(cell).getByRole('alert').textContent).toBe(words.quick.failed)
+    expect(cell.querySelector('.df-skeleton')).toBeNull()
+  })
+
   it('offers no quick edit to staff, and none on a product waiting for review', async () => {
     await show(staff)
     expect(screen.queryByRole('menuitem', { name: /^Quick edit/ })).toBeNull()

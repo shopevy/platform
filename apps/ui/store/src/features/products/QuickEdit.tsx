@@ -1,5 +1,6 @@
 import { isApiError } from '@dripfunnel/shared/graphql'
 import { minorOf } from '@dripfunnel/shared/format'
+import { LoadingState } from '@dripfunnel/shared/ui'
 import { useEffect, useState } from 'react'
 import { loadProduct, loadProductBasics, saveProduct, type EditorProduct } from '../../api/productEditor'
 import { loadProductStock, loadWarehouses, setStock, type Warehouse } from '../../api/stock'
@@ -7,6 +8,14 @@ import { fill, formatCount, messages, plural } from '../../messages'
 import { draftOf, inputOf, quantityOf, stockChangesOf, versionKey, type Draft } from '../common/productDraft'
 
 const words = messages.products.quick
+
+const loadingShape = [0, 1].map((row) => (
+  <div key={row} className="df-products-quick-row df-products-quick-skeleton">
+    <div className="df-skeleton" />
+    <div className="df-skeleton" />
+    <div className="df-skeleton" />
+  </div>
+))
 
 type Loaded = { product: EditorProduct; currency: string; draft: Draft; home: Warehouse | null }
 
@@ -44,7 +53,9 @@ export const QuickEdit = ({ productId, side, canPrice, canStock, onDone, onCance
         {words.failed}
       </p>
     ) : (
-      <p className="df-products-quick-note">{words.loading}</p>
+      <div className="df-products-quick">
+        <LoadingState label={words.loading} shape={loadingShape} />
+      </div>
     )
   if (loaded === 'failed') return null
 
