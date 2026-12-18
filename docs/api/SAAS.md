@@ -800,7 +800,8 @@ charged it from the cron (Razorpay's on-demand Recurring Payments API) is kept i
     trial's end, a scheduled change's date, else the period's end), with nothing today; `confirmPlanPayment` ends the old
     one, as a keep does. Refused past due (read-only), closing, and while a first charge out of the trial settles.
   - Until the answer is confirmed the old subscription and card stay, so a card Razorpay refuses changes nothing. Each add
-    or update is `billing.payment_method_set` with the method's brand and last 4 only.
+    or update is `billing.payment_method_set` with the method's brand and last 4 only; an update's subscription carries
+    `df_purpose: card` in its notes, read back at confirmation, so it logs no plan change.
 - **Refunds** (decided 2026-11-26, Kshitij): the partner refunds a plan payment in its own Razorpay dashboard; the platform
   isn't told, and the partner changes the store's plan or billing status in the partner console if it should follow.
 - **Invoices are Razorpay's own** (decided 2026-11-27, Kshitij; built on #1759; it replaces 2026-11-26's "the platform makes

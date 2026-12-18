@@ -72,7 +72,7 @@ const fake: RazorpayBilling = {
     return planId
   },
   createSubscription: async (_k, s) => {
-    const sub: RazorpaySubscription = { id: id('sub'), status: 'created', plan_id: s.razorpayPlanId, customer_id: null, current_start: null, current_end: null, start_at: s.startAt ? seconds(s.startAt) : null, paid_count: 0, notes: { df_store_id: s.storeId } }
+    const sub: RazorpaySubscription = { id: id('sub'), status: 'created', plan_id: s.razorpayPlanId, customer_id: null, current_start: null, current_end: null, start_at: s.startAt ? seconds(s.startAt) : null, paid_count: 0, notes: { df_store_id: s.storeId, ...(s.purpose ? { df_purpose: s.purpose } : {}) } }
     rz.subs.set(sub.id, sub)
     if (s.addon) rz.addons.set(sub.id, s.addon.amount)
     return sub
@@ -821,6 +821,12 @@ describe('the card that pays for the plan (#1949)', () => {
     expect(await trialRow(t.storeA2)).toMatchObject({ status: 'trial', plan_id: plans.growth, next_plan_id: plans.big, subscription_id: started.subscriptionId })
     expect(rz.calls).toContain(`cancel_now:${first}`)
     expect((await cardLogs(t.storeA2)).at(-1)).toEqual([{ field: 'payment_method', before: 'visa 1111', after: 'visa 4444' }])
+    expect(subOf(started.subscriptionId).notes).toMatchObject({ df_purpose: 'card' })
+    // Only the card is logged for Update card; a plan pick still logs the plan, even with the same card.
+    expect(await entries(t.storeA2, 'billing.change_scheduled')).toBe(1)
+    await subscribeVia('trialOwner', plans.growth)
+    expect(await entries(t.storeA2, 'billing.change_scheduled')).toBe(2)
+    expect(await cardLogs(t.storeA2)).toHaveLength(3)
   })
 
   it('updates the card on a running subscription: the same plan from the period’s end, nothing today, the old one ended once approved', async () => {

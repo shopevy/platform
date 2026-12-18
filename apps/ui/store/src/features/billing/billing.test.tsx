@@ -792,6 +792,7 @@ describe('adding and updating the card that pays for the plan (#1949)', () => {
     await settle()
     await settle()
     expect(api.startPlanPayment).toHaveBeenCalledWith('growth', 'MONTH', 'NOW')
+    expect(checkout.opened[0]?.['description']).toBe('The card for your Growth plan')
     expect(api.confirmPlanPayment).toHaveBeenCalledWith({ paymentId: 'pay_T9', subscriptionId: 'sub_T9', signature: 'c'.repeat(64) })
     expect(card().getByText('Visa ending 4242 · expires 08/29')).toBeTruthy()
     expect(card().getByText('Saved for your plan. Nothing is charged until your trial ends on Oct 20, 2026.')).toBeTruthy()

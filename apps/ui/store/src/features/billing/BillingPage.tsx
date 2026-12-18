@@ -209,7 +209,8 @@ export const BillingPage = () => {
         })
       return
     }
-    const plan = sub.scheduled?.plan.name ?? sub.plan.name
+    // Add card subscribes the trial's own plan; Update card the plan charged next.
+    const plan = update ? (sub.scheduled?.plan.name ?? sub.plan.name) : sub.plan.name
     void Promise.all([update ? startCardChange() : startPlanPayment(sub.plan.id, sub.interval, 'NOW'), loadProfile().catch(() => null)])
       .then(([start, payer]) => openCheckout(start, { name: sub.partnerName, description: fill(words.card.checkoutLine, { plan }) }, payer))
       .then(async (answer) => {

@@ -900,13 +900,11 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
       const before = await subscriptionRow()
       const result = await confirmSubscription(billing, storeId, partnerId, answer)
       if (!result.ok) return result
-      const { applied } = result.value
+      const { applied, cardChange } = result.value
       const audit = applied === 'none' ? null : { started: storeBillingAudit.changePlan, now: storeBillingAudit.changePlan, scheduled: storeBillingAudit.scheduleChange, kept: storeBillingAudit.cancelChange }[applied]
       if (audit) await system(async (tx) => {
         const after = await selectBillingSubscription(tx, storeId)
-        // A card change (#1949) leaves the plan and any change to come as they were: only the card is logged.
-        const samePlan = !!before && !!after && before.plan_id === after.plan_id && before.interval === after.interval && before.next_plan_id === after.next_plan_id && before.next_interval === after.next_interval
-        const cardChange = samePlan && (applied === 'kept' || applied === 'scheduled')
+        // Update card (startCardChange, read back from the subscription's notes) logs only the card.
         if (!cardChange) await activity.record(tx, entry(audit, [{ field: 'plan', before: before?.plan_id ?? null, after: after?.next_plan_id ?? after?.plan_id ?? null }]))
         const was = before ? savedMethodOf(before) : null
         const now = result.value.method
@@ -956,7 +954,7 @@ export const createStoreBillingService = ({ sql, caller, facts, activity, stripe
       if (!amount) return refused('NOT_PRICED')
       const from = firstChargeAt(sub, provider, now()) ?? sub.change_at ?? sub.period_end
       const pick = { planId, planVersion, planName: next ? (sub.next_plan_name ?? sub.plan_name) : sub.plan_name, interval, currency: sub.currency, amount }
-      return startSubscription(billing, storeId, partnerId, pick, { when: 'period_end', startAt: from, periodStart: from, periodEnd: addInterval(from, interval), today: 0 })
+      return startSubscription(billing, storeId, partnerId, pick, { when: 'period_end', startAt: from, periodStart: from, periodEnd: addInterval(from, interval), today: 0 }, 'card')
     })
   }
 
