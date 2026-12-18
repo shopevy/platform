@@ -401,6 +401,26 @@
   font-size: 12px;
 }
 
+.df-team-seats {
+  margin: 0;
+  font-size: 13px;
+}
+
+.df-team-full {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--df-color-warning-border);
+  border-radius: var(--df-radius-small);
+  background: var(--df-color-warning-surface);
+  color: var(--df-color-warning);
+  font-size: 13px;
+}
+
+.df-team-full a {
+  color: inherit;
+  font-weight: 600;
+}
+
 .df-team-approval {
   display: flex;
   align-items: center;
