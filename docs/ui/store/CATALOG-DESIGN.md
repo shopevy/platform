@@ -833,7 +833,9 @@ depend on an engine capability whose release is not yet chosen.
 ### D. Products with options and versions
 
 - D1. "Does this product come in different sizes, colours or other choices?" opens the options
-  builder.
+  builder. **Add choices** asks "Pick a kind:" with Size, Colour, Material, Style, Pack of, Scent and
+  **Custom…**, the same chips **Add another** offers, plus **Cancel** (decided 2026-12-17 on #2084): nothing is added until a kind is picked, and opening or
+  cancelling it is not an unsaved change. Removing the last kind goes back to the question.
 - D2. Add an option from suggestions (Size, Colour, Material, Style, Weight, Volume, Pack of,
   Scent, Flavour) or a custom name, and type choices as chips. Colour choices offer a swatch.
   Size suggestions follow the store's region and category: US 2–16 / S–XL, UK 6–20, EU 34–48,
