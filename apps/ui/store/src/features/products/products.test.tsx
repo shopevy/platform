@@ -286,6 +286,39 @@ describe('the Products list', () => {
     expect(screen.getByText('Showing 11–12')).toBeTruthy()
   })
 
+  it('opens a new page at the top, focused on the heading, once it has loaded (#2088)', async () => {
+    let arrive: (page: unknown) => void = () => undefined
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    await show(owner)
+    const heading = screen.getByRole('heading', { level: 1, name: words.title })
+    api.loadProducts.mockImplementation(() => new Promise((resolve) => (arrive = resolve)))
+    fireEvent.click(screen.getByRole('button', { name: words.pages.next }))
+    expect(scrolled).not.toHaveBeenCalled()
+    await act(async () => arrive({ rows: [kurta, dupatta], next: 'c3', previous: 'c1' }))
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    expect(scrolled.mock.contexts[0]).toBe(heading)
+    expect(document.activeElement).toBe(heading)
+    screen.getByRole('button', { name: words.pages.previous }).focus()
+    fireEvent.click(screen.getByRole('button', { name: words.pages.previous }))
+    await act(async () => arrive({ rows: [kurta, dupatta], next: 'c2', previous: null }))
+    expect(scrolled).toHaveBeenCalledTimes(2)
+    expect(document.activeElement).toBe(heading)
+  })
+
+  it('leaves the scroll and focus alone when the sort changes (#2088)', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    await show(owner)
+    const sort = screen.getByRole('combobox', { name: words.sort.label })
+    sort.focus()
+    fireEvent.change(sort, { target: { value: 'name' } })
+    await settle()
+    expect(api.loadProducts).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'name' }), {})
+    expect(scrolled).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(sort)
+  })
+
   it('reviews a waiting product and approves it, naming the supplier', async () => {
     api.approveProduct.mockResolvedValue(undefined)
     await show(owner)
