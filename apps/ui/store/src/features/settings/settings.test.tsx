@@ -300,6 +300,24 @@ describe('currencies', () => {
     ])
   })
 
+  it('keep the chosen rounding when converting is turned off and back on (#2046)', async () => {
+    await show()
+    const c = card(w.currencies)
+    fireEvent.change(c.getByRole('combobox', { name: w.addCurrency }), { target: { value: 'GBP' } })
+    const round = () => c.getAllByRole('combobox', { name: w.round }).at(-1) as HTMLSelectElement
+    expect(round().value).toBe('ends-99')
+    fireEvent.change(round(), { target: { value: 'nearest' } })
+    const gbp = () => c.getByRole('switch', { name: fillWords(w.convertNamed, { code: 'GBP' }) })
+    fireEvent.click(gbp())
+    fireEvent.click(dialog().getByRole('button', { name: w.stopConfirm }))
+    fireEvent.click(gbp())
+    expect(round().value).toBe('nearest')
+    expect(c.getByText(/₹100\.00 → £1\.00/)).toBeTruthy()
+    fireEvent.click(c.getByRole('button', { name: w.saveCurrencies }))
+    await settle()
+    expect(api.saveCurrencies).toHaveBeenCalledWith(expect.arrayContaining([{ code: 'GBP', mode: 'convert', rounding: 'nearest' }]))
+  })
+
   const removeAndSave = async (...codes: string[]) => {
     const c = card(w.currencies)
     for (const code of codes) fireEvent.click(c.getByRole('button', { name: `Remove ${code}` }))
