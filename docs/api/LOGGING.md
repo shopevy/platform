@@ -386,7 +386,8 @@ a supplier only those under its `seller_id`; a shopper only their own `customer_
 - Workers Logs for recent search; Logpush for long-term storage *(destination open)*.
 - The activity entry's `request_id` links a user's action to its technical trace.
 - An error names what failed as a class and a SQLSTATE or system code (`PostgresError:28P01`),
-  never its message. `sign_in_unavailable` is an outage during the staff sign-in (the browser
+  never its message; a plain `Error` whose message starts with a class name and a colon, as a
+  Workflow step's error does, names that class and nothing else of the message (#784). `sign_in_unavailable` is an outage during the staff sign-in (the browser
   lands on the sign-in screen's unavailable state, and no refusal is recorded);
   `request_failed` is an error nothing caught, answered as a plain 500; `db_ping_failed` and
   `db_health_check_failed` are the health check's probe and its connection. Email (#274):

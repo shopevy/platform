@@ -55,5 +55,7 @@ export const logEvent = (event: TechnicalEvent): void => {
 export const failureCode = (error: unknown): string => {
   if (!(error instanceof Error)) return typeof error
   const code = (error as { code?: unknown }).code
-  return typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? `${error.name}:${code}` : error.name
+  // A Workflow step's error arrives as a plain Error whose message starts with its class (#784).
+  const name = error.name === 'Error' ? (/^([A-Za-z][A-Za-z0-9]{0,40}):/.exec(error.message)?.[1] ?? error.name) : error.name
+  return typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? `${name}:${code}` : name
 }

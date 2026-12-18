@@ -33,4 +33,12 @@ describe('failureCode', () => {
     expect(failureCode(Object.assign(new Error('odd'), { code: 'has spaces and secrets' }))).toBe('Error')
     expect(failureCode('a string')).toBe('string')
   })
+
+  it('reads the class a Workflow step lost from the message, and nothing else of it (#784)', () => {
+    expect(failureCode(new Error('TemplateMissing: templates/current.json names 9.9.9'))).toBe('TemplateMissing')
+    expect(failureCode(Object.assign(new Error('PostgresError: password authentication failed'), { code: '28P01' }))).toBe('PostgresError:28P01')
+    expect(failureCode(new Error('boom'))).toBe('Error')
+    expect(failureCode(new Error('has spaces: before the colon'))).toBe('Error')
+    expect(failureCode(new TypeError('Other: x'))).toBe('TypeError')
+  })
 })
