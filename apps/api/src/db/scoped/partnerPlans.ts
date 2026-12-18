@@ -124,6 +124,29 @@ export const updatePlanStatus = async (tx: ScopedSql, planId: string, partnerId:
     where id = ${planId} and partner_id = ${partnerId} returning id
   `).length > 0
 
+/** The stores a retired plan still has waiting to move, with where and when; null once the date has come or none are waiting (SAAS §6.3). */
+export const selectPendingMove = async (tx: ScopedSql, partnerId: string, planId: string, now: Date): Promise<{ stores: number; toId: string; toName: string; on: Date } | null> =>
+  (
+    await tx<{ stores: number; to_id: string; to_name: string; on: Date }[]>`
+      select count(*)::int as stores, p.retire_move_to_plan_id as to_id, t.name as to_name, p.retire_at as "on"
+      from plan p
+      join plan t on t.id = p.retire_move_to_plan_id and t.partner_id = p.partner_id
+      join store_subscription s on s.plan_id = p.id and s.next_plan_id = p.retire_move_to_plan_id and s.change_at = p.retire_at and s.next_interval is null and s.status <> 'cancelled'
+      where p.id = ${planId} and p.partner_id = ${partnerId} and p.status = 'retired' and p.retire_at > ${now}
+      group by p.retire_move_to_plan_id, t.name, p.retire_at
+    `
+  ).map((r) => ({ stores: r.stores, toId: r.to_id, toName: r.to_name, on: r.on }))[0] ?? null
+
+/** Cancels the moves a retirement scheduled that are still to come; a store's own move, or one already made, is left. */
+export const cancelRetirementMoves = (tx: ScopedSql, partnerId: string, planId: string, now: Date): Promise<{ store_id: string }[]> =>
+  tx<{ store_id: string }[]>`
+    update store_subscription s set next_plan_id = null, next_plan_version = null, change_at = null, move_failed_at = null
+    from plan p
+    where p.id = ${planId} and p.partner_id = ${partnerId} and s.partner_id = p.partner_id and s.plan_id = p.id
+      and s.next_plan_id = p.retire_move_to_plan_id and s.change_at = p.retire_at and s.next_interval is null and p.retire_at > ${now} and s.status <> 'cancelled'
+    returning s.store_id
+  `
+
 const movable = (tx: ScopedSql, partnerId: string, fromPlanId: string) =>
   tx`partner_id = ${partnerId} and plan_id = ${fromPlanId} and status <> 'cancelled' and (next_plan_id is null or next_plan_id = ${fromPlanId})`
 

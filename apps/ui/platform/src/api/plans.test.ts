@@ -58,6 +58,7 @@ describe('loadPlanEditor', () => {
           price: { allowed: true, reason: null },
           retireTargets: [{ id: 'p2', name: 'Pro' }],
           retireDates: ['2026-11-01T00:00:00.000Z'],
+          pendingMove: null,
         },
       },
     })
