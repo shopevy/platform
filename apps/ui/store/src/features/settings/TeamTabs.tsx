@@ -1,7 +1,9 @@
 import { isApiError } from '@dripfunnel/shared/graphql'
 import { ConfirmDialog, initials, type ConfirmDialogProps } from '@dripfunnel/shared/ui'
 import { looksLikeEmail } from '@dripfunnel/shared/format'
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
+import type { Usage } from '../../api/billing'
 import {
   accessLevels,
   addSupplierPerson,
@@ -63,20 +65,38 @@ const Chips = <K extends string>({ chips, current, label, onPick }: { chips: { k
   </div>
 )
 
+/** The plan's staff seats beside People (#1936), and the warning before inviting once they're all used. */
+const Seats = ({ seats }: { seats: Usage }) => {
+  if (seats.unlimited || seats.limit === null) return <p className="df-team-seats">{words.seatsUnlimited}</p>
+  const full = seats.used >= seats.limit
+  return (
+    <>
+      <p className="df-team-seats">{fill(words.seats, { used: formatCount(seats.used), allowed: formatCount(seats.limit) })}</p>
+      {full && (
+        <p className="df-team-full" role="status">
+          {fill(plural(words.seatsFull, seats.limit), { count: formatCount(seats.limit) })}{' '}
+          <Link to="/billing">{words.seeBilling}</Link>
+        </p>
+      )}
+    </>
+  )
+}
+
 export interface PeopleTabProps {
   people: readonly Person[]
+  seats: Usage | null
   canEdit: boolean
   onChanged: (toast: string) => void
 }
 
 /** SetTeam, people: everyone who works in this store and the invitations waiting (#290 part 5). */
-export const PeopleTab = ({ people, canEdit, onChanged }: PeopleTabProps) => {
-  const [filter, setFilter] = useState<'all' | 'staff' | 'waiting'>('all')
+export const PeopleTab = ({ people, seats, canEdit, onChanged }: PeopleTabProps) => {
+  const [filter, setFilter] = useState<'all' | 'active' | 'waiting'>('all')
   const [ask, setAsk] = useState<Ask | null>(null)
   const { busy, run } = useRun(onChanged)
   const members = people.filter((p) => p.kind === 'member')
   const waiting = people.filter((p) => p.kind === 'invitation')
-  const shown = filter === 'staff' ? members : filter === 'waiting' ? waiting : people
+  const shown = filter === 'active' ? members : filter === 'waiting' ? waiting : people
   const roleName = (r: StaffRole) => words.roles[r]
 
   const invite = () =>
@@ -159,13 +179,14 @@ export const PeopleTab = ({ people, canEdit, onChanged }: PeopleTabProps) => {
           </button>
         )}
       </div>
+      {seats && <Seats seats={seats} />}
       <Chips
         label={words.filterPeople}
         current={filter}
         onPick={setFilter}
         chips={[
           { key: 'all', label: words.everyone, count: people.length },
-          { key: 'staff', label: words.staff, count: members.length },
+          { key: 'active', label: words.active, count: members.length },
           { key: 'waiting', label: words.waiting, count: waiting.length },
         ]}
       />
