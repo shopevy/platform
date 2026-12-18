@@ -39,7 +39,7 @@ describe.skipIf(!chrome)('the baseline theme’s content pages and blog', () => 
       await page.getByRole('heading', { name: 'Write to us' }).waitFor()
       await page.getByText("Email hello@juniper.example and we'll reply within a working day.").waitFor()
       await page.goto(`${previewOrigin}/lookbook/`)
-      await page.getByRole('heading', { level: 1, name: 'We can’t find that page' }).waitFor()
+      await page.getByRole('heading', { level: 1, name: 'We’re not selling here right now' }).waitFor()
     } finally {
       await context.close()
     }
