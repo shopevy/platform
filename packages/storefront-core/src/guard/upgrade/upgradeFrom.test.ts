@@ -10,7 +10,7 @@ import { notesBetween } from './notes'
 
 // #1883: every version live stores run, upgraded through every codemod, still passes the validator. A release card keeps
 // this list current and adds fixtures with scripts/release/upgrade-fixture.mjs (docs/code/ARCHITECTURE.md §5 "Releases").
-const liveVersions = ['0.2.0', '0.13.0', '0.14.0', '2.0.0', '3.0.0', '3.3.0', '3.4.0', '3.5.0', '4.0.0', '4.1.0']
+const liveVersions = ['0.2.0', '0.13.0', '0.14.0', '2.0.0', '3.0.0', '3.3.0', '3.4.0', '3.5.0', '4.0.0', '4.1.0', '4.1.1']
 
 vi.setConfig({ testTimeout: 120_000 })
 
