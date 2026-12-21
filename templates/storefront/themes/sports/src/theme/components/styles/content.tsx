@@ -18,7 +18,7 @@ export const content = {
   posts: clsx('grid gap-y-6 gap-x-6 min-[700px]:grid-cols-[repeat(2,minmax(0,1fr))] min-[1000px]:grid-cols-[repeat(3,minmax(0,1fr))]'),
   prose: clsx('flex flex-col gap-y-4 gap-x-4'),
   question: clsx('border-b border-b-line'),
-  sign: clsx('border-e-[2px] border-b-[2px] border-e-current border-b-current w-2.5 h-2.5 shrink-0 [transform:rotate(45deg)] [transition:transform_0.2s] group-[[aria-expanded="true"]]/content-ask:[transform:rotate(225deg)]'),
+  sign: clsx('border-r-[2px] border-b-[2px] border-r-current border-b-current w-2.5 h-2.5 shrink-0 [transform:rotate(45deg)] [transition:transform_0.2s] group-[[aria-expanded="true"]]/content-ask:[transform:rotate(225deg)]'),
   text: clsx('m-0 text-ink text-[17px] leading-[1.65] wrap-anywhere whitespace-pre-line'),
   title: clsx('m-0 font-heading text-[34px] font-[var(--heading-weight)] tracking-[var(--heading-spacing)] leading-[1.15] [text-transform:var(--heading-case)] min-[1000px]:text-[40px]'),
 }
