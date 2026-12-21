@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EditorProduct } from '../../api/productEditor'
-import { amountsOf, blankDraft, boxOf, combinationsOf, draftOf, gramsOf, inputOf, isDirty, newVersionCount, priceRange, problemsOf, syncVersions, versionKey, withAmounts, type Draft } from './productDraft'
+import { amountsOf, blankDraft, boxOf, combinationsOf, draftOf, gramsOf, inputOf, isDirty, newVersionCount, priceRange, problemsOf, syncVersions, versionKey, weightText, withAmounts, type Draft } from './productDraft'
 
 const product = (p: Partial<EditorProduct> = {}): EditorProduct => ({
   id: 'p1',
@@ -107,7 +107,36 @@ describe('the editor’s draft (CatEditor)', () => {
     expect([boxOf('25 × 20 × 3'), boxOf('25x20x3.5'), boxOf(''), boxOf('25 × 20')]).toEqual([[250, 200, 30], [250, 200, 35], null, 'invalid'])
     expect([gramsOf('2', 'imperial'), boxOf('10 × 8 × 1', 'imperial')]).toEqual([907, [254, 203, 25]])
     const d = draftOf(product(), 'INR', { units: 'imperial' })
-    expect([d.weight, d.box]).toEqual(['0.882', '9.8 × 7.9 × 1.2'])
+    expect([d.weight, d.box]).toEqual(['0.88', '9.8 × 7.9 × 1.2'])
+  })
+
+  it('brings a weight in pounds back as typed, with up to 2 decimals (#1992)', () => {
+    expect(gramsOf('0.4', 'imperial')).toBe(181)
+    const d = draftOf(product({ versions: product().versions.map((v) => ({ ...v, weightGrams: 181 })) }), 'INR', { units: 'imperial' })
+    expect(d.weight).toBe('0.4')
+    // Saved with the weight untouched, each version keeps its own grams.
+    expect(inputOf(d, 'INR', 'merchant').versions.map((v) => v.weightGrams)).toEqual([181, 181])
+  })
+
+  it('brings back every 2-decimal weight in pounds from 0.01 to 9999.99 as typed', () => {
+    const changed: string[] = []
+    for (let hundredths = 1; hundredths <= 999_999; hundredths++) {
+      const typed = String(hundredths / 100)
+      const grams = gramsOf(typed, 'imperial')
+      if (typeof grams !== 'number' || weightText(grams, 'imperial') !== typed) changed.push(typed)
+    }
+    expect(changed).toEqual([])
+  })
+
+  it('refuses a third decimal in pounds as its own problem, and keeps kilograms to 3 decimals', () => {
+    expect([gramsOf('0.399', 'imperial'), gramsOf('0,399', 'imperial'), gramsOf('1.2345', 'imperial'), gramsOf('0.4lb', 'imperial'), gramsOf('12345', 'imperial')]).toEqual(['decimals', 'decimals', 'decimals', 'invalid', 'invalid'])
+    const blank = blankDraft('imperial')
+    const priced = named({ ...blank, versions: blank.versions.map((v) => ({ ...v, price: '10' })) }, 'Sleepsuit')
+    expect([problemsOf({ ...priced, weight: '0.399' }, 'INR'), problemsOf({ ...priced, weight: '0.4' }, 'INR')]).toEqual([['weight'], []])
+    expect([gramsOf('0.4'), gramsOf('0.123'), gramsOf('0.1234')]).toEqual([400, 123, 'invalid'])
+    const kg = draftOf(product({ versions: product().versions.map((v) => ({ ...v, weightGrams: 123 })) }), 'INR')
+    expect(kg.weight).toBe('0.123')
+    expect([boxOf('25 × 20 × 3.5'), boxOf('25 × 20 × 3.55'), boxOf('10 × 8 × 2', 'imperial')]).toEqual([[250, 200, 35], 'invalid', [254, 203, 51]])
   })
 
   it('keeps each version’s own shipping unless the field is changed, then gives it to every version', () => {
