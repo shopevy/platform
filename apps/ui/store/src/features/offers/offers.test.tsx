@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { Offer, OfferAction, OfferPage as Page } from '../../api/offers'
 import type { Acting } from '../../api/shell'
+import type { ShippingSettings } from '../../api/shipping'
 import { messages } from '../../messages'
 
 // Offers driven as the Owner, a Manager, Staff and a supplier would (FIRST-RELEASE §8, OFFERS-DESIGN §4): the tabs,
@@ -31,6 +32,8 @@ const api = vi.hoisted(() => ({
   loadOfferNames: vi.fn(),
 }))
 vi.mock('../../api/offers', async (actual) => ({ ...(await actual<typeof import('../../api/offers')>()), ...api }))
+const ship = vi.hoisted(() => ({ loadShipping: vi.fn() }))
+vi.mock('../../api/shipping', async (actual) => ({ ...(await actual<typeof import('../../api/shipping')>()), ...ship }))
 
 const { OffersPage } = await import('./OffersPage')
 const { OfferPage } = await import('./OfferPage')
@@ -75,7 +78,8 @@ const show = async (acting: Acting, { readOnly = false, entry = '/offers' } = {}
   const billing = createRoute({ getParentRoute: () => app, path: '/billing', component: () => null })
   const create = createRoute({ getParentRoute: () => app, path: '/offers/new', validateSearch: z.looseObject({}), component: () => null })
   const edit = createRoute({ getParentRoute: () => app, path: '/offers/$offerId/edit', component: () => null })
-  const router = createRouter({ routeTree: root.addChildren([app.addChildren([list, one, billing, create, edit])]), history: createMemoryHistory({ initialEntries: [entry] }) })
+  const settings = createRoute({ getParentRoute: () => app, path: '/settings', validateSearch: z.looseObject({}), component: () => null })
+  const router = createRouter({ routeTree: root.addChildren([app.addChildren([list, one, billing, create, edit, settings])]), history: createMemoryHistory({ initialEntries: [entry] }) })
   await act(async () => {
     render(<RouterProvider router={router} />)
   })
@@ -559,5 +563,34 @@ describe('one offer’s page', () => {
     expect(screen.getByText('500 codes · 37 used · 463 unused · start with INSTA-')).toBeTruthy()
     expect(screen.queryByRole('button', { name: words.codes.makeFile })).toBeNull()
     expect(screen.queryByRole('button', { name: words.codes.make })).toBeNull()
+  })
+})
+
+describe('a delivery offer’s page while delivery already costs nothing (#1957)', () => {
+  const rates: ShippingSettings = { revision: 1, savedAt: null, currency: 'INR', courierRate: false, flatRate: true, flatAmount: '0', pickup: false, pickupHours: null, pickupAddress: null, freeMode: 'never', freeThresholdAmount: null, areaMode: 'everywhere', areaFileName: null, areaCount: 0, areaSample: [], ownDelivery: false, dispatchWhen: 'placed', offerMinutes: 5, labelSizes: [], couriers: [] }
+  const freeDelivery: Offer = { ...paused, id: 'o4', name: 'Free delivery over ₹999', action: action({ operation: 'free_shipping' }) }
+  const shipOwner: Acting = { ...owner, permissions: [...owner.permissions, 'shipping.configure'] }
+  const note = () => screen.queryByText(/already free for every order, so this offer changes nothing/)
+  beforeEach(() => api.loadOffer.mockImplementation((id: string) => Promise.resolve([welcome, freeDelivery].find((o) => o.id === id) ?? null)))
+
+  it('warns with a link to Settings › Shipping when every rate is zero', async () => {
+    ship.loadShipping.mockResolvedValue(rates)
+    await show(shipOwner, { entry: '/offers/o4' })
+    expect(within(note() as HTMLElement).getByRole('link', { name: 'Settings › Shipping' }).getAttribute('href')).toBe('/settings?tab=shipping')
+  })
+
+  it('says nothing with a flat rate above zero, on another kind of offer, or to a seat without Settings › Shipping', async () => {
+    ship.loadShipping.mockResolvedValue({ ...rates, flatAmount: '9900' })
+    await show(shipOwner, { entry: '/offers/o4' })
+    expect(ship.loadShipping).toHaveBeenCalledTimes(1)
+    expect(note()).toBeNull()
+    cleanup()
+    ship.loadShipping.mockResolvedValue(rates)
+    await show(shipOwner, { entry: '/offers/o1' })
+    expect(note()).toBeNull()
+    cleanup()
+    await show(manager, { entry: '/offers/o4' })
+    expect(note()).toBeNull()
+    expect(ship.loadShipping).toHaveBeenCalledTimes(1)
   })
 })

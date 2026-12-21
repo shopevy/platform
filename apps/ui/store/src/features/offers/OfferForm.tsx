@@ -10,6 +10,7 @@ import { fill, formatCount, formatList, messages } from '../../messages'
 import '../common/chips.css'
 import { RadioCards } from '../common/RadioCards'
 import { languageName } from '../common/languageName'
+import { DeliveryFreeNote } from './deliveryFree'
 import { convertedText, generateCode, localOf, newTier, offerLimits, tierProblemsOf, type Amounts, type Field, type Minimum, type OfferDraft, type StoreFacts, type Target, type Tier, type Who } from './offerDraft'
 import { countryName, repeatText, weekdayName, type RegionWords } from './offerView'
 import { moneyText, zoneName } from '../orders/orderView'
@@ -42,6 +43,8 @@ export interface FormProps {
   liveCode: string | null
   isNew: boolean
   disabled: boolean
+  /** Every delivery rate is zero, so a delivery offer changes nothing (#1957). */
+  deliveryFree: boolean
 }
 
 /** A typed amount as money, formatted with Intl like every other figure (zero while nothing valid is typed). */
@@ -154,7 +157,7 @@ const CustomerSearch = ({ chosen, onPick }: { chosen: readonly string[]; onPick:
   )
 }
 
-export const OfferForm = ({ draft: d, set, errors: e, facts, region, lists, productNames, customerNames, onCustomerName, onPick, onCreateGroup, liveCode, isNew, disabled }: FormProps) => {
+export const OfferForm = ({ draft: d, set, errors: e, facts, region, lists, productNames, customerNames, onCustomerName, onPick, onCreateGroup, liveCode, isNew, disabled, deliveryFree }: FormProps) => {
   const ids = { kind: useId(), target: useId(), how: useId(), minimum: useId(), who: useId() }
   const [newGroup, setNewGroup] = useState('')
   const [groupNote, setGroupNote] = useState<string | null>(null)
@@ -462,6 +465,7 @@ export const OfferForm = ({ draft: d, set, errors: e, facts, region, lists, prod
             {d.shipMode === 'off' && <AmountBoxes label={fill(words.shipOffLabel, { ship })} value={d.amounts} onChange={(amounts) => set({ amounts })} facts={facts} invalid={Boolean(e.value)} disabled={disabled} />}
             <Problem text={e.value} />
             <span className="df-offers-sub">{fill(words.shipNote, { ship })}</span>
+            {deliveryFree && <DeliveryFreeNote ship={ship} />}
           </>
         )}
       </Section>

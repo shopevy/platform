@@ -14,6 +14,7 @@ import { draftPrefix } from '../../drafts'
 import { harnessEnabled, harnessSearch } from '../../harness'
 import { fill, formatCount, messages, plural } from '../../messages'
 import { seasonalDatesFor } from '../collections/seasonal'
+import { useDeliveryFree } from './deliveryFree'
 import { offerAccessOf } from './offerAccess'
 import { offerRefusal } from './offerActions'
 import { amountOk, blankDraft, draftOf, errorsOf, fitsDraft, inputOf, localOf, offerLimits, offerOf, recipes, suggestedName, type Field, type OfferDraft, type Recipe, type StoreFacts } from './offerDraft'
@@ -102,6 +103,7 @@ export const OfferEditor = () => {
   const [toast, setToast] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const leaving = useRef(false)
+  const deliveryFree = useDeliveryFree(!forced && draft?.type === 'shipping' && acting.permissions.includes('shipping.configure'))
 
   useEffect(() => {
     let live = true
@@ -389,6 +391,7 @@ export const OfferEditor = () => {
           customerNames={customerNames}
           onCustomerName={(id, name) => setCustomerNames((m) => new Map(m).set(id, name))}
           onPick={setPicking}
+          deliveryFree={deliveryFree}
           onCreateGroup={async (name) => {
             if (sample) return null
             try {

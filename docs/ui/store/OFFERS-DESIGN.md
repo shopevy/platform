@@ -577,6 +577,9 @@ Items marked `(release: decide)` are engine requirements whose release is open (
   `(release: decide)` (§3 fact 4). The UI shows "Applies to all delivery methods and
   countries" until then.
 - G4. Words follow the region: "shipping" (US) vs "delivery" (UK, India, EU English).
+- G5. When no order pays for delivery (every rate ₹0, or free on every order), the editor and the offer's page warn
+  that the offer changes nothing, with a link to Settings › Shipping; saving isn't blocked. Shown only to a seat with
+  `shipping.configure`; own delivery counts as a charge (#1957).
 
 ### H. Coupon codes
 

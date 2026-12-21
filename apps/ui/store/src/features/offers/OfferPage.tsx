@@ -8,6 +8,7 @@ import { harnessEnabled, harnessSearch } from '../../harness'
 import { fill, formatCount, formatList, messages } from '../../messages'
 import { CodeBatches } from './CodeBatches'
 import { copyText } from './copyText'
+import { DeliveryFreeNote, useDeliveryFree } from './deliveryFree'
 import { flash, takeFlash } from './flash'
 import { actsFor, useOfferActions } from './offerActions'
 import { offerAccessOf } from './offerAccess'
@@ -70,6 +71,7 @@ export const OfferPage = () => {
   const [toast, setToast] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const latest = useRef(0)
+  const deliveryFree = useDeliveryFree(!forced && view.kind === 'ready' && kindOf(view.offer.action) === 'shipping' && acting.permissions.includes('shipping.configure'))
 
   useEffect(() => {
     const message = takeFlash()
@@ -196,6 +198,7 @@ export const OfferPage = () => {
       </div>
       {access.readOnly && <p className="df-offers-note df-offers-note--warning" role="status"><strong>{words.notes.readOnlyTitle}</strong> {words.notes.readOnly}</p>}
       {failure && <p className="df-offers-note df-offers-note--danger" role="alert">{failure}</p>}
+      {deliveryFree && <DeliveryFreeNote ship={region.ship} />}
 
       <div className="df-offer-grid">
         <div className="df-offer-column">
