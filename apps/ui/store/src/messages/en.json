@@ -117,18 +117,14 @@
         "cta": "Create"
       },
       "brand": {
-        "label": "Add your logo and favicon",
+        "label": "Add your logo",
         "logo": "Upload logo",
         "changeLogo": "Change logo",
-        "favicon": "Upload favicon",
-        "changeFavicon": "Change favicon",
-        "skip": "Skip favicon for now",
+        "skip": "Skip",
         "uploading": "Uploading…",
         "logoAdded": "Logo added",
-        "faviconAdded": "Favicon added",
-        "faviconSkipped": "Favicon skipped — add it any time",
-        "faviconAfterLogo": "Add your logo first, then the favicon.",
-        "later": "You can change both later in Your shop › Storefront › Site settings.",
+        "skipped": "Logo skipped — add it any time in Your shop › Storefront › Site settings.",
+        "later": "You can change it later in Your shop › Storefront › Site settings.",
         "error": "Couldn’t upload that. Use a PNG, JPG, WebP or SVG image and try again.",
         "skipError": "Couldn’t skip that just now. Try again."
       },

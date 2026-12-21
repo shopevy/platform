@@ -14,7 +14,7 @@ import { numbersOf, tasksOf } from './homeView'
 
 const words = messages.home
 
-const api = vi.hoisted(() => ({ loadHome: vi.fn(), skipFavicon: vi.fn() }))
+const api = vi.hoisted(() => ({ loadHome: vi.fn(), skipBrand: vi.fn() }))
 vi.mock('../../api/home', () => api)
 const categories = vi.hoisted(() => ({ loadShopCategory: vi.fn(), chooseShopCategory: vi.fn(), addSampleCatalog: vi.fn() }))
 vi.mock('../../api/shopCategory', () => categories)
@@ -476,53 +476,46 @@ describe('the Home screen', () => {
     const b = s.brand
     const png = new File(['x'], 'logo.png', { type: 'image/png' })
 
-    it('uploads the logo then the favicon into the storefront brand, keeping the rest, and turns each into Change', async () => {
+    it('uploads the logo into the storefront brand, keeping the rest, which completes the step and turns it into Change', async () => {
       api.loadHome.mockResolvedValue({ ...fresh, setup: { ...fresh.setup, brand: false } })
-      editorApi.uploadPhoto.mockResolvedValueOnce({ ok: true, assetId: 'logo1' }).mockResolvedValueOnce({ ok: true, assetId: 'fav1' })
+      brandApi.loadBrand.mockResolvedValue({ ...savedBrand, logoAssetId: null })
+      editorApi.uploadPhoto.mockResolvedValueOnce({ ok: true, assetId: 'logo2' })
       brandApi.saveBrand.mockResolvedValue({})
       await show(owner)
       const setup = setupRegion()
-      expect((setup.getByLabelText(b.favicon) as HTMLInputElement).disabled).toBe(true)
-      expect(setup.queryByRole('button', { name: b.skip })).toBeNull()
+      expect(setup.queryByText(/favicon/i)).toBeNull()
+      expect(setup.getByRole('button', { name: b.skip })).toBeTruthy()
       await act(async () => {
         fireEvent.change(setup.getByLabelText(b.logo), { target: { files: [png] } })
       })
       await settle()
-      expect(brandApi.saveBrand).toHaveBeenLastCalledWith(expect.objectContaining({ logoAssetId: 'logo1', shopName: 'Kesari Threads' }))
+      expect(brandApi.saveBrand).toHaveBeenLastCalledWith(expect.objectContaining({ logoAssetId: 'logo2', faviconAssetId: 'fav1', tagline: 'Hand-woven', primaryColour: '#112233' }))
       expect(setup.getByText(new RegExp(b.logoAdded))).toBeTruthy()
       expect(setup.getByLabelText(b.changeLogo)).toBeTruthy()
-      expect(setup.getByText('1 of 3')).toBeTruthy()
-      brandApi.loadBrand.mockResolvedValue({ ...savedBrand, faviconAssetId: null })
-      await act(async () => {
-        fireEvent.change(setup.getByLabelText(b.favicon), { target: { files: [png] } })
-      })
-      await settle()
-      expect(brandApi.saveBrand).toHaveBeenLastCalledWith(expect.objectContaining({ logoAssetId: 'logo1', faviconAssetId: 'fav1', tagline: 'Hand-woven', primaryColour: '#112233' }))
       expect(setup.getByText('2 of 3')).toBeTruthy()
-      expect(setup.getByLabelText(b.changeFavicon)).toBeTruthy()
+      expect(setup.queryByRole('button', { name: b.skip })).toBeNull()
     })
 
-    it('lets the favicon be skipped once the logo is in, which completes the step', async () => {
+    it('lets the logo be skipped, which completes the step', async () => {
       api.loadHome.mockResolvedValue({ ...fresh, setup: { ...fresh.setup, brand: false } })
-      brandApi.loadBrand.mockResolvedValue({ ...savedBrand, faviconAssetId: null })
-      api.skipFavicon.mockResolvedValue(undefined)
+      brandApi.loadBrand.mockResolvedValue({ ...savedBrand, logoAssetId: null })
+      api.skipBrand.mockResolvedValue(undefined)
       await show(owner)
       const setup = setupRegion()
-      expect((setup.getByLabelText(b.favicon) as HTMLInputElement).disabled).toBe(false)
       await act(async () => {
         fireEvent.click(setup.getByRole('button', { name: b.skip }))
       })
       await settle()
-      expect(api.skipFavicon).toHaveBeenCalledWith(true)
+      expect(api.skipBrand).toHaveBeenCalledWith(true)
       expect(setup.getByText('2 of 3')).toBeTruthy()
-      expect(setup.getByText(new RegExp(b.faviconSkipped))).toBeTruthy()
+      expect(setup.getByText(b.skipped)).toBeTruthy()
       expect(setup.queryByRole('button', { name: b.skip })).toBeNull()
     })
 
     it('says so when the skip doesn’t save', async () => {
       api.loadHome.mockResolvedValue({ ...fresh, setup: { ...fresh.setup, brand: false } })
-      brandApi.loadBrand.mockResolvedValue({ ...savedBrand, faviconAssetId: null })
-      api.skipFavicon.mockRejectedValue(new Error('down'))
+      brandApi.loadBrand.mockResolvedValue({ ...savedBrand, logoAssetId: null })
+      api.skipBrand.mockRejectedValue(new Error('down'))
       await show(owner)
       await act(async () => {
         fireEvent.click(setupRegion().getByRole('button', { name: b.skip }))
@@ -624,7 +617,7 @@ describe('the Home screen', () => {
       expect(brandApi.chooseTemplate).toHaveBeenCalledWith('fashion', true)
     })
 
-    it('builds once the favicon was skipped too', async () => {
+    it('builds once the logo step was skipped', async () => {
       api.loadHome.mockResolvedValue({ ...ready, setup: { ...ready.setup, brand: false, brandSkipped: true } })
       brandApi.loadOverview.mockResolvedValue(overview('not_started'))
       brandApi.loadTemplates.mockResolvedValue([fashion])
@@ -632,6 +625,16 @@ describe('the Home screen', () => {
       await show(siteOwner)
       await settle()
       expect(brandApi.chooseTemplate).toHaveBeenCalledWith('fashion', true)
+    })
+
+    it('says in place that the storefront needs a logo when the logo step was skipped', async () => {
+      api.loadHome.mockResolvedValue({ ...ready, setup: { ...ready.setup, brand: false, brandSkipped: true } })
+      brandApi.loadOverview.mockResolvedValue(overview('not_started'))
+      brandApi.loadTemplates.mockResolvedValue([fashion])
+      brandApi.chooseTemplate.mockRejectedValue(new ApiError('BRAND_NOT_READY', 'x'))
+      await show(siteOwner)
+      await settle()
+      expect(setupRegion().getByRole('alert').textContent).toBe(messages.storefront.gallery.refused.BRAND_NOT_READY)
     })
 
     it('never builds for a read-only session', async () => {
