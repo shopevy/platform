@@ -3,7 +3,7 @@ import { plainTextOf, RichTextField } from '@dripfunnel/shared/ui'
 import { useEffect, useId, useState } from 'react'
 import { loadProductTranslation, saveProductTranslation, type ProductTranslationInput, type TranslationRow } from '../../api/translations'
 import { fill, messages } from '../../messages'
-import { languageName } from '../common/languageName'
+import { languageDirection, languageName } from '../common/languageName'
 import { Card } from './EditorCards'
 
 const words = messages.editor.translate
@@ -31,7 +31,7 @@ export const translationInputOf = (rows: readonly TranslationRow[], typed: Reado
 /** The fields still to translate: missing, or changed in the main language since. */
 export const todoCount = (rows: readonly TranslationRow[]): number => rows.filter((r) => r.status !== 'translated' && r.main.trim() !== '').length
 
-const Row = ({ row, typed, onType, disabled, language, main }: { row: TranslationRow; typed: string; onType: (t: string) => void; disabled: boolean; language: string; main: string }) => {
+const Row = ({ row, typed, onType, disabled, code, language, main }: { row: TranslationRow; typed: string; onType: (t: string) => void; disabled: boolean; code: string; language: string; main: string }) => {
   const id = useId()
   const long = row.field === 'description'
   const label = row.entity === 'product' ? words.fields[row.field] : row.main
@@ -48,9 +48,9 @@ const Row = ({ row, typed, onType, disabled, language, main }: { row: Translatio
       )}
       {row.entity === 'product' && <span className="df-editor-hint">{fill(words.mainText, { language: main, text: (long ? plainTextOf(row.main) : row.main) || words.empty })}</span>}
       {long ? (
-        <RichTextField value={typed} readOnly={disabled} labelledBy={id} placeholder={fill(words.placeholder, { language })} words={messages.editor.description} onChange={onType} />
+        <RichTextField value={typed} readOnly={disabled} labelledBy={id} placeholder={fill(words.placeholder, { language })} words={messages.editor.description} onChange={onType} lang={code} dir={languageDirection(code)} />
       ) : (
-        <input id={id} maxLength={row.field === 'slug' ? 120 : 255} placeholder={fill(words.placeholder, { language })} value={typed} readOnly={disabled} onChange={(e) => onType(e.target.value)} />
+        <input id={id} lang={code} dir={languageDirection(code)} maxLength={row.field === 'slug' ? 120 : 255} placeholder={fill(words.placeholder, { language })} value={typed} readOnly={disabled} onChange={(e) => onType(e.target.value)} />
       )}
       {row.field === 'slug' && <span className="df-editor-hint">{words.slugNote}</span>}
     </div>
@@ -126,20 +126,20 @@ export const TranslationView = ({ productId, language, mainLanguage, supplier, d
       )}
       <Card title={fill(words.title, { language: lang })} aside={<span className="df-editor-meter">{fill(words.clearHint, { main })}</span>}>
         {product.map((r) => (
-          <Row key={keyOf(r)} row={r} typed={textOf(r)} onType={type(r)} disabled={disabled || busy} language={lang} main={main} />
+          <Row key={keyOf(r)} row={r} typed={textOf(r)} onType={type(r)} code={language} disabled={disabled || busy} language={lang} main={main} />
         ))}
       </Card>
       {versions.length > 0 && (
         <Card title={words.versions}>
           {versions.map((r) => (
-            <Row key={keyOf(r)} row={r} typed={textOf(r)} onType={type(r)} disabled={disabled || busy} language={lang} main={main} />
+            <Row key={keyOf(r)} row={r} typed={textOf(r)} onType={type(r)} code={language} disabled={disabled || busy} language={lang} main={main} />
           ))}
         </Card>
       )}
       {shared.length > 0 && (
         <Card title={words.names} aside={<span className="df-editor-meter">{supplier ? words.namesSupplier : words.namesNote}</span>}>
           {shared.map((r) => (
-            <Row key={keyOf(r)} row={r} typed={textOf(r)} onType={type(r)} disabled={disabled || busy || supplier} language={lang} main={main} />
+            <Row key={keyOf(r)} row={r} typed={textOf(r)} onType={type(r)} code={language} disabled={disabled || busy || supplier} language={lang} main={main} />
           ))}
         </Card>
       )}

@@ -36,7 +36,7 @@ export const home = {
   heading: clsx(headingBase, 'text-[32px] leading-[1.1] min-[900px]:text-[44px]'),
   hero: clsx(sectionBase, 'pt-8 grid items-center gap-y-10 gap-x-16 min-[900px]:pt-12 min-[900px]:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]'),
   heroCopy: clsx('flex flex-col items-start gap-y-5'),
-  heroInset: clsx('absolute -bottom-6 right-0 w-[40%] aspect-[1/1] overflow-hidden rounded-card border-[6px] border-bg [background:var(--picture-alt)] min-[900px]:-right-8 min-[900px]:w-[38%]'),
+  heroInset: clsx('absolute -bottom-6 inset-e-0 w-[40%] aspect-[1/1] overflow-hidden rounded-card border-[6px] border-bg [background:var(--picture-alt)] min-[900px]:-inset-e-8 min-[900px]:w-[38%]'),
   heroPicture: clsx('relative w-[86%] aspect-[4/5] overflow-hidden rounded-card [background:var(--picture)]'),
   heroPictures: clsx('relative pb-6'),
   heroTitle: clsx(headingBase, 'text-[44px] leading-[1.02] min-[900px]:text-[68px]'),

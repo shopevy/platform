@@ -9,7 +9,7 @@ export { catalogueQueries, recordedAnswer, recordedShopClient, type RecordedAnsw
 export { collectionPath } from './collections/collections'
 export { productPath } from './products/summary'
 export { consentStorageKey, readConsent, writeConsent, type ConsentChoice } from './platform/consent/consent'
-export { createI18n, createTextKeys, type TextKeys, type Translate } from './platform/i18n/i18n'
+export { createI18n, createTextKeys, textDirection, type TextKeys, type Translate } from './platform/i18n/i18n'
 export { catalogues, en, type Catalogue, type MessageKey } from './platform/i18n/messages'
 export { fontNames, fonts, fontStack, type Font } from './platform/media/fonts'
 export { ThemeMediaProvider } from './platform/media/themeImage'

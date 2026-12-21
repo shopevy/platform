@@ -2,7 +2,7 @@ import { ConfirmDialog, ErrorState, LoadingState } from '@dripfunnel/shared/ui'
 import { useEffect, useId, useState } from 'react'
 import { contentLimits, type ContentEntry } from '../../api/content'
 import { fill, messages } from '../../messages'
-import { languageName } from '../common/languageName'
+import { languageDirection, languageName } from '../common/languageName'
 import { refusalIn } from '../common/refusal'
 import { translationDraftOf, translationInputOf, writtenOf, type TranslatedBlock, type TranslationDraft } from './contentTranslation'
 import type { StorefrontApi } from './storefrontApi'
@@ -84,9 +84,9 @@ export const TranslationPanel = ({ entry, language, mainLanguage, canEdit, api, 
     <div className="df-sf-field" key={key}>
       <label htmlFor={`${id}-${key}`}>{label}</label>
       {multiline ? (
-        <textarea id={`${id}-${key}`} rows={3} value={value} maxLength={max} readOnly={!canEdit} placeholder={mainText ?? ''} aria-describedby={`${id}-${key}-main`} onChange={(e) => onValue(e.target.value)} />
+        <textarea id={`${id}-${key}`} lang={language} dir={languageDirection(language)} rows={3} value={value} maxLength={max} readOnly={!canEdit} placeholder={mainText ?? ''} aria-describedby={`${id}-${key}-main`} onChange={(e) => onValue(e.target.value)} />
       ) : (
-        <input id={`${id}-${key}`} value={value} maxLength={max} readOnly={!canEdit} placeholder={mainText ?? ''} aria-describedby={`${id}-${key}-main`} onChange={(e) => onValue(e.target.value)} />
+        <input id={`${id}-${key}`} lang={language} dir={languageDirection(language)} value={value} maxLength={max} readOnly={!canEdit} placeholder={mainText ?? ''} aria-describedby={`${id}-${key}-main`} onChange={(e) => onValue(e.target.value)} />
       )}
       <span id={`${id}-${key}-main`} className="df-sf-help">
         {hint(mainText)}

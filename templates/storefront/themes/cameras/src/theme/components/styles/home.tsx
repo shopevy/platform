@@ -41,7 +41,7 @@ export const home = {
   heroLead: clsx('m-0 max-w-[40ch] text-stage-muted text-[17px] leading-[1.65] wrap-anywhere'),
   heroPicture: clsx(
     'relative box-border mt-8 w-full aspect-[3/2] overflow-hidden [background:var(--picture)] min-[900px]:mt-0',
-    'before:absolute before:top-7 before:left-7 before:z-1 before:w-3 before:h-3 before:rounded-full before:bg-accent',
+    'before:absolute before:top-7 before:inset-s-7 before:z-1 before:w-3 before:h-3 before:rounded-full before:bg-accent',
     viewfinder,
   ),
   heroTitle: clsx(headingBase, 'max-w-[13ch] text-[46px] leading-[1] min-[900px]:text-[76px]'),

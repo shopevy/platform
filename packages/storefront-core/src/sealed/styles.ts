@@ -41,7 +41,7 @@ ${button}`,
   breadcrumbs: `:host{display:block!important}
 [part~=list]{display:flex!important;flex-wrap:wrap;gap:4px 8px;list-style:none;padding:0}
 [part~=link]{color:inherit}
-[part~=item]:not(:last-child)::after{content:'/' / '';margin-left:8px;${muted}}
+[part~=item]:not(:last-child)::after{content:'/' / '';margin-inline-start:8px;${muted}}
 [part~=current]{${muted}}`,
   // The locked `[part]{overflow:visible}` would let `cover` paint a wide picture outside its box (#1669).
   summary: `:host{display:block!important}

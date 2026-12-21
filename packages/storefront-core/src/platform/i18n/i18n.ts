@@ -4,6 +4,11 @@ import { catalogues, en, type Catalogue, type MessageKey } from './messages'
 // A theme's own keys (`home.hero.title`) are checked against content/** by the validator, so any string is accepted.
 export type Translate = (key: MessageKey | (string & Record<never, never>), values?: Record<string, string | number>) => string
 
+const rightToLeft = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', 'ug', 'ckb'])
+
+/** Which way a locale such as "ar-SA" is written: the page's `dir` (CATALOG-DESIGN N17). */
+export const textDirection = (locale: string): 'rtl' | 'ltr' => (rightToLeft.has(locale.split('-')[0]?.toLowerCase() ?? '') ? 'rtl' : 'ltr')
+
 const pluralBlock = /\{(\w+), plural, ((?:[^{}]|\{[^{}]*\})*)\}/g
 
 const formatMessage = (template: string, locale: string, values: Record<string, string | number>): string =>

@@ -32,11 +32,11 @@ export const home = {
   ghostDark: clsx(buttonOnDark, 'border-stage-line bg-transparent text-stage-ink hover:bg-stage-raised'),
   heroStage: clsx('relative overflow-hidden aspect-square min-[900px]:aspect-[4/5] rounded-[20px] border border-stage-line bg-stage max-w-[520px] w-full justify-self-center min-[900px]:justify-self-end'),
   heroImage: clsx('block w-full h-full object-cover object-[50%_88%]'),
-  tag: clsx('py-3 px-4 absolute top-4 left-4 right-4 flex items-center justify-between gap-x-3 rounded-[12px] border border-stage-line bg-[var(--color-shade-72)] [backdrop-filter:blur(10px)] text-stage-ink no-underline focus-visible:[outline:2px_solid_var(--color-volt)] focus-visible:outline-offset-[2px]'),
+  tag: clsx('py-3 px-4 absolute top-4 inset-s-4 inset-e-4 flex items-center justify-between gap-x-3 rounded-[12px] border border-stage-line bg-[var(--color-shade-72)] [backdrop-filter:blur(10px)] text-stage-ink no-underline focus-visible:[outline:2px_solid_var(--color-volt)] focus-visible:outline-offset-[2px]'),
   tagCopy: clsx('flex min-w-0 flex-col gap-y-0.5'),
   tagLabel: clsx(monoBase, 'text-[10px] text-volt'),
   tagName: clsx('m-0 text-[14px] font-semibold overflow-hidden text-ellipsis whitespace-nowrap'),
-  tagPrice: clsx('shrink-0 [--df-price-size:14px] [--df-sealed-size:11px] [--df-sealed-color:var(--color-stage-muted)] [&::part(amount)]:font-bold [&::part(amount)]:text-stage-ink [&::part(was)]:ml-1 [&::part(was)]:text-stage-muted [&::part(tax)]:block [&::part(tax)]:text-stage-muted'),
+  tagPrice: clsx('shrink-0 [--df-price-size:14px] [--df-sealed-size:11px] [--df-sealed-color:var(--color-stage-muted)] [&::part(amount)]:font-bold [&::part(amount)]:text-stage-ink [&::part(was)]:ms-1 [&::part(was)]:text-stage-muted [&::part(tax)]:block [&::part(tax)]:text-stage-muted'),
 
   categories: clsx('p-0 m-0 grid list-none gap-3 grid-cols-[repeat(2,minmax(0,1fr))] min-[640px]:grid-cols-[repeat(3,minmax(0,1fr))] min-[1100px]:grid-cols-[repeat(6,minmax(0,1fr))]'),
   category: clsx('group/home-category relative flex flex-col aspect-square overflow-hidden rounded-card border border-line bg-surface text-ink no-underline [transition:border-color_200ms_ease] hover:border-ink focus-visible:[outline:2px_solid_var(--color-focus)] focus-visible:outline-offset-[2px]'),
@@ -58,7 +58,7 @@ export const home = {
   spotlightEyebrow: clsx(monoBase, 'text-volt'),
   spotlightName: clsx('m-0 font-heading text-[30px] font-[var(--heading-weight)] tracking-[var(--heading-spacing)] leading-[1.08] [text-wrap:balance] wrap-anywhere min-[900px]:text-[44px]'),
   spotlightBody: clsx('m-0 max-w-[44ch] text-stage-muted text-[16px] leading-[1.6]'),
-  spotlightPrice: clsx('[--df-price-size:26px] [--df-sealed-size:13px] [--df-sealed-color:var(--color-stage-muted)] [&::part(amount)]:font-bold [&::part(amount)]:text-stage-ink [&::part(was)]:ml-2 [&::part(was)]:text-stage-muted [&::part(tax)]:text-stage-muted'),
+  spotlightPrice: clsx('[--df-price-size:26px] [--df-sealed-size:13px] [--df-sealed-color:var(--color-stage-muted)] [&::part(amount)]:font-bold [&::part(amount)]:text-stage-ink [&::part(was)]:ms-2 [&::part(was)]:text-stage-muted [&::part(tax)]:text-stage-muted'),
 
   promos: clsx(sectionBase, 'pt-14 grid grid-cols-[minmax(0,1fr)] gap-4 min-[900px]:pt-20 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'),
   promoLight: clsx('relative overflow-hidden grid min-h-80 grid-cols-[minmax(0,1fr)] rounded-[20px] border border-line bg-surface text-ink min-[640px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[900px]:min-h-96'),

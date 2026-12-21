@@ -7,5 +7,5 @@ export const menu = {
   menu: clsx('contents'),
   open: clsx('block basis-full [order:4] border-t border-t-line min-[900px]:[order:3]'),
   panel: clsx('hidden min-[900px]:block min-[900px]:basis-full min-[900px]:[order:3] min-[900px]:border-t min-[900px]:border-t-line'),
-  toggle: clsx('p-0 mr-1 border-0 border-current inline-flex min-w-11 h-11 items-center justify-center rounded-full bg-transparent [color:inherit] cursor-pointer [order:1] focus-visible:[outline:2px_solid_currentcolor] focus-visible:outline-offset-[2px] min-[900px]:hidden'),
+  toggle: clsx('p-0 me-1 border-0 border-current inline-flex min-w-11 h-11 items-center justify-center rounded-full bg-transparent [color:inherit] cursor-pointer [order:1] focus-visible:[outline:2px_solid_currentcolor] focus-visible:outline-offset-[2px] min-[900px]:hidden'),
 }

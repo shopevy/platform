@@ -147,9 +147,12 @@ export interface RichTextFieldProps {
   words: RichTextWords
   /** Counting the formatting; a caller whose API keeps less passes its own. */
   maxLength?: number
+  /** The language the text is in, and its direction (CATALOG-DESIGN N17). */
+  lang?: string
+  dir?: 'rtl' | 'ltr'
 }
 
-export const RichTextField = ({ value, onChange, readOnly, labelledBy, placeholder, words, maxLength = descriptionLimit }: RichTextFieldProps) => {
+export const RichTextField = ({ value, onChange, readOnly, labelledBy, placeholder, words, maxLength = descriptionLimit, lang, dir }: RichTextFieldProps) => {
   const latest = useRef(onChange)
   latest.current = onChange
   const shown = useRef(value)
@@ -159,7 +162,7 @@ export const RichTextField = ({ value, onChange, readOnly, labelledBy, placehold
     extensions,
     content: editorHtmlOf(value),
     editable: !readOnly,
-    editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': labelledBy, 'aria-placeholder': placeholder, 'aria-readonly': String(readOnly), class: 'df-rich-content' } },
+    editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': labelledBy, 'aria-placeholder': placeholder, 'aria-readonly': String(readOnly), class: 'df-rich-content', ...(lang ? { lang } : {}), ...(dir ? { dir } : {}) } },
     onUpdate: ({ editor: e }) => {
       const html = storedHtmlOf(e.getHTML())
       // Refused like a textarea's maxLength: back to the last accepted text, not an undo step that may hold more.
@@ -193,7 +196,7 @@ export const RichTextField = ({ value, onChange, readOnly, labelledBy, placehold
         <div className="df-rich-body">
           <EditorContent editor={editor} />
           {empty && !readOnly && (
-            <span className="df-rich-placeholder" aria-hidden="true">
+            <span className="df-rich-placeholder" aria-hidden="true" dir={dir}>
               {placeholder}
             </span>
           )}

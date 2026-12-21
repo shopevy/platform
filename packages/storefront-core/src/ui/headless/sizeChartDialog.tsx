@@ -23,8 +23,8 @@ ${d} button[aria-pressed=true]{background:var(--df-sealed-color,#1d1b18);color:v
 ${d} [data-scroll]{min-height:0;overflow:auto}
 ${d} [data-scroll]:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 ${d} table{width:100%;border-collapse:collapse;font-size:14px}
-${d} caption{padding:0 8px 8px;text-align:left;color:var(--df-sealed-muted,currentColor)}
-${d} th,${d} td{padding:10px 8px;border-bottom:1px solid var(--df-sealed-muted,currentColor);text-align:left}
+${d} caption{padding:0 8px 8px;text-align:start;color:var(--df-sealed-muted,currentColor)}
+${d} th,${d} td{padding:10px 8px;border-bottom:1px solid var(--df-sealed-muted,currentColor);text-align:start}
 ${d} thead th{font-weight:600}
 ${d} p{margin:0;color:var(--df-sealed-muted,currentColor);font-size:13px}
 @media (min-width:720px){${d}{padding:28px}}`

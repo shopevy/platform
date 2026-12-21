@@ -18,7 +18,7 @@ export const home = {
   bannerBody: clsx('m-0 max-w-[38ch] text-harbor-muted text-[16px] leading-[1.65]'),
   bannerCard: clsx(
     'relative p-7 flex flex-col items-start gap-y-4 bg-harbor',
-    'min-[900px]:absolute min-[900px]:top-1/2 min-[900px]:left-10 min-[900px]:-translate-y-1/2 min-[900px]:w-[min(440px,42%)] min-[900px]:box-border min-[900px]:p-10 min-[900px]:rounded-card',
+    'min-[900px]:absolute min-[900px]:top-1/2 min-[900px]:inset-s-10 min-[900px]:-translate-y-1/2 min-[900px]:w-[min(440px,42%)] min-[900px]:box-border min-[900px]:p-10 min-[900px]:rounded-card',
   ),
   bannerPicture: clsx('relative min-h-64 [background:var(--picture)] min-[900px]:absolute min-[900px]:inset-0'),
   bannerTitle: clsx(headingBase, 'text-harbor-ink text-[30px] leading-[1.1] min-[900px]:text-[40px]'),
@@ -26,7 +26,7 @@ export const home = {
   buttonLight: clsx(buttonShape, focusOnDark, 'mt-1 bg-harbor-ink text-harbor hover:bg-surface'),
   cardImage: clsx('absolute inset-0 block w-full h-full object-cover [transition:transform_700ms_ease] group-hover/coll:scale-[1.04] motion-reduce:[transition:none]'),
   cardItem: clsx('min-w-0 h-64 min-[900px]:h-[400px] [&:nth-child(3):last-child]:min-[900px]:col-span-2'),
-  cardLabel: clsx('absolute left-4 bottom-4 inline-flex max-w-[calc(100%_-_32px)] box-border min-h-11 items-center gap-x-2 py-1 px-5 rounded-full bg-surface text-ink text-[16px] font-semibold wrap-anywhere min-[900px]:left-6 min-[900px]:bottom-6'),
+  cardLabel: clsx('absolute inset-s-4 bottom-4 inline-flex max-w-[calc(100%_-_32px)] box-border min-h-11 items-center gap-x-2 py-1 px-5 rounded-full bg-surface text-ink text-[16px] font-semibold wrap-anywhere min-[900px]:inset-s-6 min-[900px]:bottom-6'),
   cardLink: clsx('group/coll relative block h-full overflow-hidden rounded-card [background:var(--picture)] no-underline', focus),
   cards: clsx('p-0 m-0 grid list-none gap-4 min-[900px]:grid-cols-[repeat(2,minmax(0,1fr))] min-[900px]:gap-6'),
   cell: clsx('min-w-0'),

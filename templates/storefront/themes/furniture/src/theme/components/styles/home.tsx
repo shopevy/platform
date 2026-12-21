@@ -30,7 +30,7 @@ export const home = {
   hero: clsx('relative'),
   heroCard: clsx(
     'relative z-1 -mt-16 mx-4 p-6 flex flex-col items-start gap-y-4 rounded-card bg-walnut text-walnut-ink',
-    'min-[900px]:absolute min-[900px]:mt-0 min-[900px]:mx-0 min-[900px]:bottom-12 min-[900px]:left-[max(40px,calc((100%_-_1320px)/2_+_40px))] min-[900px]:w-[min(460px,40%)] min-[900px]:box-border min-[900px]:p-10',
+    'min-[900px]:absolute min-[900px]:mt-0 min-[900px]:mx-0 min-[900px]:bottom-12 min-[900px]:inset-s-[max(40px,calc((100%_-_1320px)/2_+_40px))] min-[900px]:w-[min(460px,40%)] min-[900px]:box-border min-[900px]:p-10',
   ),
   heroLead: clsx('m-0 max-w-[40ch] text-walnut-muted text-[16px] leading-[1.65]'),
   heroPicture: clsx('relative w-full h-[56vh] min-h-80 max-h-[540px] overflow-hidden [background:var(--picture)] min-[900px]:h-[min(80vh,760px)] min-[900px]:min-h-[540px] min-[900px]:max-h-none'),

@@ -36,7 +36,7 @@ export const home = {
   heroCopy: clsx('flex flex-col items-start justify-center gap-y-5 py-12 [order:2] min-[900px]:[order:0] min-[900px]:py-20'),
   heroInner: clsx(sectionBase, 'grid items-center gap-x-16 pt-8 min-[900px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] min-[900px]:min-h-[600px] min-[900px]:pt-0'),
   heroLead: clsx('m-0 max-w-[40ch] text-ink-soft text-[18px] leading-[1.65] wrap-anywhere'),
-  heroPicture: clsx('relative box-border mr-6 mb-6 aspect-[3/2] overflow-hidden rounded-card [background:var(--picture)]', swatches),
+  heroPicture: clsx('relative box-border me-6 mb-6 aspect-[3/2] overflow-hidden rounded-card [background:var(--picture)]', swatches),
   heroTitle: clsx(headingBase, 'max-w-[13ch] text-[48px] leading-[1.02] min-[900px]:text-[80px]'),
   menu: clsx('p-0 m-0 grid list-none gap-8 pt-3 min-[900px]:grid-cols-[repeat(3,minmax(0,1fr))]'),
   menuBody: clsx('m-0 max-w-[32ch] text-muted text-[15px] leading-[1.6]'),

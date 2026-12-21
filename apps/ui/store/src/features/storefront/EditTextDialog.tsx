@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { fill, locale, messages } from '../../messages'
-import { languageName } from '../common/languageName'
+import { languageDirection, languageName } from '../common/languageName'
 import { editRefusal } from './studioRules'
 import type { StorefrontApi } from './storefrontApi'
 
@@ -108,7 +108,7 @@ export const EditTextDialog = ({ textKey, page, pageLabel, languages, api, onCan
           return (
             <label key={l} className="df-field">
               <span>{l === main ? fill(words.main, { language: name }) : name}</span>
-              <textarea rows={2} value={value} onChange={(e) => (setError(null), setLoaded({ ...loaded, now: { ...loaded.now, [l]: e.target.value } }))} />
+              <textarea lang={l} dir={languageDirection(l)} rows={2} value={value} onChange={(e) => (setError(null), setLoaded({ ...loaded, now: { ...loaded.now, [l]: e.target.value } }))} />
               {l !== main && !value.trim() && <span className="df-field-hint">{fill(words.untranslated, { main: languageName(main) })}</span>}
             </label>
           )

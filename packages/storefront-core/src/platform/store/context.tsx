@@ -5,7 +5,7 @@ import { AgeBoxScope } from '../../sealed/ageBox'
 import { setProblemReporter, shopProblemReporter } from '../../sealed/report'
 import type { ShopClient } from '../api/client'
 import { AddressProvider, useLocation } from '../browser/router'
-import { createI18n, type Translate } from '../i18n/i18n'
+import { createI18n, textDirection, type Translate } from '../i18n/i18n'
 import { storeHead, useHeadAt } from '../seo/head'
 import type { ShopStoreSettings } from './store'
 
@@ -43,6 +43,10 @@ export const StorefrontProvider = ({ value, address = '/', children }: { value: 
     setProblemReporter(shopProblemReporter(value.client))
     return () => setProblemReporter(null)
   }, [value.client])
+  useEffect(() => {
+    document.documentElement.lang = value.locale
+    document.documentElement.dir = textDirection(value.locale)
+  }, [value.locale])
   return (
     <StorefrontContext.Provider value={{ ...value, t: value.t ?? createI18n(value.locale).t }}>
       <AddressProvider address={address}>

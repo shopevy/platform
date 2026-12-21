@@ -62,7 +62,7 @@ export const home = {
   storyPicture: clsx('overflow-hidden aspect-[4/3] rounded-card [background:var(--picture)]'),
   tile: clsx('relative block overflow-hidden h-full min-h-60 rounded-card [background:var(--picture-alt)] no-underline focus-visible:[outline:2px_solid_var(--color-focus)] focus-visible:outline-offset-[3px] min-[900px]:min-h-72'),
   tileCell: clsx('min-w-0 first:col-span-2 first:row-span-2'),
-  tileName: clsx('absolute bottom-4 left-4 right-4 m-0 font-heading text-on-photo text-[22px] leading-[1.15] [text-shadow:0_1px_12px_var(--color-shade-45)] min-[900px]:text-[28px]'),
+  tileName: clsx('absolute bottom-4 inset-s-4 inset-e-4 m-0 font-heading text-on-photo text-[22px] leading-[1.15] [text-shadow:0_1px_12px_var(--color-shade-45)] min-[900px]:text-[28px]'),
   tileShade: clsx('absolute inset-0 bg-[linear-gradient(0deg,var(--color-shade-45),var(--color-shade-0)_50%)]'),
 }
 
@@ -72,7 +72,7 @@ const slideBase = clsx('absolute inset-0 [transition:opacity_700ms_ease] motion-
 export const hero = {
   copy: clsx('absolute inset-0 flex items-end pb-20 bg-[linear-gradient(0deg,var(--color-shade-60),var(--color-shade-5)_65%)] text-on-photo min-[900px]:pb-28'),
   copyInner: clsx(sectionBase, 'flex flex-col items-start gap-y-5'),
-  controls: clsx(sectionBase, 'absolute bottom-6 left-0 right-0 z-10 flex items-center justify-between min-[900px]:bottom-9'),
+  controls: clsx(sectionBase, 'absolute bottom-6 inset-s-0 inset-e-0 z-10 flex items-center justify-between min-[900px]:bottom-9'),
   arrows: clsx('flex gap-x-2'),
   dot: clsx('w-8 h-1 rounded-full border-0 p-0 bg-[var(--color-light-45)] cursor-pointer focus-visible:[outline:2px_solid_var(--color-on-photo)] focus-visible:outline-offset-[3px]'),
   dotOn: clsx('w-8 h-1 rounded-full border-0 p-0 bg-on-photo cursor-pointer focus-visible:[outline:2px_solid_var(--color-on-photo)] focus-visible:outline-offset-[3px]'),

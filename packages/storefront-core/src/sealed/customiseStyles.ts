@@ -28,7 +28,7 @@ dialog[part~=dialog]::backdrop{background:var(--df-sealed-backdrop,rgba(0,0,0,.4
 [part~=name]{flex:1;min-width:0;font-weight:600}
 [part~=photo]{width:44px;height:44px;flex:none;object-fit:cover;border-radius:var(--df-sealed-radius,8px)}
 [part~=extra]{${muted};white-space:nowrap;font-size:max(13px,.93em)!important}
-[part~=count]{display:block!important;text-align:right}
+[part~=count]{display:block!important;text-align:end}
 input[type=text],textarea{font:inherit;min-height:44px;padding:10px 12px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:var(--df-sealed-radius,8px);background:transparent;color:inherit;width:100%;box-sizing:border-box}
 input[type=number]{font:inherit;width:72px;min-height:44px;padding:0 8px;border:1px solid currentColor;border-radius:var(--df-sealed-radius,8px);background:transparent;color:inherit}
 [part~=error],[part~=problem]{color:var(--df-sealed-error,#b42318);margin:0}
