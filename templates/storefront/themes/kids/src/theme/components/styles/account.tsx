@@ -12,7 +12,7 @@ export const account = {
   addressLine: clsx('m-0 wrap-anywhere'),
   addresses: clsx('p-0 m-0 grid gap-y-2.5 gap-x-2.5 list-none'),
   alert: clsx('py-3 px-3.5 m-0 border border-line rounded-card bg-soft text-ink'),
-  auth: clsx('pt-8 pe-4 pb-6 ps-4 flex box-border w-[min(100%,440px)] flex-col gap-y-4 gap-x-4 mx-auto'),
+  auth: clsx('pt-8 pr-4 pb-6 pl-4 flex box-border w-[min(100%,440px)] flex-col gap-y-4 gap-x-4 mx-auto'),
   between: clsx('flex flex-wrap items-center justify-between gap-y-2 gap-x-2'),
   body: clsx('flex min-w-0 flex-col gap-y-4 gap-x-4'),
   card: clsx('p-4.5 border border-line flex flex-col gap-y-3.5 gap-x-3.5 rounded-card bg-surface'),

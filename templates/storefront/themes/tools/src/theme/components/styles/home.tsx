@@ -43,7 +43,7 @@ export const home = {
   menu: clsx('p-0 m-0 grid list-none gap-6 min-[900px]:grid-cols-[repeat(3,minmax(0,1fr))] min-[900px]:gap-8'),
   menuBody: clsx('m-0 max-w-[32ch] px-5 text-muted text-[15px] leading-[1.6]'),
   menuItem: clsx('min-w-0'),
-  menuLink: clsx('group/menu relative flex h-full flex-col gap-y-2 pt-10 pb-7 rounded-card bg-surface text-ink no-underline border-s-[6px] border-s-accent [box-shadow:0_1px_0_var(--color-line)] hover:bg-soft', punched, focus),
+  menuLink: clsx('group/menu relative flex h-full flex-col gap-y-2 pt-10 pb-7 rounded-card bg-surface text-ink no-underline border-l-[6px] border-l-accent [box-shadow:0_1px_0_var(--color-line)] hover:bg-soft', punched, focus),
   menuMore: clsx('mt-2 px-5 inline-flex items-center gap-x-2 text-accent text-[13px] font-extrabold tracking-[0.14em] uppercase underline-offset-[5px] group-hover/menu:underline'),
   menuPicture: clsx('relative block w-full aspect-[4/3] overflow-hidden mb-2 [background:var(--picture-alt)]'),
   menuTitle: clsx(headingBase, 'px-5 pt-1 text-[30px] leading-[1]'),
@@ -59,6 +59,6 @@ export const home = {
   tile: clsx('min-w-0'),
   tileImage: clsx('absolute inset-0 block w-full h-full object-cover [transition:transform_600ms_ease] group-hover/tile:scale-[1.05] motion-reduce:[transition:none]'),
   tileLink: clsx('group/tile relative flex aspect-[4/3] items-end overflow-hidden rounded-card [background:var(--picture)] no-underline', focus),
-  tileName: clsx('relative py-2 px-4 bg-ink text-header-ink font-heading text-[20px] uppercase leading-[1.1] tracking-[0.04em] wrap-anywhere border-s-[6px] border-s-accent min-[900px]:text-[24px]'),
+  tileName: clsx('relative py-2 px-4 bg-ink text-header-ink font-heading text-[20px] uppercase leading-[1.1] tracking-[0.04em] wrap-anywhere border-l-[6px] border-l-accent min-[900px]:text-[24px]'),
   tiles: clsx('p-0 m-0 grid list-none grid-cols-[repeat(2,minmax(0,1fr))] gap-3 min-[900px]:grid-cols-[repeat(auto-fit,minmax(260px,1fr))] min-[900px]:gap-6'),
 }

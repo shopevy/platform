@@ -14,7 +14,7 @@ export const home = {
   banner: clsx('grid overflow-hidden rounded-card bg-sky text-ink min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'),
   bannerBody: clsx('m-0 max-w-[40ch] text-ink-soft text-[16px] leading-[1.65]'),
   bannerCopy: clsx('p-8 flex flex-col items-start justify-center gap-y-4 min-[900px]:p-14'),
-  bannerPicture: clsx('relative min-h-60 overflow-hidden [background:var(--picture)] min-[900px]:min-h-[420px] min-[900px]:rounded-s-[160px]'),
+  bannerPicture: clsx('relative min-h-60 overflow-hidden [background:var(--picture)] min-[900px]:min-h-[420px] min-[900px]:rounded-l-[160px]'),
   bannerTitle: clsx(headingBase, 'max-w-[18ch] text-[32px] leading-[1.1] min-[900px]:text-[44px]'),
   button: clsx(buttonShape, focus, 'bg-accent text-accent-ink'),
   buttonCaramel: clsx(buttonShape, focus, 'bg-accent text-accent-ink'),

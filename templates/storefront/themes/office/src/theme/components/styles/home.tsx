@@ -9,7 +9,7 @@ const headingBase = clsx('m-0 font-heading font-[var(--heading-weight)] tracking
 // Graph paper: a fine grid, and a bolder line every fifth square.
 const graph = clsx('[background:linear-gradient(var(--color-grid)_1px,var(--color-clear)_1px)_0_0/20px_20px,linear-gradient(90deg,var(--color-grid)_1px,var(--color-clear)_1px)_0_0/20px_20px,var(--color-surface)]')
 // A folder tab above a card.
-const tab = clsx('before:absolute before:-top-4 before:inset-s-5 before:h-4 before:w-24 before:rounded-t-[8px] before:bg-tab-bg')
+const tab = clsx('before:absolute before:-top-4 before:left-5 before:h-4 before:w-24 before:rounded-t-[8px] before:bg-tab-bg')
 
 export const home = {
   actions: clsx('pt-2 flex flex-wrap items-center gap-3'),
@@ -41,7 +41,7 @@ export const home = {
   menu: clsx('p-0 m-0 grid list-none gap-x-6 gap-y-10 pt-4 min-[900px]:grid-cols-[repeat(3,minmax(0,1fr))]'),
   menuBody: clsx('m-0 max-w-[32ch] px-5 text-muted text-[15px] leading-[1.6]'),
   menuItem: clsx('min-w-0'),
-  menuLink: clsx('group/menu relative flex h-full flex-col gap-y-2 pt-4 pb-6 rounded-card rounded-ss-none bg-tab-bg text-ink no-underline hover:bg-tint', tab, focus),
+  menuLink: clsx('group/menu relative flex h-full flex-col gap-y-2 pt-4 pb-6 rounded-card rounded-tl-none bg-tab-bg text-ink no-underline hover:bg-tint', tab, focus),
   menuMore: clsx('mt-2 px-5 inline-flex items-center gap-x-2 text-accent text-[15px] font-semibold underline-offset-[5px] group-hover/menu:underline'),
   menuPicture: clsx('relative block mx-4 aspect-[4/3] overflow-hidden rounded-[6px] mb-2 [background:var(--picture-alt)]'),
   menuTitle: clsx(headingBase, 'px-5 pt-1 text-[24px] leading-[1.15]'),

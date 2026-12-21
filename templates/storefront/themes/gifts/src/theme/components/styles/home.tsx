@@ -10,7 +10,7 @@ const eyebrowBase = clsx('m-0 font-heading text-[16px] italic')
 const headingBase = clsx('m-0 font-heading font-[var(--heading-weight)] tracking-[var(--heading-spacing)] [text-wrap:balance]')
 // A gold ribbon tied across a photo, both ways, like a wrapped present.
 const wrapped = clsx(
-  'before:absolute before:inset-y-0 before:inset-s-[38%] before:z-1 before:w-4 before:bg-gold',
+  'before:absolute before:inset-y-0 before:left-[38%] before:z-1 before:w-4 before:bg-gold',
   'after:absolute after:inset-x-0 after:top-[42%] after:z-1 after:h-4 after:bg-gold',
 )
 // A gift tag: a pointed end with a punched hole.
@@ -62,6 +62,6 @@ export const home = {
   tile: clsx('min-w-0'),
   tileImage: clsx('absolute inset-0 block w-full h-full object-cover [transition:transform_600ms_ease] group-hover/tile:scale-[1.05] motion-reduce:[transition:none]'),
   tileLink: clsx('group/tile relative flex aspect-[4/5] items-end overflow-hidden rounded-card [background:var(--picture)] no-underline', focus),
-  tileName: clsx('relative m-4 py-2 ps-8 pe-5 bg-gold text-gold-ink font-heading text-[20px] italic leading-[1.2] wrap-anywhere min-[900px]:text-[24px]', tag),
+  tileName: clsx('relative m-4 py-2 pl-8 pr-5 bg-gold text-gold-ink font-heading text-[20px] italic leading-[1.2] wrap-anywhere min-[900px]:text-[24px]', tag),
   tiles: clsx('p-0 m-0 grid list-none grid-cols-[repeat(2,minmax(0,1fr))] gap-3 min-[900px]:grid-cols-[repeat(auto-fit,minmax(240px,1fr))] min-[900px]:gap-6'),
 }

@@ -1,7 +1,7 @@
 import { clsx } from 'clsx'
 
 // The order styles' Tailwind classes, by the names the theme's markup uses (storefront ARCHITECTURE §3.4 "Classes").
-const stepBase = clsx("pt-0 pe-0 pb-3.5 ps-7 relative flex flex-col gap-y-0.5 gap-x-0.5 [&::before]:border-[2px] [&::before]:absolute [&::before]:top-1 [&::before]:inset-s-0 [&::before]:w-3.5 [&::before]:h-3.5 [&::before]:rounded-[50%] [&::before]:[content:''] [&::after]:absolute [&::after]:top-5.5 [&::after]:-bottom-0.5 [&::after]:inset-s-1.75 [&::after]:w-0.5 [&::after]:[content:''] last:pb-0 [&:last-child::after]:hidden")
+const stepBase = clsx("pt-0 pr-0 pb-3.5 pl-7 relative flex flex-col gap-y-0.5 gap-x-0.5 [&::before]:border-[2px] [&::before]:absolute [&::before]:top-1 [&::before]:left-0 [&::before]:w-3.5 [&::before]:h-3.5 [&::before]:rounded-[50%] [&::before]:[content:''] [&::after]:absolute [&::after]:top-5.5 [&::after]:-bottom-0.5 [&::after]:left-1.75 [&::after]:w-0.5 [&::after]:[content:''] last:pb-0 [&:last-child::after]:hidden")
 const stepDoneBase = clsx('group/order-stepDone [&::after]:bg-accent')
 const stepCurrentBase = clsx('group/order-stepCurrent [&::before]:[box-shadow:inset_0_0_0_3px_var(--color-surface),inset_0_0_0_7px_var(--color-accent)]')
 
@@ -44,7 +44,7 @@ export const order = {
   stepLabel: clsx('text-ink-soft group-[:nth-child(n)]/order-stepDone:text-ink group-[:nth-child(n)]/order-stepCurrent:text-ink group-[:nth-child(n)]/order-stepCurrent:font-bold'),
   steps: clsx('p-0 m-0 flex flex-col list-none'),
   summary: clsx('[--df-sealed-size:15px] [--df-sealed-saving:var(--color-accent)]'),
-  tick: clsx('border-t-0 border-e-[2px] border-b-[2px] border-s-0 border-surface absolute top-1.5 inset-s-1.25 w-1 h-2 [transform:rotate(45deg)]'),
+  tick: clsx('border-t-0 border-r-[2px] border-b-[2px] border-l-0 border-surface absolute top-1.5 left-1.25 w-1 h-2 [transform:rotate(45deg)]'),
   title: clsx('m-0 font-heading text-[32px] font-[var(--heading-weight)] tracking-[var(--heading-spacing)] [text-transform:var(--heading-case)]'),
   trackStatus: clsx('m-0'),
 }
