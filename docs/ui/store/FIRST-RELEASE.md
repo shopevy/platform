@@ -378,6 +378,10 @@ names the next step, with a progress ring for "X of Y" and the first step not do
 - **Add your logo and favicon**: the buttons read **Change logo** / **Change favicon** once each is saved. Once the logo is
   in, **Skip favicon for now** saves `skipSetupStep(step: brand, skipped: true)`, and `home.setup.brandSkipped` then
   counts the step as done. The storefront needs the logo (`BRAND_NOT_READY`), so the logo itself can't be skipped.
+  **Changed on 2026-12-21 (with Kshitij)**: the step is **Add your logo**, with **Upload logo** and **Skip** only; the favicon
+  is set in Site settings. It's done once the brand has a logo (`home.setup.brand` no longer needs a favicon), and **Skip**
+  (`skipSetupStep(step: brand, skipped: true)`) now skips the logo itself. Until a logo is added, See your storefront says
+  `BRAND_NOT_READY` in place.
 - **See your storefront** replaces "Create your storefront": there is no Create button. Once the category and the logo
   step are done, Home calls `chooseTemplate(key, keepWords: true)` itself, once, and shows a turning 3D cube while
   `storefront` is read every 5 s. That read continues until `draft.previewReady`. A refusal or `create_failed` is said
