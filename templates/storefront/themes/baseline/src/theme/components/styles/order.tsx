@@ -44,7 +44,7 @@ export const order = {
   stepLabel: clsx('text-ink-soft group-[:nth-child(n)]/order-stepDone:text-ink group-[:nth-child(n)]/order-stepCurrent:text-ink group-[:nth-child(n)]/order-stepCurrent:font-bold'),
   steps: clsx('p-0 m-0 flex flex-col list-none'),
   summary: clsx('[--df-sealed-size:15px] [--df-sealed-saving:var(--color-accent)]'),
-  tick: clsx('border-t-0 border-e-[2px] border-b-[2px] border-s-0 border-surface absolute top-1.5 inset-s-1.25 w-1 h-2 [transform:rotate(45deg)]'),
+  tick: clsx('border-t-0 border-r-[2px] border-b-[2px] border-l-0 border-surface absolute top-1.5 left-1.25 w-1 h-2 [transform:rotate(45deg)]'),
   title: clsx('m-0 font-heading text-[32px] font-[var(--heading-weight)] tracking-[var(--heading-spacing)] [text-transform:var(--heading-case)]'),
   trackStatus: clsx('m-0'),
 }
