@@ -1,7 +1,7 @@
-// Ad attribution and GTM on www.shopevy.com only (#1986, docs/ui/store/README.md §6).
+// Ad attribution and GTM on mystore.shopevy.com only (#1986, docs/ui/store/README.md §6).
 // The collector shows the cookie banner and enforces the choice; this file only sets the default.
 
-const trackedHost = 'www.shopevy.com'
+const trackedHost = 'mystore.shopevy.com'
 const collectorSrc = 'https://funnel-collect.dripfunnel-dev.workers.dev/s.js'
 const collectorKey = 'pk_gQcRGkglZTWEr8XS'
 const gtmSrc = 'https://www.googletagmanager.com/gtm.js?id=GTM-MFMTTRCQ'
