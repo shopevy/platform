@@ -62,17 +62,21 @@ describe.skipIf(!chrome)('the baseline checkout', () => {
       await page.getByRole('button', { name: 'Continue' }).click()
       await page.getByLabel('Full name').waitFor()
       await page.getByLabel('Full name').fill('Maya Chen')
-      await page.getByRole('textbox', { name: 'Address', exact: true }).fill('88 Neil Ave')
-      await page.getByLabel('City').fill('Columbus')
-      await page.getByLabel('State').fill('OH')
-      await page.getByLabel('ZIP code').fill('43215')
+      await page.getByRole('textbox', { name: 'Address', exact: true }).fill('350 Fifth Avenue')
+      await page.getByLabel('City').fill('New York')
+      await page.getByLabel('State').fill('NY')
+      await page.getByLabel('ZIP code').fill('10118')
       await page.getByLabel('Phone for delivery').fill('+16145550123')
       await page.getByRole('button', { name: 'Continue' }).click()
+      const shipTo = page.getByText('Maya Chen, 350 Fifth Avenue, New York, NY, 10118, US', { exact: true })
+      await shipTo.waitFor()
       // One delivery option: core applies it and skips the step (storefront ARCHITECTURE §2.1).
       await page.getByRole('radio', { name: 'Cash on delivery' }).click()
       expect(await page.getByRole('radio', { name: /Standard delivery/ }).count()).toBe(0)
       await page.getByRole('button', { name: 'Continue' }).click()
       await page.getByRole('button', { name: 'Place order' }).waitFor()
+      // The finished address step, and Deliver to at Review.
+      expect(await shipTo.count()).toBe(2)
       expect(await page.locator('[data-df-sealed="payment"]').count()).toBe(1)
       expect(await page.locator('[data-df-sealed="summary"]').count()).toBe(1)
       await page.getByRole('button', { name: 'Place order' }).click()
@@ -249,6 +253,18 @@ describe.skipIf(!chrome)('the baseline checkout', () => {
       await page.getByText('Your gift card ending 5678 is paying part of this order.').waitFor()
       await page.getByRole('button', { name: 'Remove' }).click()
       await page.getByLabel('Gift card number').waitFor()
+    } finally {
+      await context.close()
+    }
+  })
+
+  it('shows only the message and the gift card box at the payment step when the store has no way to pay', async () => {
+    const api = engine()
+    const { context, page } = await ready({ ...api, answer: (r) => (r.query.includes('paymentOptions') ? { data: { paymentOptions: [], store: { markets: [{ id: 'm', countries: ['US'] }] } } } : api.answer(r)) })
+    try {
+      await page.getByText("This shop can't take payment right now. Try again later.").waitFor()
+      await page.getByLabel('Gift card number').waitFor()
+      expect(await page.getByRole('button', { name: 'Continue' }).count()).toBe(0)
     } finally {
       await context.close()
     }

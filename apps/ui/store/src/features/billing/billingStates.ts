@@ -1,8 +1,8 @@
 import { noPlanPayments, type BillingRead, type CataloguePlan, type Invoice, type PlanValue, type Subscription } from '../../api/billing'
 
-// Billing's states under ?state= (ui/README.md §6): loading, error, active, trial, trialEnding, pastDue, scheduled,
+// Billing's states under ?state= (ui/README.md §6): loading, error, active, trial, trialPaid, trialEnding, trialEnded, pastDue, scheduled,
 // closing, partner, noPlan, readOnly, denied.
-export const billingStates = ['loading', 'error', 'active', 'trial', 'trialEnding', 'pastDue', 'scheduled', 'closing', 'partner', 'noPlan', 'readOnly', 'denied'] as const
+export const billingStates = ['loading', 'error', 'active', 'trial', 'trialPaid', 'trialEnding', 'trialEnded', 'pastDue', 'scheduled', 'closing', 'partner', 'noPlan', 'readOnly', 'denied'] as const
 export type BillingState = (typeof billingStates)[number]
 
 // A build-time constant Vite folds, so a production bundle carries none of these literals.
@@ -93,8 +93,15 @@ export const billingSample = (state: BillingState | null): BillingRead | null =>
       return read(active)
     case 'trial':
       return read(trial, { invoices: { rows: [], next: null }, details: null })
+    case 'trialPaid':
+      return read(
+        { ...trial, collectedBy: 'partner', card: active.card, scheduled: { plan: { id: 'growth', name: 'Growth' }, interval: 'MONTH', at: inDays(7) } },
+        { payments: { available: true, provider: 'stripe', mode: 'live', subscribed: true }, invoices: { rows: [], next: null } },
+      )
     case 'trialEnding':
       return read({ ...trial, trialEndsAt: inDays(1) }, { invoices: { rows: [], next: null } })
+    case 'trialEnded':
+      return read({ ...trial, status: 'past_due', price: inr('166600'), trialEndsAt: inDays(-2) }, { invoices: { rows: [], next: null } })
     case 'pastDue':
       return read({ ...active, status: 'past_due' }, { invoices: { rows: [invoice('i4', 'KC-0004', inDays(-2), '83300', 'open'), ...read(active).invoices.rows], next: null } })
     case 'scheduled':

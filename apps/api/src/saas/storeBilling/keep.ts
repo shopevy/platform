@@ -14,6 +14,7 @@ import { deleteRiderDevices } from '#db/scoped/pushDevices'
 import { releaseRiderDeliveries } from '#engine/modules/ownDelivery/index'
 import { transitionStore } from '#saas/stores/index'
 import { addInterval } from './quote'
+import { paidInTrial } from './trialStart'
 
 // Choose what to keep (SAAS §6.2, PortalKeep): a plan whose product, people, live offer, currency or language limit is below what the
 // store has pauses the rest, never deletes it, the Owner's picks first; an upgrade brings it back. Trials that end without a plan move to the
@@ -134,9 +135,9 @@ const trialEntry = (store: { id: string; partner_id: string; name: string }, rea
 
 const endTrial = async (tx: ScopedSql, activity: ActivityLog, storeId: string, now: Date): Promise<boolean> => {
   const sub = await selectBillingSubscription(tx, storeId, true)
-  if (!sub || sub.status !== 'trial' || !sub.trial_ends_at || sub.trial_ends_at > now) return false
+  if (!sub || sub.status !== 'trial' || !sub.trial_ends_at || sub.trial_ends_at > now || paidInTrial(sub)) return false
   // A move due by the trial's end is the move step's, unless it failed (SAAS §4.2).
-  if (sub.next_plan_id && sub.change_at && sub.change_at <= sub.trial_ends_at && !sub.razorpay_subscription_id && !sub.stripe_subscription_id && !sub.move_failed_at) return false
+  if (sub.next_plan_id && sub.change_at && sub.change_at <= sub.trial_ends_at && !sub.move_failed_at) return false
   const store = await selectStoreForUpdate(tx, storeId)
   if (!store || store.status !== 'trial') return false
   const free = await selectFreePlan(tx, sub.partner_id, sub.currency)

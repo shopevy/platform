@@ -2651,7 +2651,8 @@ cleared once applied; SAAS §6.2), `catalog_export.bundle` (the three parts of `
 read back together) and `trial_end_failed_at` with a partial index on trials for the cron that ends them
 (a trial that failed to end goes behind the rest). Migration `0453` (#1939) adds `move_failed_at`, with a partial
 index on due moves no subscription pays for, so a scheduled plan move that failed goes behind the rest (SAAS §6.3), and
-`paid_by_subscription`, generated from the Razorpay and Stripe subscription ids: the partner reads it, never the ids (SAAS §7.4).
+`paid_by_subscription`, generated from the Razorpay and Stripe subscription ids: the partner reads it, never the ids (SAAS §7.4). True on a trial, it means
+the plan in `next_plan_*` is paid for and starts at `trial_ends_at`; migration `0457` (#1862) lets a partner's key change clear it.
 
 **Reconciled on #157**: `plan.trial_days` is `0..90` (migration `0013`; it was `(0, 7, 14,
 30)`), so the house partner's 10-day trial fits (SAAS §6.1), and the seed's house plans carry

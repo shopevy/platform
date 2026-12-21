@@ -14,7 +14,7 @@ export type ProductSort = (typeof productSorts)[number]
 
 const moneySchema = z.object({ amount: z.string(), currency: z.string() })
 
-const readinessSchema = z.object({ marketName: z.string(), ready: z.boolean(), missing: z.array(z.string()) })
+const readinessSchema = z.object({ marketName: z.string(), currency: z.string(), ready: z.boolean(), missing: z.array(z.string()) })
 
 const rowSchema = z.object({
   id: z.string(),
@@ -60,7 +60,7 @@ export interface ProductPage {
 
 export const productPageSize = 10
 
-const rowFields = 'id name visible approval productType supplier { id name } supplierRemoved versionCount minPrice { amount currency } maxPrice { amount currency } photoUrl stock lowStock readiness { marketName ready missing }'
+const rowFields = 'id name visible approval productType supplier { id name } supplierRemoved versionCount minPrice { amount currency } maxPrice { amount currency } photoUrl stock lowStock readiness { marketName currency ready missing }'
 
 /** One page; `after` pages on, `before` back. */
 export const loadProducts = async (q: ProductQuery, cursor: { after?: string | null; before?: string | null } = {}): Promise<ProductPage> => {

@@ -81,6 +81,10 @@ export const scheduleSubscriptionMove = async (tx: ScopedSql, storeId: string, p
   await tx`update store_subscription set next_plan_id = ${planId}, next_plan_version = ${version}, change_at = ${changeAt}, move_failed_at = null where store_id = ${storeId}`
 }
 
+/** Whether a trial's plan is paid for: its provider charges on the trial's end, so nothing else moves it (SAAS §7.4). */
+export const selectTrialPaid = async (tx: ScopedSql, storeId: string): Promise<boolean> =>
+  (await tx`select 1 from store_subscription where store_id = ${storeId} and status = 'trial' and paid_by_subscription`).length === 1
+
 /** A plan change scheduled for the trial's end moves with it. */
 export const extendSubscriptionTrial = async (tx: ScopedSql, storeId: string, endsAt: Date): Promise<void> => {
   await tx`
@@ -92,6 +96,10 @@ export const extendSubscriptionTrial = async (tx: ScopedSql, storeId: string, en
 // A trial that ran out with no plan: past due, still holding its trial end, never one a payment provider holds.
 const lapsedSubscription = (tx: ScopedSql) =>
   tx`sub.status = 'past_due' and sub.trial_ends_at is not null and sub.stripe_subscription_id is null and sub.razorpay_subscription_id is null`
+
+/** A store `s` whose trial became a paid plan, from its subscription `sub`: charged by its provider, or active on a paid plan its partner bills by hand. */
+export const becamePaid = (tx: ScopedSql) =>
+  tx`s.status in ('active', 'past_due', 'suspended') and sub.status <> 'trial' and sub.trial_ends_at is null and sub.amount > 0 and (sub.status = 'active' or sub.paid_by_subscription)`
 
 /** Whether Extend trial may reopen the store's trial: the same facts reopenSubscriptionTrial checks. Platform scope only. */
 export const selectTrialLapsed = async (tx: ScopedSql, storeId: string): Promise<boolean> =>

@@ -53,7 +53,7 @@ const row = (r: Partial<ProductRow> & Pick<ProductRow, 'id' | 'name'>): ProductR
   photoUrl: null,
   stock: 24,
   lowStock: false,
-  readiness: [{ marketName: 'India', ready: true, missing: [] }],
+  readiness: [{ marketName: 'India', currency: 'INR', ready: true, missing: [] }],
   ...r,
 })
 
@@ -286,6 +286,39 @@ describe('the Products list', () => {
     expect(screen.getByText('Showing 11–12')).toBeTruthy()
   })
 
+  it('opens a new page at the top, focused on the heading, once it has loaded (#2088)', async () => {
+    let arrive: (page: unknown) => void = () => undefined
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    await show(owner)
+    const heading = screen.getByRole('heading', { level: 1, name: words.title })
+    api.loadProducts.mockImplementation(() => new Promise((resolve) => (arrive = resolve)))
+    fireEvent.click(screen.getByRole('button', { name: words.pages.next }))
+    expect(scrolled).not.toHaveBeenCalled()
+    await act(async () => arrive({ rows: [kurta, dupatta], next: 'c3', previous: 'c1' }))
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    expect(scrolled.mock.contexts[0]).toBe(heading)
+    expect(document.activeElement).toBe(heading)
+    screen.getByRole('button', { name: words.pages.previous }).focus()
+    fireEvent.click(screen.getByRole('button', { name: words.pages.previous }))
+    await act(async () => arrive({ rows: [kurta, dupatta], next: 'c2', previous: null }))
+    expect(scrolled).toHaveBeenCalledTimes(2)
+    expect(document.activeElement).toBe(heading)
+  })
+
+  it('leaves the scroll and focus alone when the sort changes (#2088)', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    await show(owner)
+    const sort = screen.getByRole('combobox', { name: words.sort.label })
+    sort.focus()
+    fireEvent.change(sort, { target: { value: 'name' } })
+    await settle()
+    expect(api.loadProducts).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'name' }), {})
+    expect(scrolled).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(sort)
+  })
+
   it('reviews a waiting product and approves it, naming the supplier', async () => {
     api.approveProduct.mockResolvedValue(undefined)
     await show(owner)
@@ -455,6 +488,27 @@ describe('the Products list', () => {
     expect(editorApi.saveProduct).toHaveBeenCalledWith('p1', 5, expect.objectContaining({ versions: [expect.objectContaining({ id: 'ver-1', prices: [{ currency: 'INR', amount: '139900' }] })] }), false)
     expect(stockApi.setStock).toHaveBeenCalledWith([{ versionId: 'ver-1', warehouseId: 'w1', quantity: 9 }])
     expect(screen.getByText('Saved 2 changes to Mara Linen Shirt')).toBeTruthy()
+  })
+
+  it('shows a skeleton while quick edit loads, announcing what it waits for, then a failed load’s message (#2086)', async () => {
+    let fail: (error: Error) => void = () => undefined
+    editorApi.loadProduct.mockImplementation(() => new Promise((_, reject) => (fail = reject)))
+    editorApi.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [], badges: [] })
+    stockApi.loadProductStock.mockResolvedValue(new Map())
+    stockApi.loadWarehouses.mockResolvedValue([])
+    await show(owner)
+    openQuickEdit('Mara Linen Shirt')
+    await settle()
+    const cell = document.querySelector<HTMLElement>('.df-products-review-row')
+    if (!cell) throw new Error('no quick edit row')
+    const loading = within(cell).getByRole('status')
+    expect(loading.textContent).toBe(words.quick.loading)
+    expect(loading.className).toContain('df-visually-hidden')
+    expect(within(cell).queryByText(words.quick.loading, { ignore: '[role=status]' })).toBeNull()
+    expect(cell.querySelectorAll('.df-skeleton').length).toBe(6)
+    await act(async () => fail(new Error('offline')))
+    expect(within(cell).getByRole('alert').textContent).toBe(words.quick.failed)
+    expect(cell.querySelector('.df-skeleton')).toBeNull()
   })
 
   it('offers no quick edit to staff, and none on a product waiting for review', async () => {

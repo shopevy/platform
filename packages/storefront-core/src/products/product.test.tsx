@@ -68,6 +68,7 @@ const Page = () => {
       <p data-testid="listing">{p.listing ? `${p.listing.name ?? 'All'}>${p.listing.href}` : 'none'}</p>
       <p data-testid="max">{p.maxPrice ? formatMoney(p.maxPrice, 'en-US') : 'none'}</p>
       <p data-testid="stock">{p.stock ? `${p.stock.inStock}:${p.stock.available}` : ''}</p>
+      <p data-testid="sold-here">{String(p.soldHere)}</p>
       <p data-testid="missing">{p.missing.map((m) => m.name).join()}</p>
       <p data-testid="photos">{p.photos.map((ph) => `${ph.alt}${ph.main ? '*' : ''}`).join()}</p>
       <p data-testid="legal">{p.product?.legal.map((l) => `${l.title}=${l.body}`).join('|')}</p>
@@ -170,6 +171,48 @@ describe('useProduct', () => {
     expect(location.pathname).toBe('/products/organic-cotton-tee/v-sage-m/')
     expect(screen.getByTestId('price').textContent).toBe('$32.00 ')
     expect(screen.getByTestId('photos').textContent).toBe('Sage*,Front')
+  })
+
+  it('says a product the market does not sell can’t be bought, and draws its options as before (#1990)', async () => {
+    history.replaceState(null, '', '/products/organic-cotton-tee/')
+    const asked = shopAnswering(() => answer({ ...tee, soldHere: false }))
+    render(<Provided><Page /></Provided>)
+    await screen.findByText('Organic Cotton Tee')
+    expect(asked[0]?.query).toContain('soldHere')
+    expect(screen.getByTestId('sold-here').textContent).toBe('false')
+    expect(screen.getByTestId('stock').textContent).toBe('false:null')
+    expect(screen.getByTestId('price').textContent).toBe('From $28.00 $34.00')
+    act(() => screen.getByText('Sand').click())
+    act(() => screen.getByText('S').click())
+    expect(screen.getByTestId('stock').textContent).toBe('false:4')
+    expect([state('Sand'), state('S')]).toEqual(['on-ok', 'on-ok'])
+  })
+
+  it('says a version with no price here can’t be bought, and still sells one that has a price (#2048)', async () => {
+    history.replaceState(null, '', '/products/organic-cotton-tee/')
+    const versions = tee.versions.map((v) => (v.id === 'v-sand-s' ? { ...v, price: null, compareAt: null } : v))
+    shopAnswering(() => answer({ ...tee, soldHere: true, versions }))
+    render(<Provided><Page /></Provided>)
+    await screen.findByText('Organic Cotton Tee')
+    expect(screen.getByTestId('sold-here').textContent).toBe('true')
+    act(() => screen.getByText('Sand').click())
+    act(() => screen.getByText('S').click())
+    expect(screen.getByTestId('sold-here').textContent).toBe('false')
+    expect(screen.getByTestId('stock').textContent).toBe('false:4')
+    expect(screen.getByTestId('price').textContent?.trim()).toBe('')
+    act(() => screen.getByText('M').click())
+    act(() => screen.getByText('Sage').click())
+    expect(screen.getByTestId('sold-here').textContent).toBe('true')
+    expect(screen.getByTestId('stock').textContent).toBe('true:null')
+  })
+
+  it.each([true, undefined])('sells it as before when soldHere is %s: an answer recorded before #1990 has none', async (soldHere) => {
+    history.replaceState(null, '', '/products/organic-cotton-tee/v-sand-s/')
+    shopAnswering(() => answer({ ...tee, soldHere }))
+    render(<Provided><Page /></Provided>)
+    await screen.findByText('Organic Cotton Tee')
+    expect(screen.getByTestId('sold-here').textContent).toBe('true')
+    expect(screen.getByTestId('stock').textContent).toBe('true:4')
   })
 
   it('opens a version address with that version chosen, and keeps the canonical on the product', async () => {

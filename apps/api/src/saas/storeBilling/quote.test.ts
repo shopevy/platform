@@ -28,6 +28,11 @@ describe('a plan change’s quote (SAAS §7.2)', () => {
     expect(q).toMatchObject({ offered: ['now'], charge: 1000, credit: 0, today: 1000, from: tenDaysLeft })
   })
 
+  it('starts a plan paid for in the trial when it ends, charging nothing today (#1862)', () => {
+    const q = quoteChange({ ...growth, paid: false }, { amount: 1000, interval: 'month', rank: 1000 }, 'now', tenDaysLeft, end)
+    expect(q).toEqual({ offered: ['now'], charge: 0, credit: 0, today: 0, from: end, nextAmount: 1000 })
+  })
+
   it('rounds half up and never goes below zero', () => {
     const third = new Date(start.getTime() + (end.getTime() - start.getTime()) * (2 / 3))
     expect(quoteChange({ ...growth, amount: 1 }, { amount: 1, interval: 'month', rank: 3000 }, 'now', third)).toMatchObject({ charge: 0, credit: 0, today: 0 })

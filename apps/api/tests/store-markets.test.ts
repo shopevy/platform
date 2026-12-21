@@ -153,6 +153,33 @@ describe('markets', () => {
     expect((await save({ name: 'Far', countries: ['CH'], currency: 'INR', language: 'en-US', priceAdjustmentBps: 200000 })).code).toBe('INVALID_INPUT')
   })
 
+  it('refuses a selling market a path its shop or one of its own languages holds, saying which', async () => {
+    const swiss = (pathPrefix: string, more: Record<string, unknown> = {}) => ({ name: 'Switzerland', countries: ['CH'], currency: 'INR', language: 'en-US', webMode: 'path', pathPrefix, ...more })
+    const drop = (id: string | undefined, who: Who = 'owner') => gql('mutation D($id: ID!) { deleteMarket(id: $id) }', who, { id })
+    expect((await saveLanguages(['en-US', 'de-DE'], 'en-US')).data?.['saveLanguages']).toBe(true)
+    try {
+      for (const path of ['de-de', 'de', 'en']) expect((await save(swiss(path))).errors?.[0]?.extensions, path).toMatchObject({ code: 'PATH_TAKEN', path: `/${path}`, heldBy: 'language' })
+      expect((await save(swiss('products'))).errors?.[0]?.extensions).toMatchObject({ code: 'PATH_TAKEN', path: '/products', heldBy: 'core' })
+      expect((await markets()).some((m) => m.name === 'Switzerland')).toBe(false)
+      // One that isn't selling opens nowhere, so a path saved before this rule never stops it being switched off.
+      const off = (await save(swiss('de-de', { active: false }))).market
+      expect(off).toMatchObject({ active: false })
+      expect((await save(swiss('de-de'), off?.id, off?.revision)).code).toBe('PATH_TAKEN')
+      expect((await save(swiss('ch'), off?.id, off?.revision)).market).toMatchObject({ active: true })
+      await drop(off?.id)
+      // Another store's languages hold nothing here.
+      const theirs = (await save(swiss('de'), undefined, undefined, 'bOwner')).market
+      expect(theirs).toMatchObject({ name: 'Switzerland', active: true })
+      await drop(theirs?.id, 'bOwner')
+    } finally {
+      await saveLanguages(['en-US'], 'en-US')
+    }
+    // A language no longer offered frees its code.
+    const freed = (await save(swiss('de-de'))).market
+    expect(freed).toMatchObject({ active: true })
+    await drop(freed?.id)
+  })
+
   it('saves at the revision read, keeps the primary market selling, and excludes only the store’s products', async () => {
     const [mine] = await db.sql<{ id: string }[]>`insert into product (store_id, name, slug) values (${t.storeA1}, 'Kurta', 'kurta') returning id`
     const [theirs] = await db.sql<{ id: string }[]>`insert into product (store_id, name, slug) values (${t.storeB1}, 'Other', 'other') returning id`

@@ -172,7 +172,7 @@ describe.skipIf(!chrome)('the baseline theme in preview mode', () => {
       expect(await visit('/about/', 'About us')).toMatchObject({ preview: 1 })
       expect(await visit('/contact/', 'Get in touch')).toMatchObject({ preview: 1 })
       expect(await visit('/policies/returns/', 'Returns and refunds')).toMatchObject({ preview: 1 })
-      expect(await visit('/nowhere-at-all/', 'We can’t find that page')).toMatchObject({ robots: 'noindex, nofollow', preview: 1 })
+      expect(await visit('/nowhere-at-all/', 'We’re not selling here right now')).toMatchObject({ robots: 'noindex, nofollow', preview: 1 })
       expect(errors).toEqual([])
     } finally {
       await context.close()

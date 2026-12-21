@@ -16,7 +16,7 @@ const row = (r: Partial<ProductRow> = {}): ProductRow => ({
   photoUrl: null,
   stock: 24,
   lowStock: false,
-  readiness: [{ marketName: 'India', ready: true, missing: [] }],
+  readiness: [{ marketName: 'India', currency: 'INR', ready: true, missing: [] }],
   ...r,
 })
 
@@ -50,13 +50,24 @@ describe('a Products list row in words (CatList)', () => {
 
   it('reads readiness for one market and for several, and nothing for a supplier', () => {
     expect(readyOf(row())).toEqual({ text: 'Ready', ready: true })
-    expect(readyOf(row({ readiness: [{ marketName: 'India', ready: false, missing: ['origin', 'compare'] }] }))).toEqual({ text: '2 details missing', ready: false })
+    expect(readyOf(row({ readiness: [{ marketName: 'India', currency: 'INR', ready: false, missing: ['origin', 'compare'] }] }))).toEqual({ text: '2 details missing', ready: false })
     const two = [
-      { marketName: 'India', ready: true, missing: [] },
-      { marketName: 'UAE', ready: false, missing: ['origin'] },
+      { marketName: 'India', currency: 'INR', ready: true, missing: [] },
+      { marketName: 'UAE', currency: 'AED', ready: false, missing: ['origin'] },
     ]
     expect(readyOf(row({ readiness: two }))).toEqual({ text: '1 of 2 markets', ready: false })
     expect(readyOf(row({ readiness: null }))).toBeNull()
+  })
+
+  it('names a missing price, whatever else is missing anywhere (#2048)', () => {
+    const india = (missing: string[] = []) => ({ marketName: 'India', currency: 'INR', ready: missing.length === 0, missing })
+    const uk = { marketName: 'UK', currency: 'GBP', ready: false, missing: ['price'] }
+    const us = { marketName: 'US', currency: 'USD', ready: false, missing: ['price', 'fibre'] }
+    expect(readyOf(row({ readiness: [uk] }))).toEqual({ text: 'No GBP price', ready: false })
+    expect(readyOf(row({ readiness: [india(), uk] }))).toEqual({ text: 'No GBP price', ready: false })
+    expect(readyOf(row({ readiness: [india(['origin']), uk] }))).toEqual({ text: 'No GBP price', ready: false })
+    expect(readyOf(row({ readiness: [india(), uk, us] }))).toEqual({ text: 'No price in 2 markets', ready: false })
+    expect(readyOf(row({ readiness: [india(), { ...uk, ready: true, missing: [] }] }))).toEqual({ text: 'Ready in all 2', ready: true })
   })
 
   it('sums up the whole catalogue from the API’s counts, never the page’s rows', () => {
@@ -67,7 +78,7 @@ describe('a Products list row in words (CatList)', () => {
   })
 
   it('lists what a review checks, each market’s missing details in words', () => {
-    expect(reviewChecks(row({ readiness: [{ marketName: 'India', ready: false, missing: ['origin'] }] }))).toEqual([
+    expect(reviewChecks(row({ readiness: [{ marketName: 'India', currency: 'INR', ready: false, missing: ['origin'] }] }))).toEqual([
       { ok: false, label: 'No photo yet' },
       { ok: true, label: 'Price filled in' },
       { ok: false, label: 'Not ready in India — country of origin missing' },

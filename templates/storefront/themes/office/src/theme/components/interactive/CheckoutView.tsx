@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { clsx } from 'clsx'
-import { AddressFields, AgeConfirmation, Checkbox, Choices, CodeField, FastrrButton, Form, Link, OrderSummary, PaymentElement, PhoneField, PlaceOrder, Price, SubmitButton, TextField, addressDraft, useAccount, useCart, useCheckout, useStorefront, type AddressField, type CheckoutStepId, type DeliveryOption, type FieldProblem } from '@shopevy/storefront-core/theme'
+import { AddressFields, AgeConfirmation, Checkbox, Choices, CodeField, FastrrButton, Form, Link, OrderSummary, PaymentElement, PhoneField, PlaceOrder, Price, SavedAddressChoice, SubmitButton, TextField, addressDraft, useAccount, useCart, useCheckout, useStorefront, type AddressField, type CheckoutStepId, type DeliveryOption, type FieldProblem } from '@shopevy/storefront-core/theme'
 import { Notice } from '../Notice'
 import { PaymentMethod } from '../PaymentMethod'
 import { Retry } from './Retry'
@@ -72,7 +72,7 @@ export const CheckoutView = () => {
   const stepTitle = (id: CheckoutStepId) =>
     id === 'contact' ? t('shop.checkout.contact') : id === 'address' ? t('shop.checkout.address') : id === 'delivery' ? t('shop.checkout.delivery') : id === 'payment' ? t('shop.checkout.payment') : t('shop.checkout.review')
   const deliveryName = (o: DeliveryOption) => (o.id === 'pickup' ? t('shop.checkout.pickup') : o.id === 'flat' ? t('shop.checkout.standard') : (o.service ?? t('shop.checkout.courier')))
-  const shipTo = cart.shippingAddress ? [cart.shippingAddress.name, cart.shippingAddress.line1, cart.shippingAddress.line2, cart.shippingAddress.city, cart.shippingAddress.postalCode, cart.shippingAddress.region].filter(Boolean).join(', ') : null
+  const shipTo = cart.shippingAddress ? [cart.shippingAddress.name, cart.shippingAddress.line1, cart.shippingAddress.line2, cart.shippingAddress.city, cart.shippingAddress.region, cart.shippingAddress.postalCode, cart.shippingAddress.country].filter(Boolean).join(', ') : null
   const chosenDelivery = cart.shippingOptions.find((o) => o.id === cart.shippingOption) ?? null
   const done = (id: CheckoutStepId) =>
     id === 'contact' ? [cart.email, cart.phone].filter(Boolean).join(' · ') : id === 'address' ? shipTo : id === 'delivery' ? (chosenDelivery ? deliveryName(chosenDelivery) : null) : id === 'payment' && c.chosen ? <PaymentMethod provider={c.chosen} /> : null
@@ -116,19 +116,25 @@ export const CheckoutView = () => {
       )
     }
     if (id === 'address') {
-      const draft = address ?? addressDraft(cart.shippingAddress, c.countries[0] ?? '')
       return (
-        <Form className={styles.form} onSubmit={() => void c.saveAddress(draft, keepAddress).then(setAddressErrors)}>
-          <AddressFields value={draft} onChange={setAddress} countries={c.countries} errors={addressErrors} t={t} locale={locale} className={styles.fields} fieldClassName={styles.field} phoneClassName={styles.phone} />
-          {c.canKeepAddress && (
-            <Checkbox checked={keepAddress} onChange={setKeepAddress} className={accountStyles.check}>
-              {t('shop.checkout.keepAddress')}
-            </Checkbox>
-          )}
-          <SubmitButton className={shop.primary} disabled={c.busy}>
-            {t('shop.checkout.continue')}
-          </SubmitButton>
-        </Form>
+        <SavedAddressChoice checkout={c} submit={<SubmitButton className={shop.primary} disabled={c.busy}>{t('shop.checkout.continue')}</SubmitButton>} className={styles.form} choicesClassName={styles.choices} choiceClassName={clsx(styles.choiceBase, styles.chosen)} textClassName={styles.choiceText} nameClassName={styles.choiceName} addressClassName={styles.choiceNote} differentClassName={styles.change}>
+          {(start) => {
+            const draft = address ?? addressDraft(start, c.countries[0] ?? '')
+            return (
+              <Form className={styles.form} onSubmit={() => void c.saveAddress(draft, keepAddress).then(setAddressErrors)}>
+                <AddressFields value={draft} onChange={setAddress} countries={c.countries} errors={addressErrors} t={t} locale={locale} className={styles.fields} fieldClassName={styles.field} phoneClassName={styles.phone} />
+                {c.canKeepAddress && (
+                  <Checkbox checked={keepAddress} onChange={setKeepAddress} className={accountStyles.check}>
+                    {t('shop.checkout.keepAddress')}
+                  </Checkbox>
+                )}
+                <SubmitButton className={shop.primary} disabled={c.busy}>
+                  {t('shop.checkout.continue')}
+                </SubmitButton>
+              </Form>
+            )
+          }}
+        </SavedAddressChoice>
       )
     }
     if (id === 'delivery') {
@@ -160,28 +166,31 @@ export const CheckoutView = () => {
     if (id === 'payment') {
       return (
         <>
-          <Form className={styles.form} onSubmit={() => void c.review()}>
-            {c.payments.length === 0 ? <p className={styles.note}>{t('shop.checkout.noPayment')}</p> : null}
-            <Choices
-              legend={t('shop.checkout.payment')}
-              value={c.chosen}
-              className={styles.choices}
-              optionClassName={styles.choice}
-              chosenClassName={clsx(styles.choiceBase, styles.chosen)}
-              onChange={c.choosePayment}
-              options={c.payments.map((p) => ({
-                value: p.provider,
-                content: (
-                  <span className={styles.choiceText}>
-                    <span className={styles.choiceName}><PaymentMethod provider={p.provider} /></span>
-                  </span>
-                ),
-              }))}
-            />
-            <SubmitButton className={shop.primary} disabled={c.busy || !c.chosen}>
-              {t('shop.checkout.continue')}
-            </SubmitButton>
-          </Form>
+          {c.payments.length === 0 ? (
+            <p className={styles.note}>{t('shop.checkout.noPayment')}</p>
+          ) : (
+            <Form className={styles.form} onSubmit={() => void c.review()}>
+              <Choices
+                legend={t('shop.checkout.payment')}
+                value={c.chosen}
+                className={styles.choices}
+                optionClassName={styles.choice}
+                chosenClassName={clsx(styles.choiceBase, styles.chosen)}
+                onChange={c.choosePayment}
+                options={c.payments.map((p) => ({
+                  value: p.provider,
+                  content: (
+                    <span className={styles.choiceText}>
+                      <span className={styles.choiceName}><PaymentMethod provider={p.provider} /></span>
+                    </span>
+                  ),
+                }))}
+              />
+              <SubmitButton className={shop.primary} disabled={c.busy || !c.chosen}>
+                {t('shop.checkout.continue')}
+              </SubmitButton>
+            </Form>
+          )}
           <GiftCard />
         </>
       )

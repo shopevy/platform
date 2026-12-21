@@ -202,7 +202,7 @@ const HomeScreen = () => {
   }
 
   const brandAdded = useCallback(() => setSetup({ brand: true }), [setSetup])
-  const faviconSkipped = useCallback(() => setSetup({ brandSkipped: true }), [setSetup])
+  const brandSkipped = useCallback(() => setSetup({ brandSkipped: true }), [setSetup])
   const sampleAdded = useCallback((collections: boolean) => setSetup(collections ? { products: true, collections: true } : { products: true }), [setSetup])
 
   const now = new Date()
@@ -258,7 +258,7 @@ const HomeScreen = () => {
           phase={phase}
           seat={seat}
           onChoose={choose}
-          brand={{ shopName: acting.store.name, done: view.home.setup?.brand === true, skipped: view.home.setup?.brandSkipped === true, onDone: brandAdded, onSkipped: faviconSkipped }}
+          brand={{ shopName: acting.store.name, done: view.home.setup?.brand === true, skipped: view.home.setup?.brandSkipped === true, onDone: brandAdded, onSkipped: brandSkipped }}
           onSampleAdded={sampleAdded}
           site={site}
         />

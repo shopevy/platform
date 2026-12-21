@@ -1,8 +1,10 @@
 import type postgres from 'postgres'
 import type { LinkSigner } from '#auth/signedLink'
 import { isUuid } from '#core/ids'
-import { withSystemScope } from '#db/scoped/index'
-import { insertInvoice, lockInvoiceIssue, nextInvoiceNumber, selectInvoiceFile, selectInvoiceOf, selectInvoiceSource } from '#db/scoped/invoices'
+import type { TenantContext } from '#core/tenancy'
+import { selectShopHost } from '#db/scoped/cartReminders'
+import { withScope, withSystemScope } from '#db/scoped/index'
+import { insertInvoice, lockInvoiceIssue, nextInvoiceNumber, selectInvoiceFile, selectInvoiceOf, selectInvoiceSource, selectOrderInvoice } from '#db/scoped/invoices'
 import type { AssetStore } from '#engine/modules/catalog/index'
 import { checksumOf } from '#engine/modules/orders/index'
 import { buildInvoice, invoiceNumberOf, invoicePeriod } from './model'
@@ -62,6 +64,23 @@ export const invoiceOrderOf = async (signer: LinkSigner, storeId: string, token:
   if (!orderId || !expires || !signature || rest.length > 0 || !isUuid(orderId) || !/^\d{1,12}$/.test(expires)) return null
   if (Number(expires) * 1000 < now.getTime()) return null
   return (await signer.verify(invoiceMessage(storeId, orderId.toLowerCase(), Number(expires)), signature)) ? orderId.toLowerCase() : null
+}
+
+export interface OrderInvoice {
+  number: string
+  issuedAt: Date
+  url: string
+}
+
+/** The portal's order page (#1951): the same file the shopper opens, on the shop's host; null to a supplier or for none. */
+export const readOrderInvoice = async (deps: { sql: postgres.Sql; signer: LinkSigner; shopDomain: string | null; now: () => Date }, context: TenantContext, orderId: string): Promise<OrderInvoice | null> => {
+  if (context.sellerScope.kind === 'seller' || !isUuid(orderId)) return null
+  const invoice = await withScope(deps.sql, context, (tx) => selectOrderInvoice(tx, context.storeId, orderId))
+  if (!invoice) return null
+  const host = await withSystemScope(deps.sql, (tx) => selectShopHost(tx, context.storeId, deps.shopDomain))
+  if (!host) return null
+  const expires = new Date(deps.now().getTime() + invoiceLinkSeconds.page * 1000)
+  return { number: invoice.number, issuedAt: invoice.issued_at, url: await invoiceUrl(deps.signer, host, context.storeId, orderId.toLowerCase(), expires) }
 }
 
 export const openInvoice = async (deps: { sql: postgres.Sql; storeId: string; signer: LinkSigner; files: { get: (key: string) => Promise<{ body: ReadableStream } | null> }; now: () => Date }, token: string): Promise<{ body: ReadableStream; bytes: number; filename: string } | null> => {

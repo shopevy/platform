@@ -1,5 +1,6 @@
 import type { ProvisioningStep } from '../schema/saas'
 import type { ScopedSql } from './index'
+import { becamePaid } from './storeAccount'
 import { stuckJobPredicate } from './stores'
 
 // The partner's Reports (ui/platform/FIRST-RELEASE.md §10): account-level totals only (LOGGING §6);
@@ -35,12 +36,12 @@ export const selectGrowth = (tx: ScopedSql, s: ReportScope, from: Date, to: Date
       count(st.id) filter (where st.created_at >= m.month and st.created_at < m.next)::int as signups,
       count(st.id) filter (where st.created_at >= m.month and st.created_at < m.next and (j.id is null or j.state = 'done'))::int as new_stores,
       count(st.id) filter (where st.status <> 'trial' and st.trial_ends_at >= m.month and st.trial_ends_at < m.next)::int as ended,
-      count(st.id) filter (where st.status in ('active', 'past_due', 'suspended') and st.trial_ends_at >= m.month and st.trial_ends_at < m.next)::int as converted,
+      count(st.id) filter (where st.became_paid and st.trial_ends_at >= m.month and st.trial_ends_at < m.next)::int as converted,
       count(st.id) filter (where st.cancelled_at >= m.month and st.cancelled_at < m.next)::int as churned,
       count(st.id) filter (where st.created_at < m.next and (st.cancelled_at is null or st.cancelled_at >= m.next))::int as net
     from (select g as month, g + interval '1 month' as next from generate_series(${from}::timestamptz, ${to}::timestamptz - interval '1 month', interval '1 month') g) m
     left join (
-      select s.* from store s where ${storeWhere(tx, s)}
+      select s.*, (${becamePaid(tx)}) as became_paid from store s left join store_subscription sub on sub.store_id = s.id where ${storeWhere(tx, s)}
     ) st on true
     left join lateral (select id, state from job where store_id = st.id order by started_at desc limit 1) j on true
     group by m.month order by m.month

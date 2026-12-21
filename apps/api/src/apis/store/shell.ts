@@ -5,7 +5,7 @@ import { selectMemberships } from '#db/scoped/storeCaller'
 import { pageOf } from '#core/paging'
 import { withScope, withSystemScope } from '#db/scoped/index'
 import { selectPortalBrand } from '#db/scoped/portalBrand'
-import { selectMyMemberships, selectMyPausedStores, selectOpenSupportSession, selectStoreState, type MembershipChoiceRow } from '#db/scoped/storeShell'
+import { selectMyMemberships, selectMyPausedStores, selectOpenSupportSession, selectStoreState, selectTrialPlan, type MembershipChoiceRow } from '#db/scoped/storeShell'
 import { selectOpenStoreImpersonation } from '#db/scoped/storeStaff'
 import { selectOpenStoreSupportSession, type StoreSupportRow } from '#db/scoped/storeSupport'
 import { noCodeChannels } from '#saas/portalCodes/index'
@@ -207,6 +207,7 @@ export const registerShell = (builder: StoreBuilder) => {
     readOnly: boolean
     status: string | null
     trialEndsAt: string | null
+    trialPlan: string | null
     pastDueSince: string | null
     provisioning: { state: string; step: string } | null
     support: Banner | null
@@ -248,6 +249,8 @@ export const registerShell = (builder: StoreBuilder) => {
       readOnly: t.exposeBoolean('readOnly'),
       status: t.exposeString('status', { nullable: true }),
       trialEndsAt: t.exposeString('trialEndsAt', { nullable: true }),
+      // The plan paid for in the trial, starting when it ends; for the Owner only (#1862).
+      trialPlan: t.exposeString('trialPlan', { nullable: true }),
       pastDueSince: t.exposeString('pastDueSince', { nullable: true }),
       provisioning: t.field({ type: Provisioning, nullable: true, resolve: (s) => s.provisioning }),
       support: t.field({ type: Support, nullable: true, resolve: (s) => s.support }),
@@ -352,7 +355,7 @@ export const registerShell = (builder: StoreBuilder) => {
         const own = caller.support ? ownBannerOf(caller.support) : null
         if (caller.role.side !== 'merchant') {
           const open = own ? null : await withScope(sql, caller.context, (tx) => selectOpenSupportSession(tx, ctx.now()))
-          return { readOnly: readOnlyFor(caller.role.side, caller.store.status), status: null, trialEndsAt: null, pastDueSince: null, provisioning: null, support: own ?? (open ? bannerOf(open) : null), planNotice: null }
+          return { readOnly: readOnlyFor(caller.role.side, caller.store.status), status: null, trialEndsAt: null, trialPlan: null, pastDueSince: null, provisioning: null, support: own ?? (open ? bannerOf(open) : null), planNotice: null }
         }
         const { row, support } = await withScope(sql, caller.context, async (tx) => ({
           row: await selectStoreState(tx, caller.store.id),
@@ -362,10 +365,12 @@ export const registerShell = (builder: StoreBuilder) => {
         const owner = storeRoleHas(caller.role, 'billing') && !caller.support
         const planNotice = owner ? await withSystemScope(sql, (tx) => openPlanNotice(tx, caller.store.id)) : null
         const status = row?.status ?? caller.store.status
+        const trialPlan = owner && status === 'trial' ? await withSystemScope(sql, (tx) => selectTrialPlan(tx, caller.store.id)) : null
         return {
           readOnly: readOnlyFor(caller.role.side, status),
           status,
           trialEndsAt: row?.trial_ends_at ? row.trial_ends_at.toISOString() : null,
+          trialPlan,
           pastDueSince: row?.past_due_since ? row.past_due_since.toISOString() : null,
           provisioning: row?.job_state && row.job_step && row.job_state !== 'done' ? { state: row.job_state, step: row.job_step } : null,
           support: own ?? (support ? merchantBannerOf(support) : null),

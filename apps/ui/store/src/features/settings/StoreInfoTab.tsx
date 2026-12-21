@@ -2,9 +2,11 @@ import { isApiError } from '@dripfunnel/shared/graphql'
 import { ConfirmDialog, type ConfirmDialogProps } from '@dripfunnel/shared/ui'
 import { formatMoney } from '@dripfunnel/shared/format'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { loadAllMarkets, type Market } from '../../api/markets'
 import { uploadPhoto } from '../../api/productEditor'
 import { changeMainCurrency, loadTranslationProgress, saveCurrencies, saveLanguages, saveStoreInfo, type StoreInfo, type StoreInfoInput, type StoreLocale } from '../../api/settings'
-import { fill, formatCount, formatDay, locale, messages } from '../../messages'
+import { fill, formatCount, formatDay, formatList, locale, messages } from '../../messages'
 import { AssetImage } from '../common/AssetImage'
 import { languageName } from '../common/languageName'
 import { PhoneInput } from '../common/PhoneInput'
@@ -114,6 +116,8 @@ export const StoreInfoTab = ({ info, locale: loc, canEdit, onSaved, onMainChange
   const [busy, setBusy] = useState<'info' | 'currencies' | 'languages' | 'logo' | null>(null)
   const [failure, setFailure] = useState<{ card: 'info' | 'currencies' | 'languages'; text: string } | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
+  const [switching, setSwitching] = useState<string | null>(null)
+  const saveCurrenciesButton = useRef<HTMLButtonElement>(null)
   const [changingMain, setChangingMain] = useState<{ error: string | null } | null>(null)
   const ro = !canEdit
   // Built once a zone: every keystroke elsewhere re-renders, and ~400 formatters each time is slow.
@@ -255,6 +259,31 @@ export const StoreInfoTab = ({ info, locale: loc, canEdit, onSaved, onMainChange
     )
   }
 
+  const sendCurrencies = () => write('currencies', () => saveCurrencies(currencies.map(({ code, mode, rounding }) => ({ code, mode, rounding }))), words.savedCurrencies, () => setSavedCurrencies(currencies))
+
+  /** The API moves a removed currency's markets to the main one (CATALOG O9), so the merchant agrees to that first. */
+  const saveCurrencyList = async () => {
+    const removed = savedCurrencies.map((c) => c.code).filter((code) => !currencies.some((c) => c.code === code))
+    if (removed.length === 0) return sendCurrencies()
+    setBusy('currencies')
+    setFailure(null)
+    let markets: Market[]
+    try {
+      markets = await loadAllMarkets()
+    } catch (error) {
+      setFailure({ card: 'currencies', text: refusalText(error) })
+      return
+    } finally {
+      setBusy(null)
+    }
+    const moving = removed.flatMap((code) => {
+      const names = markets.filter((m) => m.currency === code).map((m) => m.name)
+      return names.length > 0 ? [fill(words.switchBody, { code, main: from, markets: formatList(names) })] : []
+    })
+    if (moving.length === 0) return sendCurrencies()
+    setSwitching(moving.join(' '))
+  }
+
   const stopConverting = (c: Currency) =>
     setAsk({
       title: fill(words.stopTitle, { code: c.code }),
@@ -392,7 +421,7 @@ export const StoreInfoTab = ({ info, locale: loc, canEdit, onSaved, onMainChange
                 <span>{c.mode === 'convert' ? fill(words.converted, { code: loc.pricingCurrency ?? '' }) : words.typed}</span>
                 {canEdit && (
                   <>
-                    <button type="button" role="switch" aria-checked={c.mode === 'convert'} aria-label={fill(words.convertNamed, { code: c.code })} className="df-switch" onClick={() => (c.mode === 'convert' ? stopConverting(c) : setCurrencies((list) => list.map((x) => (x.code === c.code ? { ...x, mode: 'convert', rounding: 'ends-99' } : x))))}>
+                    <button type="button" role="switch" aria-checked={c.mode === 'convert'} aria-label={fill(words.convertNamed, { code: c.code })} className="df-switch" onClick={() => (c.mode === 'convert' ? stopConverting(c) : setCurrencies((list) => list.map((x) => (x.code === c.code ? { ...x, mode: 'convert' } : x))))}>
                       <span aria-hidden="true" />
                       {words.convert}
                     </button>
@@ -435,7 +464,7 @@ export const StoreInfoTab = ({ info, locale: loc, canEdit, onSaved, onMainChange
                 </option>
               ))}
             </select>
-            <button type="button" className="df-button df-button--primary" disabled={busy !== null || !dirtyCurrencies} onClick={() => void write('currencies', () => saveCurrencies(currencies.map(({ code, mode, rounding }) => ({ code, mode, rounding }))), words.savedCurrencies, () => setSavedCurrencies(currencies))}>
+            <button ref={saveCurrenciesButton} type="button" className="df-button df-button--primary" disabled={busy !== null || !dirtyCurrencies} onClick={() => void saveCurrencyList()}>
               {busy === 'currencies' ? words.saving : words.saveCurrencies}
             </button>
           </div>
@@ -507,6 +536,26 @@ export const StoreInfoTab = ({ info, locale: loc, canEdit, onSaved, onMainChange
           error={changingMain.error}
           onCancel={() => setChangingMain(null)}
           onConfirm={(_, __, picks) => changeMain(picks['currency'] ?? '')}
+        />
+      )}
+      {switching !== null && (
+        <ConfirmDialog
+          open
+          title={fill(words.switchTitle, { main: from })}
+          target=""
+          consequence={switching}
+          confirmLabel={words.switchConfirm}
+          cancelLabel={words.cancel}
+          danger
+          onCancel={() => {
+            // The button was disabled while the markets loaded, so the dialog has no focus of its own to give back.
+            flushSync(() => setSwitching(null))
+            saveCurrenciesButton.current?.focus()
+          }}
+          onConfirm={() => {
+            setSwitching(null)
+            void sendCurrencies()
+          }}
         />
       )}
       {ask && <ConfirmDialog key={`${ask.title}|${ask.target}`} {...ask} open cancelLabel={words.cancel} onCancel={() => setAsk(null)} onConfirm={(...args) => { setAsk(null); ask.onConfirm(...args) }} />}

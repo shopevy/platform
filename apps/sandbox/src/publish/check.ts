@@ -82,6 +82,10 @@ type Network = { errors: string[]; reports: ShopReport[]; js: { url: string; gzi
 const network = (): Network => ({ errors: [], reports: [], js: [], css: 0, bytes: 0, reading: [] })
 
 const answerShop = (route: Route, fixture: ReturnType<typeof shopFixture>) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixture(route.request().postData() ?? '')) })
+// A live site's resized pictures load, so the gate's do too: refused, each would load its original, which shoppers never download (ARCHITECTURE §2.1).
+// As wide as the widest size asked for: srcset scales the width down, and core takes a picture 0 wide for one that failed.
+const resizedPicture = '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1920"/>'
+const answerOwn = (route: Route, url: URL) => (url.pathname.startsWith('/cdn-cgi/image/') ? route.fulfill({ status: 200, contentType: 'image/svg+xml', body: resizedPicture }) : route.fallback())
 // The browser runs a module script only when it is served as JavaScript.
 const answerAsset = (route: Route, found: { rel: string; bytes: Buffer }) => route.fulfill({ status: 200, body: found.bytes, contentType: typeOf(found.rel) })
 
@@ -91,13 +95,13 @@ const wire = async (page: Page, served: Served, s: CatalogueSnapshot, roots: { a
   await page.route('**/*', async (route: Route) => {
     const url = new URL(route.request().url())
     if (url.origin === served.origin && url.pathname === '/shop-api') return answerShop(route, fixture)
-    if (url.origin === served.origin) return route.fallback()
+    if (url.origin === served.origin) return answerOwn(route, url)
     const base = s.assetBase ? new URL(s.assetBase) : null
     if (base && url.origin === base.origin && url.pathname.startsWith(base.pathname)) {
       const found = await fileFor([roots.assets], url.pathname.slice(base.pathname.length))
       return found ? answerAsset(route, found) : route.fulfill({ status: 404 })
     }
-    // The store's own picture copies are live files the gate doesn't hold, as `/cdn-cgi/image/` is on the page's host.
+    // The store's own picture copies are live files the gate doesn't hold; without one a picture asks for the resized one.
     const photos = photoBaseOf(s)
     if (photos && url.href.startsWith(photos)) return route.fulfill({ status: 404 })
     net.errors.push(`It tried to reach ${url.origin}, outside the store.`)
@@ -371,7 +375,7 @@ const liveShot = async (browser: Browser, served: Served, live: string, s: Catal
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url())
       if (url.origin === served.origin && url.pathname === '/shop-api') return answerShop(route, fixture)
-      if (url.origin === served.origin) return route.fallback()
+      if (url.origin === served.origin) return answerOwn(route, url)
       // A live page names its own build's asset folder (`…/builds/{id}/assets/`); the runner fetched its files into `live` by their paths.
       const asset = /\/builds\/[^/]+\/assets\/(.+)$/.exec(url.pathname)?.[1]
       const found = asset ? await fileFor([live], asset) : null

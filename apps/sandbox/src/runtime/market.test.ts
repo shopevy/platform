@@ -86,6 +86,40 @@ describe.skipIf(!chrome)('a market’s own path', () => {
     expect(uk.hrefs.filter((h) => !h.startsWith('/uk/'))).toEqual([])
   })
 
+  it('asks for the sign-in ways together with the market’s settings, once, so the form does not wait for both in turn', async () => {
+    if (!browser) throw new Error('no browser')
+    const context = await browser.newContext()
+    const events: string[] = []
+    const live = JSON.stringify({ route: 'signIn', custom: null, path: '/sign-in/', store: snapshot.store, poweredBy: null })
+    await context.route('**/*', async (route) => {
+      const url = new URL(route.request().url())
+      if (url.origin !== origin) return route.abort('blockedbyclient')
+      if (url.pathname === '/shop-api') {
+        const body = route.request().postData() ?? ''
+        const name = /^\s*query (\w+)/.exec((JSON.parse(body) as { query: string }).query)?.[1] ?? ''
+        events.push(name)
+        if (name === 'Store') {
+          await new Promise((resolve) => setTimeout(resolve, 500))
+          events.push('Store answered')
+        }
+        const answer = name === 'SignInOptions' ? { data: { signInOptions: { email: true, phone: false } } } : shopFixture(snapshot, [])(body)
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) })
+      }
+      const found = url.pathname.startsWith(`/${runtimeFolder}`) ? await fileFor([join(root, 'runtime')], url.pathname.slice(runtimeFolder.length + 1)) : await fileFor([join(root, 'site')], url.pathname)
+      const file = found ?? (/\.[a-z]+$/.test(url.pathname) ? null : await fileFor([join(root, 'site')], '/index.html'))
+      if (!file) return route.fulfill({ status: 404 })
+      if (file.rel.endsWith('.html')) return route.fulfill({ status: 200, contentType: 'text/html', body: Buffer.from(file.bytes).toString('utf8').replace(/<body[^>]*>/, (m) => `${m}<script id="df-page" type="application/json">${live}</script>`) })
+      return route.fulfill({ status: 200, body: file.bytes, contentType: file.rel.endsWith('.css') ? 'text/css' : file.rel.endsWith('.js') ? 'text/javascript' : 'text/html' })
+    })
+    const page = await context.newPage()
+    await page.goto(`${origin}/uk/sign-in/`)
+    await page.getByLabel('Password', { exact: true }).waitFor()
+    await context.close()
+    expect(events.indexOf('SignInOptions')).toBeGreaterThanOrEqual(0)
+    expect(events.indexOf('SignInOptions')).toBeLessThan(events.indexOf('Store answered'))
+    expect(events.filter((e) => e === 'SignInOptions')).toHaveLength(1)
+  })
+
   it('leaves the main address as it is: no market asked, no path added', async () => {
     if (!browser) throw new Error('no browser')
     const main = await open(browser, '/', '/')

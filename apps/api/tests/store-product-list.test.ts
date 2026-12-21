@@ -197,6 +197,24 @@ describe('ready to sell per market', () => {
     expect(own.saved).toBeDefined()
   })
 
+  it('says the price is missing, and in which currency, where the merchant sets that currency’s prices and left it out (#2048)', async () => {
+    await db.sql`insert into store_currency (store_id, currency, mode, rounding, status, position) values (${t.storeA1}, 'GBP', 'manual', 'none', 'active', 5)`
+    const [uk] = await db.sql<{ id: string }[]>`insert into market (store_id, name, countries, currency, language) values (${t.storeA1}, 'United Kingdom', '["GB"]', 'GBP', 'en-GB') returning id`
+    try {
+      const mug = (await create('owner', { name: 'Unpriced mug', options: [], versions: [{ choices: [], prices: [price('99900')] }] })).saved?.id ?? ''
+      const inUk = async () => {
+        const { data } = await gql('{ products(search: "Unpriced mug") { nodes { readiness { marketName currency ready missing } } } }', 'owner')
+        return (data?.['products'] as { nodes: { readiness: { marketName: string }[] }[] }).nodes[0]?.readiness.find((r) => r.marketName === 'United Kingdom')
+      }
+      expect(await inUk()).toEqual({ marketName: 'United Kingdom', currency: 'GBP', ready: false, missing: ['price'] })
+      await db.sql`insert into version_price (version_id, store_id, currency, amount) select id, store_id, 'GBP', 999 from product_version where product_id = ${mug}`
+      expect(await inUk()).toEqual({ marketName: 'United Kingdom', currency: 'GBP', ready: true, missing: [] })
+    } finally {
+      await db.sql`delete from market where id = ${uk?.id ?? ''}`
+      await db.sql`delete from store_currency where store_id = ${t.storeA1} and currency = 'GBP'`
+    }
+  })
+
   it('asks nothing of a product for a market that doesn’t sell it', async () => {
     const shirt = (await create('owner', { name: 'Excluded shirt', options: [], versions: [{ choices: [], prices: [price('99900')] }] })).saved?.id ?? ''
     const markets = async () => (await page('owner', 'search: "Excluded shirt"')).rows[0]?.readiness?.map((r) => r.marketName)

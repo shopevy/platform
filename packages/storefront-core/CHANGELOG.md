@@ -1,5 +1,51 @@
 # @shopevy/storefront-core
 
+## 5.0.1
+
+### Patch Changes
+
+- 1c4df33: Core's browser tests allow two minutes for the browser to start on a busy CI runner. Nothing a store runs changes.
+- 72e2736: Checkout offers a signed-in shopper their saved address (#2037): the new `SavedAddressChoice` shows the default one (else the first) selected, with "Use a different address", in place of the delivery address form. An address in a country the checkout doesn't deliver to isn't offered. `useCheckout`'s `countries` starts with the countries of the market the shopper is in, else the primary market's, so Country and the phone code start there instead of at the first market listed.
+  
+  A major, since a store's checkout looks different. The 5.0.1 codemods wrap the delivery address form of a store that still has the shipped one. A theme that changed that step does it by hand: put the form inside `<SavedAddressChoice checkout={c} submit={…}>` as a function of the address it starts from, `{(start) => …addressDraft(start, c.countries[0] ?? '')…}`.
+- 7998cc2: In the customisation modal, an uploaded photo's long file name stays inside its tile and ends in "…". Before, it ran past the tile's edges. No theme changes.
+- 96ba12c: Checkout's Country list holds every country when one of the store's markets is "Everywhere else" (#1991). Before, it held only the countries the markets name, so a shopper anywhere else couldn't enter their address. The markets' own countries still come first. No theme changes.
+- a4359db: An order a gift card covers in full can be placed at checkout. Before, the Shop API refused it, because `place()` sent the way to pay the shopper had chosen. No theme changes.
+- c6966d6: A test's unused parameter is gone, so core's lint passes. Nothing a store runs changes.
+- 65241ed: The sealed "Powered by Shopevy" line links to https://www.shopevy.com/in/ in a new tab. It looks as before, underlined on hover. No theme changes.
+- 0787422: A product the shopper's market doesn't sell can't be added from its page (#1990). `useProduct` and its `product` gain `soldHere`; when it is false, `stock` and `version.stock` say it can't be bought, so a theme's Add to cart and Buy now are disabled. The 5.0.1 codemods make the stock line say "Not available in your country" in a store that still has the shipped one.
+- e2f938c: Test that "Use a different address" moves focus to the form's first field, Full name. No behaviour change.
+- 7a33170: A test's promise no longer uses `void` as a type argument, so core's lint passes. Nothing a store runs changes.
+- 89201ba: A live page loads each catalogue picture at a size stored when the store was published, and a picture that fails to load is asked for again: from Cloudflare's resizer, then as the original. Before, a used-up Cloudflare limit left the picture blank. `Storefront` gains an optional `photoBase`. Cloudflare is asked for three sizes of a picture, where it was six. No theme changes.
+- 9ad9606: A version with no price in the market's currency can't be added from the product page (#2048): `useProduct().soldHere` is false while it is chosen, as it already is for a product the market doesn't sell. Before, the cart refused it after it was added. No theme changes.
+- 94e078b: Core's upgrade notes list 4.1.1 and 4.1.2, released from `main` (#2049, #2113), so an upgrade from either reads what each changed. Nothing a store runs changes.
+
+## 5.0.0
+
+### Major Changes
+
+- a1a0f3f: One search box (#2030): the starting themes' Search page no longer draws a second one under the header's, and a `SearchField` with an empty `value` shows the searched words on the Search page, so the header's box keeps them. The 5.0.0 codemods take the page's box out of an older store whose header has a `SearchField`; a store with no search in its header keeps it. A codemod can now depend on another theme file (`onlyIf`). Search suggestions start from the first letter instead of the second.
+
+### Minor Changes
+
+- ffa1872: The sign-in, create-account and reset-password pages draw a skeleton while the store's sign-in ways load, where they showed a heading over a blank page. Every starting theme has it, and the 4.3.0 codemod adds it to an older store's sign-in view that still has the shipped markup. Under a market's own path (`/uk`) the sign-in ways are now asked for together with the market's settings instead of after them (`preloadSignInOptions`), so the form comes sooner.
+
+## 4.2.0
+
+### Minor Changes
+
+- b489c13: `<MarketPicker className>`: a dropdown on the home page for changing market, when the store sells in two or more markets with an address of their own. It names the shopper's market, and each entry links to that market's home page (`/`, `/uk/`). It is drawn on the live shop only and asks for the markets in the browser, so a market added or removed shows without a publish. Every starting theme places it in the header's tools, and in the menu on phones; the 4.2.0 codemods add it to an older store's header that still has the shipped markup.
+- 7df3d22: `<MarketPicker>` remembers the market a shopper picks, in the first-party cookie `df-market` (that market's home path, for a year). The edge opens it at the shop's main address, over the market of the shopper's country (#2024).
+- bc618d8: Shiprocket Checkout ("Fastrr") beside a store's own checkout. `useFastrr()` says whether the store offers it (the Shop API's `fastrrCheckout`) and opens it for the cart (`startFastrrCheckout`, with `ageConfirmed` once an age-restricted cart's box is ticked), loading Fastrr's script and stylesheet only then and never in the studio frame. `<FastrrButton>` is "Checkout with Shiprocket" in core's words (`checkout.fastrr.*`), drawing nothing where the store doesn't offer it and saying why when Fastrr refuses the cart (a gift card, tax added on top or a delivery offer: the shopper uses the store's own checkout). Core's baseline checkout shows it above its steps, and every starting theme beside Checkout on the cart page and above the steps at checkout.
+  
+  Fastrr's webhook places the order a few seconds after the shopper lands on `/order/{id}/`, so `useOrder()` gains `awaitingOrder`: for a page reached from Fastrr (its `oid` parameter, or this tab having opened it for that cart) a missing order is asked again every 2.5 s for up to 90 s while `status` stays `loading`; the starting themes show "Confirming your order…" meanwhile (`order.confirming`, `order.confirmingLead`). A store's own theme needs no change: it shows its loading state while it waits.
+  
+  The store CSP takes `fastrr` among `payments`, adding Fastrr's host (`checkout-ui.shiprocket.com`; live only, no test host) to `script-src`, `style-src` and `frame-src`.
+
+### Patch Changes
+
+- 2b30712: `useLoadOnScroll` no longer stops loading when a page it added pushed the list's end off the screen and the shopper scrolled back to it within the same frame: the observer reports only changes, so it now observes again and loads once the end is near. A blog or order list could stop at its second page (24 of 30 posts in the theme tests).
+
 ## 4.1.2
 
 ### Patch Changes

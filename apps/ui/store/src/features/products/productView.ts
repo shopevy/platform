@@ -46,10 +46,15 @@ export const subOf = (row: ProductRow): string => {
   return row.supplier && row.supplierRemoved ? kind + fill(words.row.removedSupplier, { supplier: row.supplier.name }) : kind
 }
 
-/** "Ready", "2 details missing" with one market; "Ready in all 3" or "1 of 3 markets" with more. */
+/**
+ * "Ready", "2 details missing" with one market; "Ready in all 3" or "1 of 3 markets" with more. A missing price is named
+ * before anything else, as it's what stops the sale (CATALOG-DESIGN §3 fact 26): "No GBP price", "No price in 2 markets".
+ */
 export const readyOf = (row: ProductRow): { text: string; ready: boolean } | null => {
   const markets = row.readiness
   if (!markets || markets.length === 0) return null
+  const unpriced = markets.filter((m) => m.missing.includes('price'))
+  if (unpriced[0]) return { text: unpriced.length === 1 ? fill(words.row.noCurrencyPrice, { currency: unpriced[0].currency }) : fill(words.row.noPriceMarkets, { count: formatCount(unpriced.length) }), ready: false }
   const ready = markets.filter((m) => m.ready).length
   const only = markets.length === 1 ? markets[0] : undefined
   if (only) return only.ready ? { text: words.row.ready, ready: true } : { text: fill(plural(words.row.missing, only.missing.length), { count: formatCount(only.missing.length) }), ready: false }

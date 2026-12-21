@@ -1,5 +1,6 @@
 import type { ProvisioningStep } from '../schema/saas'
 import type { ScopedSql } from './index'
+import { becamePaid } from './storeAccount'
 import { stuckJobPredicate } from './stores'
 
 // The partner Dashboard's reads (ui/platform/FIRST-RELEASE.md §5; #163): one query per card, each
@@ -127,10 +128,11 @@ export const sumSignups = async (tx: ScopedSql, partnerId: string, current: Wind
         count(*) filter (where s.created_at >= ${current.from} and s.created_at < ${current.to})::int as started,
         count(*) filter (where s.created_at >= ${current.from} and s.created_at < ${current.to} and (j.id is null or j.state = 'done'))::int as completed,
         count(*) filter (where s.status <> 'trial' and s.trial_ends_at >= ${current.from} and s.trial_ends_at < ${current.to})::int as ended,
-        count(*) filter (where s.status in ('active', 'past_due', 'suspended') and s.trial_ends_at >= ${current.from} and s.trial_ends_at < ${current.to})::int as converted,
+        count(*) filter (where ${becamePaid(tx)} and s.trial_ends_at >= ${current.from} and s.trial_ends_at < ${current.to})::int as converted,
         count(*) filter (where s.status <> 'trial' and s.trial_ends_at >= ${previous.from} and s.trial_ends_at < ${previous.to})::int as previous_ended,
-        count(*) filter (where s.status in ('active', 'past_due', 'suspended') and s.trial_ends_at >= ${previous.from} and s.trial_ends_at < ${previous.to})::int as previous_converted
-      from store s left join lateral (select id, state from job where store_id = s.id order by started_at desc limit 1) j on true
+        count(*) filter (where ${becamePaid(tx)} and s.trial_ends_at >= ${previous.from} and s.trial_ends_at < ${previous.to})::int as previous_converted
+      from store s left join store_subscription sub on sub.store_id = s.id
+      left join lateral (select id, state from job where store_id = s.id order by started_at desc limit 1) j on true
       where s.partner_id = ${partnerId}
     `
   )[0] ?? { started: 0, completed: 0, ended: 0, converted: 0, previous_ended: 0, previous_converted: 0 }

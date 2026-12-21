@@ -41,6 +41,14 @@ export const saveDialog = (name: string, stores: number): PlanDialog => {
   }
 }
 
+// A retired plan comes back at signup; a move it was waiting on is cancelled (FIRST-RELEASE.md §7.3).
+export const makeLiveDialog = (name: string, move: PlanEditor['pendingMove']): PlanDialog => {
+  const spec = words.makeLive
+  const base = { title: fill(spec.title, { plan: name }), target: name, confirmLabel: spec.confirm }
+  if (!move) return { ...base, consequence: fill(spec.consequence, { plan: name }) }
+  return { ...base, consequence: fill(plural(spec.consequenceMove, move.stores), { plan: name, count: formatCount(move.stores), to: move.to.name, date: formatDate(move.on) }) }
+}
+
 // Retiring hides the plan from signup; its stores keep it or move to another Live plan on a date (§7.3).
 export const retireDialog = (name: string, stores: number, editor: PlanEditor): PlanDialog => {
   const spec = words.retire

@@ -851,6 +851,7 @@ type PlanEditor {
   chargedBy: String
   currencies: [String!]
   edit: PlanPermission
+  pendingMove: PlanPendingMove
   plan: Plan
   powered: PoweredByRule
   price: PlanPermission
@@ -883,6 +884,12 @@ type PlanMargin {
   amount: Money
   kind: String
   of: Money
+}
+
+type PlanPendingMove {
+  on: String
+  stores: Int
+  to: RetireTarget
 }
 
 type PlanPermission {

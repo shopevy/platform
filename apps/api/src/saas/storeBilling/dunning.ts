@@ -2,12 +2,13 @@ import type postgres from 'postgres'
 import type { ActivityEntry, ActivityLog } from '#auth/activity'
 import { withSystemScope, type ScopedSql } from '#db/scoped/index'
 import { selectStoreForUpdate } from '#db/scoped/stores'
-import { applyPlan, selectOverdueStores, selectStoreBySubscription, syncSubscription, type BillingSubscriptionRow } from '#db/scoped/storeBilling'
+import { applyPlan, dropTrialBooking, selectOverdueStores, selectStoreBySubscription, syncSubscription, type BillingSubscriptionRow } from '#db/scoped/storeBilling'
 import type { StripeSubscription } from '#integrations/stripe/index'
 import { en } from '#saas/email/index'
 import { queueSideEffect } from '#saas/outbox/index'
 import { transitionStore } from '#saas/stores/index'
 import { keepWithinPlan } from './keep'
+import { paidWhileSuspended } from './trialStart'
 
 // The store's state from its Stripe subscription (SAAS §4.2, §7.2–7.3): a failed renewal makes it past due, which
 // keeps the storefront selling and the portal read-only; paid again it is active; 14 days unpaid suspend it.
@@ -64,6 +65,13 @@ export const applyStoreSubscription = async (tx: ScopedSql, sub: StripeSubscript
   if (!storeId || !/^[0-9a-f-]{36}$/i.test(storeId)) return null
   const row = await selectStoreBySubscription(tx, storeId, sub.id)
   if (!row || row.stripe_customer_id !== sub.customer) return null
+  // Paid for in the trial (SAAS §7.5): nothing is charged or moves until Stripe's own trial ends.
+  if (sub.status === 'trialing' && row.next_plan_id) return row.partner_id
+  if (row.status === 'trial' && (sub.status === 'canceled' || sub.status === 'incomplete_expired')) {
+    await dropTrialBooking(tx, storeId)
+    await activity.record(tx, systemEntry({ id: storeId, partner_id: row.partner_id, name: row.store_name }, 'billing.plan_changed', 'provider', sub.status, [{ field: 'plan', before: row.next_plan_id, after: row.plan_id }]))
+    return row.partner_id
+  }
   const item = sub.items.data[0]
   const start = sub.current_period_start ?? item?.current_period_start
   const end = sub.current_period_end ?? item?.current_period_end
@@ -73,7 +81,7 @@ export const applyStoreSubscription = async (tx: ScopedSql, sub: StripeSubscript
   const m = sub.metadata
   if (row.next_plan_id && m['plan_id'] === row.next_plan_id && m['plan_version'] === String(row.next_plan_version) && item?.price.unit_amount != null) {
     const interval = m['interval'] === 'year' ? 'year' : 'month'
-    await applyPlan(tx, storeId, { planId: row.next_plan_id, planVersion: row.next_plan_version ?? 1, interval, amount: item.price.unit_amount, subscriptionId: sub.id, periodStart, periodEnd, activate: false })
+    await applyPlan(tx, storeId, { planId: row.next_plan_id, planVersion: row.next_plan_version ?? 1, interval, amount: item.price.unit_amount, subscriptionId: sub.id, periodStart, periodEnd, activate: row.status === 'trial' })
     await activity.record(
       tx,
       systemEntry({ id: storeId, partner_id: row.partner_id, name: row.store_name }, 'billing.plan_changed', 'provider', 'scheduled', [
@@ -94,7 +102,7 @@ export const applyStoreSubscription = async (tx: ScopedSql, sub: StripeSubscript
     return done.ok
   }
   if (status === 'past_due' && (store.status === 'trial' || store.status === 'active')) await change('past_due', 'store.past_due')
-  else if (status === 'active' && store.status === 'past_due') await change('active', 'store.paid')
+  else if (status === 'active' && (store.status === 'past_due' || store.status === 'trial')) await change('active', 'store.paid')
   else if (status === 'active' && store.status === 'suspended' && store.suspended_by_label === dunningLabel && store.suspended_previous_status === 'past_due') {
     // Paid after dunning suspended it: back to past due, then on to active, each in the log.
     if (await change('restored', 'store.restored')) {
@@ -105,6 +113,7 @@ export const applyStoreSubscription = async (tx: ScopedSql, sub: StripeSubscript
       }
     }
   } else if (status === 'cancelled' && store.status !== 'cancelled' && store.status !== 'closed') await change('cancelled', 'store.cancelled')
+  if (status === 'active') await paidWhileSuspended(tx, storeId)
   return row.partner_id
 }
 

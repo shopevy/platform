@@ -129,6 +129,11 @@ describe('publishBranding refusals', () => {
     for (const link of ['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'http://northstar.example/terms']) {
       expect(await owner.publishBranding({ ...ns, words: { ...ns.words, termsUrl: link } })).toEqual({ ok: false, reason: 'INVALID_INPUT', field: 'words.termsUrl' })
     }
+    for (const field of ['supportUrl', 'helpUrl', 'termsUrl', 'privacyUrl', 'dpaUrl'] as const) {
+      for (const link of ['https://.softobotics.com', 'https://a..b', 'https://localhost']) {
+        expect(await owner.publishBranding({ ...ns, words: { ...ns.words, [field]: link } }), `${field} ${link}`).toEqual({ ok: false, reason: 'INVALID_INPUT', field: `words.${field}` })
+      }
+    }
     expect(await owner.publishBranding({ ...ns, look: { ...ns.look, files: { ...ns.look.files, logoDark: `partners/${ids.ns}/../${ids.kl}/brand/logo.svg` } } })).toMatchObject({ ok: false, reason: 'INVALID_INPUT', field: 'look.files.logoDark' })
     const kaufladen = serviceFor(callerOf(ids.kl, 'partner-owner', 'Jonas Weber'))
     expect(await kaufladen.publishBranding({ ...kl, words: { ...kl.words, poweredBy: false, impressum: 'Kaufladen Digital GmbH, Berlin' } })).toEqual({ ok: false, reason: 'POWERED_BY_FIXED_BY_CONTRACT' })
@@ -138,6 +143,16 @@ describe('publishBranding refusals', () => {
 })
 
 describe('publishing', () => {
+  it('publishes an https link with or without a path', async () => {
+    const ns = await current(ids.ns)
+    const owner = serviceFor(callerOf(ids.ns, 'partner-owner'))
+    for (const helpUrl of ['https://help.northstar.example', 'https://northstar.example/help/shops']) {
+      expect(await owner.publishBranding({ ...ns, words: { ...ns.words, helpUrl } }), helpUrl).toMatchObject({ ok: true })
+      expect((await current(ids.ns)).words.helpUrl).toBe(helpUrl)
+    }
+    expect(await owner.publishBranding(ns)).toMatchObject({ ok: true })
+  })
+
   it('publishes what it read back, files not uploaded yet included, and two first publishes at once both answer', async () => {
     const [p] = await db.sql<{ id: string }[]>`insert into partner (name, country) values ('Fresh Partner', 'US') returning id`
     const pid = p?.id ?? ''

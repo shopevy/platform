@@ -1852,7 +1852,7 @@
       "ok": "Ready",
       "add": "Add: {missing}",
       "afterSave": "Shown once the product is saved.",
-      "note": "Missing details only stop sales in that country.",
+      "note": "Only a missing price stops sales in that country. Add the other details each country asks for.",
       "onWeb": "Details like fibre content and care are added on the web for now."
     },
     "needs": {
@@ -2456,6 +2456,9 @@
       "addCurrency": "Add a currency",
       "saveCurrencies": "Save currencies",
       "savedCurrencies": "Currencies saved — product price boxes show them now",
+      "switchTitle": "Switch markets to {main}?",
+      "switchBody": "Markets selling in {code} will switch to {main}: {markets}.",
+      "switchConfirm": "Remove and switch",
       "mainFixed": "Your main currency ({code}) can’t change after the first order.",
       "languages": "Languages",
       "languagesSub": "You write products in your main language. Shoppers see it whenever a translation is missing.",
@@ -2836,7 +2839,6 @@
       "preview": "A shopper in {country} sees {currency}, {language}, at {where}",
       "previewAdjust": ", prices {adjust}%",
       "previewExcluded": ", {count} products not sold",
-      "previewDuties": ", duties paid at checkout",
       "mainAddress": "your shop’s main address",
       "countries": "Countries",
       "addCountry": "Add a country",
@@ -2861,6 +2863,10 @@
       "webHelp": "Where shoppers in this market land. One domain per store.",
       "pathAddress": "A path on your shop’s address",
       "path": "Path, e.g. uk",
+      "pathHeld": {
+        "language": "“{path}” is already used for {language}, one of your store’s languages. Choose another path.",
+        "core": "“{path}” is one of your shop’s own pages. Choose another path."
+      },
       "productsTitle": "Products sold here",
       "allProducts": "All products",
       "allExcept": "All except some",
@@ -2868,20 +2874,13 @@
       "sellAgain": "Sell {name} here again",
       "excludedHelp": "Crossed-out products show “Not available in your country” here. Press one to sell it here again.",
       "deletedProduct": "A product deleted since — dropped when you save",
-      "duties": "Collect duties and import taxes at checkout",
-      "dutiesHelp": "Shoppers pay the full cost up front — no surprise bill at the door.",
-      "dutyMode": "How duties are worked out",
-      "byCode": "From each product’s customs code",
-      "flat": "A flat percentage of the basket",
-      "dutyRate": "Percentage",
-      "dutyMin": "Don’t charge below ({currency})",
-      "dutyMinHelp": "Many countries waive duty on small parcels",
       "save": "Save market",
       "saved": "{name} saved — shoppers there see it within a minute",
       "created": "{name} added — shoppers there see it within a minute",
       "delete": "Delete market",
       "deleteTitle": "Delete {name}?",
       "deleteBody": "Shoppers in {countries} get your “Everywhere else” settings instead. Orders already placed aren’t affected.",
+      "deleteBodyParent": "Shoppers in {countries} get {parent}’s settings instead. Orders already placed aren’t affected.",
       "deleteBodyFallback": "This is the market for “Everywhere else”. Shoppers in {countries}, and from anywhere that isn’t in a market, can’t buy until you choose another market for it. Orders already placed aren’t affected.",
       "deleteSubs": {
         "one": "Its sub-market becomes a market of its own.",
@@ -2894,16 +2893,12 @@
         "name": "Give the market a name",
         "countries": "Pick at least one country",
         "adjust": "Type the adjustment as a percentage from -90 to 1,000, e.g. 10 or -5",
-        "path": "Use a short path: lower-case letters, numbers and -, e.g. uk",
-        "dutyRate": "Type the duty percentage, above 0 and up to 100",
-        "dutyThreshold": "Type the amount below which no duty is charged",
+        "path": "Use a short path: lower-case letters, numbers and - (not at the start), e.g. uk or eu-west",
         "parentCountries": "A sub-market sells in its parent’s countries only. Take out the ones marked."
       },
       "placeholders": {
         "adjust": "0",
-        "path": "uk",
-        "dutyRate": "12",
-        "dutyThreshold": "0"
+        "path": "uk"
       },
       "pathUnset": "…",
       "reread": "{refusal} It now shows what’s saved."
@@ -4621,9 +4616,13 @@
     "createPlus": "+ Create offer",
     "shareFailed": "Sharing didn’t open on this device.",
     "editor": {
+      "fixedNames": {
+        "products": "Money off",
+        "order": "Money off your order"
+      },
       "defaultNames": {
-        "products": "20% off",
-        "order": "10% off your order",
+        "products": "{percent}% off",
+        "order": "{percent}% off your order",
         "bxgy": "Buy 2, get 1 free",
         "shipping": "Free {ship}"
       },

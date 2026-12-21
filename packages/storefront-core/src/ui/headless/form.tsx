@@ -172,7 +172,7 @@ export const PhoneField = ({ label, value, onChange, country, codeLabel, locale,
 }
 
 /** One choice of several, as radio buttons in a fieldset: each option's content is the theme's. */
-export const Choices = <V extends string>({ legend, value, options, onChange, className, optionClassName, chosenClassName }: Styled & { legend: string; value: V | null; options: readonly { value: V; content: ReactNode }[]; onChange: (value: V) => void; optionClassName?: string; chosenClassName?: string }) => {
+export const Choices = <V extends string>({ legend, value, options, onChange, className, optionClassName, chosenClassName }: Styled & { legend: string; value: V | null; options: readonly { value: V; content: ReactNode }[]; onChange: (value: V) => void; optionClassName?: string | undefined; chosenClassName?: string | undefined }) => {
   const name = useId()
   return (
     <fieldset className={className}>

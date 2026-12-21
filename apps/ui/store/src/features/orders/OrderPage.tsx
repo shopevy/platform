@@ -367,6 +367,11 @@ export const OrderPage = () => {
             {a.label}
           </button>
         ))}
+        {order.invoice && (
+          <a className="df-button df-order-action df-order-action--plain" href={order.invoice.url} target="_blank" rel="noopener noreferrer" aria-label={fill(words.actions.invoiceOpens, { number: order.invoice.number })}>
+            {fill(words.actions.invoice, { number: order.invoice.number })}
+          </a>
+        )}
       </div>
       {notes.map((n) => (
         <p key={n} className="df-order-note">

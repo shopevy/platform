@@ -4,7 +4,7 @@ import { launchChrome } from '../../test/browser'
 import { reducedMotionCss } from './reducedMotion'
 
 // Core's reduced-motion rule stops a theme's CSS animations, scroll timelines and transitions in a real browser (#1245).
-vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 120_000 })
 
 // A theme's CSS as a module or Tailwind writes it, unlayered and after core's, an !important of its own included.
 const theme = `

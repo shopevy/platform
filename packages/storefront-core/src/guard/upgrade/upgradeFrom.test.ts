@@ -92,3 +92,84 @@ describe('a cart view from before core 3.0.0, upgraded, names each line by its i
     expect(applyCodemods(once, codemods.filter((c) => c.kind === 'replace' && byVersion.includes(c.find))).get(cartView)).toBe(view)
   })
 })
+
+describe('a sign-in view of every live version, upgraded to 4.3.0, draws a skeleton while its ways load', () => {
+  const view = 'src/theme/components/interactive/SignInView.tsx'
+  const cases = liveVersions.flatMap((version) => Object.entries(readFixture(version).themes).filter(([, { files }]) => view in files).map(([theme, { files, media }]) => ({ version, theme, files, media })))
+
+  it.each(cases)('$theme from $version', async ({ version, files, media }) => {
+    const once = applyCodemods(new Map(Object.entries(files)), notesBetween(version, '4.3.0').flatMap((n) => n.codemods))
+    expect((once.get(view) ?? '').split('<span className={shop.skeletonShort} />')).toHaveLength(2)
+    expect(once.get('src/theme/components/styles/shop.tsx') ?? once.get('src/theme/styles/shop.module.css')).toContain('skeletonButton')
+    expect(applyCodemods(once, notesBetween('4.2.0', '4.3.0').flatMap((n) => n.codemods))).toEqual(once)
+    const result = await validateTheme([...[...once].map(([path, content]) => ({ path, content })), ...media.map(image)], context)
+    expect(result.problems.map((p) => `${p.file ?? ''}:${p.line ?? ''} ${p.rule} ${p.message}`)).toEqual([])
+  })
+})
+
+describe('a checkout of every live version, upgraded to 5.0.1, offers the saved address once (#2037)', () => {
+  const view = 'src/theme/components/interactive/CheckoutView.tsx'
+  const cases = liveVersions.flatMap((version) => Object.entries(readFixture(version).themes).filter(([, { files }]) => view in files).map(([theme, { files, media }]) => ({ version, theme, files, media })))
+
+  it.each(cases)('$theme from $version', async ({ version, files, media }) => {
+    const once = applyCodemods(new Map(Object.entries(files)), notesBetween(version, '5.0.1').flatMap((n) => n.codemods))
+    for (const text of ['<SavedAddressChoice ', 'SavedAddressChoice, SubmitButton', 'addressDraft(start, ']) expect((once.get(view) ?? '').split(text)).toHaveLength(2)
+    expect(once.get(view)).not.toContain('addressDraft(cart.shippingAddress')
+    expect(applyCodemods(once, notesBetween('5.0.0', '5.0.1').flatMap((n) => n.codemods))).toEqual(once)
+    const result = await validateTheme([...[...once].map(([path, content]) => ({ path, content })), ...media.map(image)], context)
+    expect(result.problems.map((p) => `${p.file ?? ''}:${p.line ?? ''} ${p.rule} ${p.message}`)).toEqual([])
+  })
+
+  it('leaves a delivery address step the store changed as it is', () => {
+    const own = "import { SubmitButton, TextField, addressDraft } from '@shopevy/storefront-core/theme'\nconst draft = addressDraft(cart.shippingAddress, 'GB')\n"
+    expect(applyCodemods(new Map([[view, own]]), notesBetween('5.0.0', '5.0.1').flatMap((n) => n.codemods)).get(view)).toBe(own)
+  })
+})
+
+describe('a product page of every live version, upgraded to 5.0.1, says when the market does not sell the product (#1990)', () => {
+  const page = 'src/theme/pages/ProductPage.tsx'
+  const words = 'content/en/shop.json'
+  const cases = liveVersions.flatMap((version) => Object.entries(readFixture(version).themes).map(([theme, { files, media }]) => ({ version, theme, files, media })))
+
+  it.each(cases)('$theme from $version', async ({ version, files, media }) => {
+    const once = applyCodemods(new Map(Object.entries(files)), notesBetween(version, '5.0.1').flatMap((n) => n.codemods))
+    expect((once.get(page) ?? '').split("{!page.soldHere ? t('shop.product.notSoldHere') : ")).toHaveLength(2)
+    expect((once.get(words) ?? '').split('"notSoldHere": "Not available in your country"')).toHaveLength(2)
+    expect(applyCodemods(once, notesBetween('5.0.0', '5.0.1').flatMap((n) => n.codemods))).toEqual(once)
+    const result = await validateTheme([...[...once].map(([path, content]) => ({ path, content })), ...media.map(image)], context)
+    expect(result.problems.map((p) => `${p.file ?? ''}:${p.line ?? ''} ${p.rule} ${p.message}`)).toEqual([])
+  })
+})
+
+describe('a Search page of every live version, upgraded to 5.0.0, leaves the store one search box', () => {
+  const page = 'src/theme/pages/SearchPage.tsx'
+  const layout = 'src/theme/components/Layout.tsx'
+  const cases = liveVersions.flatMap((version) => Object.entries(readFixture(version).themes).map(([theme, { files }]) => ({ version, theme, files })))
+
+  it.each(cases)('$theme from $version', ({ version, files }) => {
+    const once = applyCodemods(new Map(Object.entries(files)), notesBetween(version, '5.0.0').flatMap((n) => n.codemods))
+    const inHeader = (once.get(layout) ?? '').includes('<SearchField')
+    expect((once.get(page) ?? '').includes('SearchField')).toBe(!inHeader)
+    expect(applyCodemods(once, notesBetween('4.3.0', '5.0.0').flatMap((n) => n.codemods))).toEqual(once)
+  })
+
+  it('keeps the import of a page whose own search box is written over several lines', () => {
+    const own = "import { Link, SearchField, useCollections } from '@shopevy/storefront-core/theme'\n<SearchField\n  label=\"Find\"\n/>\n"
+    const theme = new Map([[page, own], [layout, '<SearchField\n  value=""\n/>\n']])
+    expect(applyCodemods(theme, notesBetween('4.3.0', '5.0.0').flatMap((n) => n.codemods)).get(page)).toBe(own)
+  })
+})
+
+describe('a header of every live version, upgraded to 4.2.0, offers the market dropdown once', () => {
+  const layout = 'src/theme/components/Layout.tsx'
+  const cases = liveVersions.flatMap((version) => Object.entries(readFixture(version).themes).map(([theme, { files, media }]) => ({ version, theme, files, media })))
+
+  it.each(cases)('$theme from $version', async ({ version, files, media }) => {
+    const once = applyCodemods(new Map(Object.entries(files)), notesBetween(version, '4.2.0').flatMap((n) => n.codemods))
+    for (const text of ['<MarketPicker className={styles.market} />', '<MarketPicker className={styles.marketMenu} />', 'MarketPicker, PoweredBy, PreviewBanner, ']) expect((once.get(layout) ?? '').split(text)).toHaveLength(2)
+    expect(once.get('src/theme/components/styles/layout.tsx') ?? once.get('src/theme/styles/layout.module.css')).toContain('marketMenu')
+    expect(applyCodemods(once, notesBetween('4.1.0', '4.2.0').flatMap((n) => n.codemods))).toEqual(once)
+    const result = await validateTheme([...[...once].map(([path, content]) => ({ path, content })), ...media.map(image)], context)
+    expect(result.problems.map((p) => `${p.file ?? ''}:${p.line ?? ''} ${p.rule} ${p.message}`)).toEqual([])
+  })
+})

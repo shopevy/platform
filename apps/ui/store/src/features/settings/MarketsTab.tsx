@@ -1,7 +1,7 @@
-import { minorOf, moneyText } from '@dripfunnel/shared/format'
 import { isApiError } from '@dripfunnel/shared/graphql'
 import { ConfirmDialog, type ConfirmDialogProps } from '@dripfunnel/shared/ui'
-import { useId, useState } from 'react'
+import { useBlocker } from '@tanstack/react-router'
+import { useEffect, useId, useRef, useState } from 'react'
 import { deleteMarket, loadAllMarkets, saveMarket, setEverywhereElse, type Market } from '../../api/markets'
 import type { StoreLocale } from '../../api/settings'
 import { fill, formatList, locale, messages } from '../../messages'
@@ -39,9 +39,6 @@ export interface MarketDraft {
   products: 'all' | 'some'
   /** `gone`: deleted since, shown so the merchant knows, and left out of the save (the API refuses an id it can't find). */
   excluded: { id: string; name: string; gone?: boolean }[]
-  duties: 'none' | 'by_code' | 'flat'
-  dutyRate: string
-  dutyThreshold: string
 }
 
 export const draftOfMarket = (m: Market): MarketDraft => ({
@@ -55,7 +52,8 @@ export const draftOfMarket = (m: Market): MarketDraft => ({
   currency: m.currency,
   language: m.language,
   adjust: m.priceAdjustmentBps === 0 ? '' : String(m.priceAdjustmentBps / 100),
-  webMode: m.webMode,
+  // Only a path opens a market to its shoppers; the main address is the primary market's (storefront ARCHITECTURE §3.1).
+  webMode: m.primary ? m.webMode : 'path',
   pathPrefix: m.pathPrefix ?? '',
   products: m.products,
   // An id the API no longer names was a product deleted since: shown as such, and dropped by the save.
@@ -63,44 +61,51 @@ export const draftOfMarket = (m: Market): MarketDraft => ({
     const named = m.excludedProducts.find((p) => p.id === pid)
     return named ? { id: pid, name: named.name } : { id: pid, name: words.deletedProduct, gone: true }
   }),
-  duties: m.duties.mode,
-  dutyRate: m.duties.rateBps === null ? '' : String(m.duties.rateBps / 100),
-  dutyThreshold: m.duties.thresholdAmount ? moneyText({ amount: Number(m.duties.thresholdAmount), currency: m.currency }) : '',
 })
+
+/** One that isn't selling needs no path, so a market saved on the main address can still be switched off. */
+const savesOnMain = (d: MarketDraft) => !d.primary && !d.active && d.pathPrefix.trim() === ''
+
+// The API's own limits (markets/rules.ts): an adjustment from -90% to +1,000%.
+const adjustable = (text: string) => /^-?\d+(\.\d{1,2})?$/.test(text) && Number(text) >= -90 && Number(text) <= 1000
 
 /** What can't be saved yet, said before the API would refuse it; a sub-market sells in its parent's countries only. */
 export const marketProblem = (d: MarketDraft, parentCountries: readonly string[] | null = null): keyof typeof words.problems | null => {
   if (d.name.trim() === '') return 'name'
   if (d.countries.length === 0) return 'countries'
   if (parentCountries && d.countries.some((c) => !parentCountries.includes(c))) return 'parentCountries'
-  if (d.adjust.trim() !== '' && !/^-?\d+(\.\d{1,2})?$/.test(d.adjust.trim())) return 'adjust'
-  if (d.webMode === 'path' && !/^[a-z0-9][a-z0-9-]{0,19}$/.test(d.pathPrefix.trim())) return 'path'
-  if (d.duties === 'flat' && !/^\d+(\.\d{1,2})?$/.test(d.dutyRate.trim())) return 'dutyRate'
-  if (d.duties !== 'none' && d.dutyThreshold.trim() !== '' && typeof minorOf(d.dutyThreshold, d.currency) !== 'number') return 'dutyThreshold'
+  if (d.adjust.trim() !== '' && !adjustable(d.adjust.trim())) return 'adjust'
+  if (d.webMode === 'path' && !savesOnMain(d) && !/^[a-z0-9][a-z0-9-]{0,19}$/.test(d.pathPrefix.trim())) return 'path'
   return null
 }
 
-const inputOf = (d: MarketDraft) => {
-  const threshold = d.duties !== 'none' && d.dutyThreshold.trim() !== '' ? minorOf(d.dutyThreshold, d.currency) : null
-  return {
-    name: d.name.trim(),
-    parentId: d.parentId,
-    active: d.primary || d.active,
-    countries: d.countries,
-    currency: d.currency,
-    language: d.language,
-    priceAdjustmentBps: d.adjust.trim() === '' ? 0 : Math.round(Number(d.adjust) * 100),
-    webMode: d.webMode,
-    pathPrefix: d.webMode === 'path' ? d.pathPrefix.trim() : null,
-    products: d.products,
-    excludedProductIds: d.products === 'some' ? d.excluded.filter((p) => !p.gone).map((p) => p.id) : [],
-    dutiesMode: d.duties,
-    dutiesRateBps: d.duties === 'flat' ? Math.round(Number(d.dutyRate) * 100) : null,
-    dutiesThresholdAmount: typeof threshold === 'number' ? String(threshold) : null,
-  }
-}
+const inputOf = (d: MarketDraft) => ({
+  name: d.name.trim(),
+  parentId: d.parentId,
+  active: d.primary || d.active,
+  countries: d.countries,
+  currency: d.currency,
+  language: d.language,
+  priceAdjustmentBps: d.adjust.trim() === '' ? 0 : Math.round(Number(d.adjust) * 100),
+  webMode: savesOnMain(d) ? ('main' as const) : d.webMode,
+  pathPrefix: d.webMode === 'path' && !savesOnMain(d) ? d.pathPrefix.trim() : null,
+  products: d.products,
+  excludedProductIds: d.products === 'some' ? d.excluded.filter((p) => !p.gone).map((p) => p.id) : [],
+  // Hidden until checkout charges duties (docs/ui/store/FIRST-RELEASE.md §15), so a save clears any set before.
+  dutiesMode: 'none' as const,
+  dutiesRateBps: null,
+  dutiesThresholdAmount: null,
+})
 
 const refusalOf = refusalIn(words.refused)
+
+/** Why the API won't take this path, for under its box; null for a refusal about anything else. */
+const pathRefusal = (error: unknown, path: string): string | null => {
+  if (!isApiError(error)) return null
+  if (error.code === 'DUPLICATE_PATH') return words.refused.DUPLICATE_PATH
+  if (error.code !== 'PATH_TAKEN') return null
+  return error.details['heldBy'] === 'language' ? fill(words.pathHeld.language, { path, language: languageName(path) }) : fill(words.pathHeld.core, { path })
+}
 
 export interface MarketsTabProps {
   markets: readonly Market[]
@@ -119,7 +124,15 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  /** The path the API refused and why; it stops showing once the path is another. */
+  const [refusedPath, setRefusedPath] = useState<{ path: string; text: string } | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
+  const tab = useRef<HTMLDivElement>(null)
+  const [refusals, setRefusals] = useState(0)
+  // The form is taller than most screens and Save is at its end: bring each refusal's message into view.
+  useEffect(() => {
+    if (refusals > 0) tab.current?.querySelector('[role="alert"]')?.scrollIntoView?.({ block: 'center' })
+  }, [refusals])
   const ro = !canEdit || busy
   const tops = markets.filter((m) => m.parentId === null)
   const fallback = markets.find((m) => m.everywhereElse)?.id ?? ''
@@ -127,12 +140,14 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const languages = loc.languages.filter((l) => l.status === 'active').map((l) => l.code)
   const saved = draft?.id ? markets.find((m) => m.id === draft.id) : null
   const dirty = draft !== null && (saved ? JSON.stringify(draft) !== JSON.stringify(draftOfMarket(saved)) : true)
+  useBlocker({ shouldBlockFn: () => dirty && !window.confirm(words.leave), enableBeforeUnload: () => dirty })
 
   const pick = (m: Market) => {
     const go = () => {
       setDraft(draftOfMarket(m))
       setTried(false)
       setFailure(null)
+      setRefusedPath(null)
     }
     if (dirty) setAsk({ title: words.leaveTitle, target: '', consequence: words.leaveBody, confirmLabel: words.discard, danger: true, onConfirm: go })
     else go()
@@ -148,8 +163,9 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
       confirmLabel: words.create,
       input: { label: words.name, type: 'text', initial: '', placeholder: words.namePlaceholder, error: (v) => (v.trim() === '' ? words.problems.name : null) },
       onConfirm: (_, value) => {
-        setDraft({ id: null, revision: null, name: (value ?? '').trim(), parentId: null, primary: false, active: true, countries: [], currency: loc.pricingCurrency ?? currencies[0] ?? '', language: loc.mainLanguage ?? languages[0] ?? '', adjust: '', webMode: 'main', pathPrefix: '', products: 'all', excluded: [], duties: 'none', dutyRate: '', dutyThreshold: '' })
+        setDraft({ id: null, revision: null, name: (value ?? '').trim(), parentId: null, primary: false, active: true, countries: [], currency: loc.pricingCurrency ?? currencies[0] ?? '', language: loc.mainLanguage ?? languages[0] ?? '', adjust: '', webMode: 'path', pathPrefix: '', products: 'all', excluded: [] })
         setTried(false)
+        setRefusedPath(null)
       },
     })
 
@@ -157,6 +173,7 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const run = async (work: () => Promise<string>, ofDraft = true) => {
     setBusy(true)
     setFailure(null)
+    setRefusedPath(null)
     try {
       onSaved(await work())
     } catch (error) {
@@ -176,7 +193,13 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
         } catch {
           setFailure(refusalOf(error))
         }
-      } else setFailure(refusalOf(error))
+      } else {
+        const path = draft?.pathPrefix ?? ''
+        const text = ofDraft ? pathRefusal(error, path.trim()) : null
+        if (text) setRefusedPath({ path, text })
+        else setFailure(refusalOf(error))
+      }
+      setRefusals((n) => n + 1)
     } finally {
       setBusy(false)
     }
@@ -230,11 +253,20 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
     </div>
   )
 
+  const failed = failure && (
+    <p className="df-set-failure" role="alert">
+      {failure}
+    </p>
+  )
+
   if (!draft)
     return (
-      <div className="df-mkt">
+      <div className="df-mkt" ref={tab}>
         {list}
-        <p className="df-set-pick">{words.pickOne}</p>
+        <div className="df-mkt-edit">
+          {failed}
+          <p className="df-set-pick">{words.pickOne}</p>
+        </div>
         {ask && <ConfirmDialog key={`${ask.title}|${ask.target}`} {...ask} open cancelLabel={words.cancel} onCancel={() => setAsk(null)} onConfirm={(...args) => { setAsk(null); ask.onConfirm(...args) }} />}
       </div>
     )
@@ -242,11 +274,15 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
   const set = (patch: Partial<MarketDraft>) => setDraft({ ...draft, ...patch })
   const parent = markets.find((m) => m.id === draft.parentId) ?? null
   const problem = marketProblem(draft, parent?.countries ?? null)
+  const pathProblem = tried && problem === 'path' ? words.problems.path : refusedPath?.path === draft.pathPrefix ? refusedPath.text : null
+  const adjustProblem = tried && problem === 'adjust'
   const outsideParent = (c: string) => parent !== null && !parent.countries.includes(c)
-  const related = (m: Market) => m.id === draft.id || m.parentId === draft.id || m.id === draft.parentId
+  const related = (m: Market) => m.id === draft.id || (draft.id !== null && m.parentId === draft.id) || m.id === draft.parentId
   const taken = new Map(markets.filter((m) => !related(m)).flatMap((m) => m.countries.map((c) => [c, m.name] as const)))
   // A sub-market picks from its parent's countries; the rest are offered only where it already has them, marked.
   const offered = [...new Set([...(parent ? parent.countries : featured), ...draft.countries])]
+  // Someone who can't edit sees what's saved, not the path an editor is asked for.
+  const onPath = draft.webMode === 'path' && (canEdit || draft.pathPrefix !== '')
   const preview =
     draft.countries.length === 0
       ? words.pickCountry
@@ -254,14 +290,19 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
           country: countryName(draft.countries[0] ?? ''),
           currency: draft.currency,
           language: languageName(draft.language),
-          where: draft.webMode === 'path' ? `/${draft.pathPrefix || words.pathUnset}` : words.mainAddress,
+          where: onPath ? `/${draft.pathPrefix || words.pathUnset}` : words.mainAddress,
         }) +
         (draft.adjust.trim() && Number(draft.adjust) !== 0 ? fill(words.previewAdjust, { adjust: `${Number(draft.adjust) > 0 ? '+' : ''}${draft.adjust}` }) : '') +
-        (draft.products === 'some' && draft.excluded.length > 0 ? fill(words.previewExcluded, { count: String(draft.excluded.length) }) : '') +
-        (draft.duties !== 'none' ? words.previewDuties : '')
+        (draft.products === 'some' && draft.excluded.length > 0 ? fill(words.previewExcluded, { count: String(draft.excluded.length) }) : '')
 
   const save = () => {
-    if (problem) return setTried(true)
+    if (problem) {
+      setFailure(null)
+      setRefusedPath(null)
+      setTried(true)
+      setRefusals((n) => n + 1)
+      return
+    }
     void run(async () => {
       const stored = await saveMarket(draft.id, draft.revision, inputOf(draft))
       setMarkets((list) => (list.some((m) => m.id === stored.id) ? list.map((m) => (m.id === stored.id ? stored : m)) : [...list, stored]))
@@ -270,11 +311,14 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
       return fill(draft.id === null ? words.created : words.saved, { name: stored.name })
     })
   }
-  const remove = () =>
+  const remove = () => {
+    // The saved parent, not one picked since. It serves these countries next only if it sells and shoppers can reach it (LIVE-SHOP.md §5 step 4).
+    const savedParent = markets.find((m) => m.id === markets.find((own) => own.id === draft.id)?.parentId)
+    const parentServes = savedParent?.active && (savedParent.primary || savedParent.webMode === 'path')
     setAsk({
       title: fill(words.deleteTitle, { name: draft.name }),
       target: draft.name,
-      consequence: fill(words.deleteBody, { countries: formatList(draft.countries.map(countryName)) || words.theseCountries }),
+      consequence: fill(parentServes ? words.deleteBodyParent : words.deleteBody, { countries: formatList(draft.countries.map(countryName)) || words.theseCountries, parent: savedParent?.name ?? '' }),
       confirmLabel: words.delete,
       danger: true,
       onConfirm: () =>
@@ -287,16 +331,13 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
           return fill(words.deleted, { name: draft.name })
         }),
     })
+  }
 
   return (
-    <div className="df-mkt">
+    <div className="df-mkt" ref={tab}>
       {list}
       <div className="df-mkt-edit">
-        {failure && (
-          <p className="df-set-failure" role="alert">
-            {failure}
-          </p>
-        )}
+        {failed}
         <section className="df-set-card" aria-labelledby={`${id}-name`}>
           <div className="df-mkt-top">
             <label htmlFor={`${id}-name`} className="df-visually-hidden">
@@ -402,19 +443,28 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
             <label htmlFor={`${id}-adjust`}>{words.adjust}</label>
             <span className="df-set-help">{words.adjustHelp}</span>
             <span className="df-mkt-suffix">
-              <input id={`${id}-adjust`} inputMode="decimal" value={draft.adjust} readOnly={ro} placeholder={words.placeholders.adjust} aria-invalid={tried && problem === 'adjust'} onChange={(e) => set({ adjust: e.target.value.replace(/[^\d.-]/g, '') })} />
+              <input id={`${id}-adjust`} inputMode="decimal" value={draft.adjust} readOnly={ro} placeholder={words.placeholders.adjust} aria-invalid={adjustProblem} aria-describedby={adjustProblem ? `${id}-adjust-problem` : undefined} onChange={(e) => set({ adjust: e.target.value.replace(/[^\d.-]/g, '') })} />
               <span aria-hidden="true">{words.percent}</span>
             </span>
+            {adjustProblem && (
+              <p id={`${id}-adjust-problem`} className="df-set-problem" role="alert">
+                {words.problems.adjust}
+              </p>
+            )}
           </div>
           <div className="df-set-field">
             <label htmlFor={`${id}-web`}>{words.web}</label>
             <span className="df-set-help">{words.webHelp}</span>
-            <select id={`${id}-web`} value={draft.webMode} disabled={ro} onChange={(e) => set({ webMode: e.target.value === 'path' ? 'path' : 'main' })}>
-              <option value="main">{words.mainAddress}</option>
-              <option value="path">{words.pathAddress}</option>
+            <select id={`${id}-web`} disabled={ro}>
+              <option>{onPath ? words.pathAddress : words.mainAddress}</option>
             </select>
-            {draft.webMode === 'path' && (
-              <input aria-label={words.path} className="df-set-mono" value={draft.pathPrefix} readOnly={ro} maxLength={20} placeholder={words.placeholders.path} aria-invalid={tried && problem === 'path'} onChange={(e) => set({ pathPrefix: e.target.value.toLowerCase() })} />
+            {onPath && (
+              <input aria-label={words.path} className="df-set-mono" value={draft.pathPrefix} readOnly={ro} maxLength={20} placeholder={words.placeholders.path} aria-invalid={pathProblem !== null} aria-describedby={pathProblem ? `${id}-path-problem` : undefined} onChange={(e) => set({ pathPrefix: e.target.value.toLowerCase() })} />
+            )}
+            {onPath && pathProblem && (
+              <p id={`${id}-path-problem`} className="df-set-problem" role="alert">
+                {pathProblem}
+              </p>
             )}
           </div>
         </section>
@@ -446,38 +496,9 @@ export const MarketsTab = ({ markets: given, locale: loc, canEdit, onSaved }: Ma
               <span className="df-set-help">{words.excludedHelp}</span>
             </>
           )}
-          <button type="button" role="switch" aria-checked={draft.duties !== 'none'} className="df-switch" disabled={ro} onClick={() => set({ duties: draft.duties === 'none' ? 'by_code' : 'none' })}>
-            <span aria-hidden="true" />
-            <span className="df-mkt-duty">
-              <span>{words.duties}</span>
-              <span className="df-set-help">{words.dutiesHelp}</span>
-            </span>
-          </button>
-          {draft.duties !== 'none' && (
-            <div className={`df-set-grid df-set-grid--aligned df-mkt-duties${draft.duties === 'flat' ? ' df-mkt-duties--flat' : ''}`}>
-              <div className="df-set-field">
-                <label htmlFor={`${id}-dmode`}>{words.dutyMode}</label>
-                <select id={`${id}-dmode`} value={draft.duties} disabled={ro} onChange={(e) => set({ duties: e.target.value === 'flat' ? 'flat' : 'by_code' })}>
-                  <option value="by_code">{words.byCode}</option>
-                  <option value="flat">{words.flat}</option>
-                </select>
-              </div>
-              {draft.duties === 'flat' && (
-                <div className="df-set-field">
-                  <label htmlFor={`${id}-drate`}>{words.dutyRate}</label>
-                  <input id={`${id}-drate`} inputMode="decimal" value={draft.dutyRate} readOnly={ro} placeholder={words.placeholders.dutyRate} aria-invalid={tried && problem === 'dutyRate'} onChange={(e) => set({ dutyRate: e.target.value.replace(/[^\d.]/g, '') })} />
-                </div>
-              )}
-              <div className="df-set-field">
-                <label htmlFor={`${id}-dmin`}>{fill(words.dutyMin, { currency: draft.currency })}</label>
-                <span className="df-set-help">{words.dutyMinHelp}</span>
-                <input id={`${id}-dmin`} inputMode="decimal" value={draft.dutyThreshold} readOnly={ro} placeholder={words.placeholders.dutyThreshold} aria-invalid={tried && problem === 'dutyThreshold'} onChange={(e) => set({ dutyThreshold: e.target.value })} />
-              </div>
-            </div>
-          )}
         </section>
 
-        {tried && problem && (
+        {tried && problem && problem !== 'path' && problem !== 'adjust' && (
           <p className="df-set-problem" role="alert">
             {words.problems[problem]}
           </p>

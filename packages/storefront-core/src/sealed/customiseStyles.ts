@@ -56,7 +56,7 @@ input[type=number]{font:inherit;width:72px;min-height:44px;padding:0 8px;border:
 [part~=add-file]:hover{border-color:currentColor;background:color-mix(in srgb,currentColor 4%,transparent)}
 [part~=add-file]:has(input[aria-invalid=true]){border-color:var(--df-sealed-error,#b42318)}
 [part~=plus]{font-size:max(28px,1.75em)!important;line-height:1;font-weight:300}
-[part~=file-name]{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[part~=file-name]{max-width:100%;overflow:hidden!important;text-overflow:ellipsis;white-space:nowrap}
 [part~=file]{justify-content:flex-start;padding:6px 8px 8px}
 [part~=remove]{order:-1;align-self:flex-end;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,currentColor 10%,transparent);color:inherit;font:inherit;font-size:12px!important;cursor:pointer}
 [part~=button][part~=primary]{background:var(--df-sealed-accent,var(--df-sealed-color,#111));color:var(--df-sealed-on-accent,var(--df-sealed-surface,#fff));border-color:var(--df-sealed-accent,var(--df-sealed-color,#111));font-weight:600}

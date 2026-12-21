@@ -64,9 +64,9 @@ export const ProductPage = () => {
             ) : null}
             <Options page={page} />
             <SizeChart chart={product.sizeChart} className={styles.sizeLink} />
-            {firstMissing || typeof page.stock?.available === 'number' ? (
+            {!page.soldHere || firstMissing || typeof page.stock?.available === 'number' ? (
               <p className={styles.stock} role="status">
-                {firstMissing ? t('shop.product.choose', { option: firstMissing.name }) : page.stock?.inStock ? t('shop.product.inStock') : t('shop.product.outOfStock')}
+                {!page.soldHere ? t('shop.product.notSoldHere') : firstMissing ? t('shop.product.choose', { option: firstMissing.name }) : page.stock?.inStock ? t('shop.product.inStock') : t('shop.product.outOfStock')}
               </p>
             ) : null}
             <BuyButtons page={page} />

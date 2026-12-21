@@ -3,10 +3,10 @@
 import { useState } from 'react'
 import { z } from 'zod'
 import { addressInput, addressProblems, emailPattern, isPhone, pinOf, type AddressDraft, type AddressField, type FieldProblem } from '../checkout/address'
-import { ShopApiError } from '../platform/api/client'
+import { ShopApiError, type ShopClient } from '../platform/api/client'
 import { keepShopperToken, shopperToken } from '../platform/api/tokens'
 import { navigate, useLocation } from '../platform/browser/router'
-import { useShopData } from '../platform/render/data'
+import { shared, useShopData } from '../platform/render/data'
 import { useStorefront } from '../platform/store/context'
 
 // Shopper sign-in and the account (storefront ARCHITECTURE §2.1 `account`, `authentication`): the Shop API's sign-in by
@@ -56,12 +56,18 @@ export type SignInPage = {
   restart: () => void
 }
 
+const optionsKey = 'signInOptions'
+const askOptions = (c: ShopClient) => c.query(optionsQuery, optionsSchema)
+
+/** Asks for the sign-in ways before the page renders; `useSignIn` then waits on the same request, and asks again if it failed. */
+export const preloadSignInOptions = (client: ShopClient): void => void shared(client, optionsKey, () => askOptions(client)).catch(() => undefined)
+
 /** The sign-in, create-account and reset-password pages' behaviour; once signed in, the shopper goes on to `?next=`. */
 export const useSignIn = (): SignInPage => {
   const { client, mode } = useStorefront()
   const { query } = useLocation()
   const previewOnly = mode !== 'live'
-  const options = useShopData(previewOnly ? null : 'signInOptions', (c) => c.query(optionsQuery, optionsSchema))
+  const options = useShopData(previewOnly ? null : optionsKey, askOptions)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<CodeStep | null>(null)

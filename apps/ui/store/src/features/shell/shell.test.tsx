@@ -82,6 +82,16 @@ describe('the shell’s banners', () => {
     expect(text(await banners(manager, trial))).not.toContain('Free trial')
   })
 
+  it('says which plan starts when the trial ends once it is paid for, on the last day too, and asks for nothing (#1862)', async () => {
+    for (const left of [7, 1]) {
+      const said = text(await banners(owner, state({ status: 'trial', trialEndsAt: new Date(Date.now() + left * day - 60_000).toISOString(), trialPlan: 'Growth' })))
+      expect(said).toContain('Your free trial runs until')
+      expect(said).toContain('Growth starts then, with its first payment.')
+      expect(said).not.toContain('No card needed')
+      expect(said).not.toContain('Your trial ends tomorrow.')
+    }
+  })
+
   it('turns the last day into the warning to choose what to keep', async () => {
     const ending = state({ status: 'trial', trialEndsAt: new Date(Date.now() + day - 60_000).toISOString() })
     expect(text(await banners(owner, ending))).toContain('Your trial ends tomorrow.')
@@ -93,6 +103,12 @@ describe('the shell’s banners', () => {
     expect(text(await banners(owner, pastDue))).toContain('Your store is view-only.')
     expect(await banners(owner, pastDue)).toContain('href="/billing"')
     expect(await banners(manager, pastDue)).not.toContain('href="/billing"')
+    const trialEnded = text(await banners(owner, { ...pastDue, trialEndsAt: '2026-10-20T00:00:00.000Z' }))
+    expect(trialEnded).toContain('Your free trial ended on Oct 20, 2026.')
+    expect(trialEnded).not.toContain('last payment')
+    const managers = text(await banners(manager, { ...pastDue, trialEndsAt: '2026-10-20T00:00:00.000Z' }))
+    expect(managers).toContain('once the store’s owner pays for a plan.')
+    expect(managers).not.toContain('pay for a plan to start')
   })
 
   const session = (over: Partial<NonNullable<StoreState['support']>> = {}) => ({ partnerName: 'Northstar Commerce', agentFirstName: 'Priya', endsAt: new Date(Date.now() + 28 * 60_000).toISOString(), sessionId: 'ss1', access: 'read' as const, allowedBy: null, writeRequest: null, extendable: null, ...over })

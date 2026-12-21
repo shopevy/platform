@@ -25,6 +25,8 @@ export interface PricingShopper {
   firstOrder: boolean
   /** Where the order goes; null until there is an address. */
   country: string | null
+  /** The countries of the market whose shop the shopper is on: where the order is taken to go until there is an address (#2099). */
+  marketCountries: readonly string[]
 }
 
 export interface PricingOffer {
@@ -110,7 +112,7 @@ const holds = (c: LeafCondition, f: Facts): boolean => {
     case 'first_order':
       return f.shopper.firstOrder
     case 'shipping_country':
-      return f.shopper.country !== null && c.countries.includes(f.shopper.country)
+      return (f.shopper.country === null ? f.shopper.marketCountries : [f.shopper.country]).some((x) => c.countries.includes(x))
     case 'recurrence':
       return inWindow(c, f.local)
   }

@@ -833,7 +833,9 @@ depend on an engine capability whose release is not yet chosen.
 ### D. Products with options and versions
 
 - D1. "Does this product come in different sizes, colours or other choices?" opens the options
-  builder.
+  builder. **Add choices** asks "Pick a kind:" with Size, Colour, Material, Style, Pack of, Scent and
+  **Custom…**, the same chips **Add another** offers, plus **Cancel** (decided 2026-12-17 on #2084): nothing is added until a kind is picked, and opening or
+  cancelling it is not an unsaved change. Removing the last kind goes back to the question.
 - D2. Add an option from suggestions (Size, Colour, Material, Style, Weight, Volume, Pack of,
   Scent, Flavour) or a custom name, and type choices as chips. Colour choices offer a swatch.
   Size suggestions follow the store's region and category: US 2–16 / S–XL, UK 6–20, EU 34–48,
@@ -1221,7 +1223,9 @@ with validation before any write, partial-failure reports, and translation and c
 - O8. A currency added in Settings:
   - Automatic: nothing to do, and the product form says so.
   - Manual: a banner in Products says "214 products have no USD price yet", with bulk tools.
-- O9. A currency removed in Settings: its prices are kept but unused (decided 2026-10-05 on #337).
+- O9. A currency removed in Settings: its prices are kept but unused (decided 2026-10-05 on #337). Markets
+  selling in it move to the main currency, so saving first names them and asks, "Switch markets to INR?", in
+  the portal and the merchant app; Cancel saves nothing (#2038).
 - O10. A currency switched from manual to automatic, or back: typed prices are **kept as
   overrides** (decided 2026-10-05 on #337).
 - O11. The compare-at price (C4, `(release: decide)`) also exists per currency, converted by the
