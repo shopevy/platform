@@ -25,7 +25,7 @@ Last updated: 2026-12-11 (#1986: the third-party script exception, §2). Before:
 | **Static SPAs on Cloudflare Pages**, no server code | Next.js with server routes | A UI deploy can't break the API; the UI is plain static files at the edge (../ARCHITECTURE.md §1). |
 | **Vite, React, TanStack Router** (file routes, typed params and search) | Next.js static export | Fast builds, no server features to avoid, typed URLs. |
 | **One SPA per audience**, each with its own host and API | One console with role switches | A screen or endpoint for staff can't be reached from a partner or merchant session; each app ships only what its users may see. |
-| **Each SPA talks only to `/api` on its own host** (one exception: the attribution collector and GTM on `www.shopevy.com`, §2, #1986) | A shared `api.` host | Same origin: `httpOnly` cookies stay first-party, no CORS. |
+| **Each SPA talks only to `/api` on its own host** (one exception: the attribution collector and GTM on `mystore.shopevy.com`, §2, #1986) | A shared `api.` host | Same origin: `httpOnly` cookies stay first-party, no CORS. |
 | **One WebSocket next to GraphQL: the studio's live progress, `/api/studio/live`** (decided 2026-11-04 on #1237) | Polling; server-sent events; a socket that also takes requests | The merchant sees each step of a change within 2 s. It only carries events: every write still goes through GraphQL, so its access and audit don't change. |
 | **Types come from `apps/api/schema/*.graphql`** | Importing `apps/api` | No server code can reach a browser bundle; lint forbids the import. |
 | **`shared/` only for what a second app needs** | Shared components in advance | No speculative abstractions; move code the moment a second app needs it. |
@@ -130,7 +130,7 @@ apps/ui/<app>/
   `font-src 'self'` keeps working when a CSP lands. Add a weight by adding it to that one
   file; the token font stacks still fall back to the system font.
 - **The one third-party script exception** (#1986; India's default decided 2026-12-10 on #1978): on
-  `www.shopevy.com` only, the merchant portal loads an attribution collector and Google
+  `mystore.shopevy.com` only, the merchant portal loads an attribution collector and Google
   Tag Manager on every page, except in staff support and impersonation sessions. Outside India
   both load before the visitor chooses (decided 2026-12-11 on #1986, replacing "nothing loads
   until the visitor accepts"), with consent denied until they accept the collector's banner: no
