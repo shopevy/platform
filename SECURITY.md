@@ -17,7 +17,7 @@ details can be made public.
 ## Testing
 
 Test against your own local setup. Don't test against stores, partner portals or consoles you
-don't own, including `dripfunnel.ai`, `dripfunnel.dev` and `my-store.one`, and never access,
+don't own, including `dripfunnel.ai`, `dripfunnel.dev`, `shopevy.com` and `my-store.one`, and never access,
 change or keep other people's data.
 
 ## What we're most interested in

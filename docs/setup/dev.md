@@ -1,13 +1,13 @@
 # Dev environment setup
 
-The shared, long-lived environment on `dripfunnel.dev` that every push to the `dev` branch
+The shared, long-lived environment on `shopevy.com` that every push to the `dev` branch
 redeploys. How to set it up once, how values get onto it, and how to deploy and check it.
 
 > **Contributing from outside Shopevy?** You don't need this page: it sets up Shopevy's own
-> dev environment on `dripfunnel.dev`, which needs the org's accounts. Everything runs on your machine with
+> dev environment on `shopevy.com`, which needs the org's accounts. Everything runs on your machine with
 > [local.md](local.md).
 
-Last updated: 2026-12-06 (a pointer to local.md for contributors outside Shopevy). Before: 2026-12-03 (#1869: `PUBLISH_CHECKS=off` still refuses a build that wrote no site, §3). Before: 2026-11-25 (#1719: `UNSPLASH_ACCESS_KEY`, and `unsplash` in `AI_PHOTO_SOURCES`, §3). Before: 2026-11-18 (#1563: the DesignRun Workflow `dripfunnel-design-run-dev`, created by the first deploy, §2.8). Before: 2026-11-17 (#1543: Shopevy's test SMS and WhatsApp accounts are entered in the admin console and enabled per partner; the `MSG91_*`, `TWILIO_*`, `SNS_*` and `SMS_ROUTE_*` Worker values are gone, §2.8 item 6, §3, §6). Before: 2026-11-17 (#1542: partners' own SMS accounts send with no Shopevy SMS values, §6). Before: 2026-11-16 (#1018: a partner's own SMS account is entered in the console's SMS panel, §2.8 item 6). Before: 2026-11-16 (#1017 part 2: AWS SNS and the SMS routes, §2.8 item 6, §3, §6). Before: 2026-11-16 (#1017: Shopevy's own test SMS accounts are Worker values, §2.8 item 6, §3, §6). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`, §2.9 restored and §2.10 added). Before: 2026-11-06 (#1308: `AI_PHOTO_SOURCES` sets the AI's photo sources as named, §3). Before: 2026-11-05 (#1301: `RELAY_KEY`, §3). Before: 2026-11-05 (#1244: `AI_PHOTOS` on by default and `AI_PHOTO_SOURCES` only Openverse and Commons, §3). Before: 2026-11-02 (#1169: the asset host's Cache Rule, §2.8 item 1). Before: 2026-11-02 (#1164: `PUBLISH_CHECKS`, §3, §4). Before: 2026-11-02 (#1002: `CODE_CHECK` skips text codes only, §3). Before: 2026-11-01 (#1112: `VITE_PLATFORM_URL`, §3). Before: 2026-10-31 (#1071: the dev database on PlanetScale, §1, §2.3, §2.4). Before: 2026-10-21 (#428: `shops.edge` in the `EDGE_ZONE` row). Before: 2026-10-20 (#809: the asset host is `sf-assets.my-shop.dev`, §2.8 item 1). Before: 2026-10-18 (#790: the dev studio's image and the `GHCR_PULL_TOKEN` org secret, §2.8 items 3 and 4). Before: 2026-10-17 (the `templates` workflow uploads the dev templates, §2.8). Before: 2026-10-15 (#744: `SHOP_DOMAIN` `my-shop.dev` replaces the preview domain, §2.8 items 2 and 8). Before: 2026-10-14 (#733: Workers Logs on, invocation logs and traces off, §4). Before: 2026-10-14 (#730: the dev storefront buckets, Workflows and studio Durable Objects bound, the one-off template upload, §2.8). Before: 2026-10-12 (#638: the studio cap is the `STUDIO_MAX_RUNNING` variable; the `STUDIO_CAPACITY` binding keeps its name). Before: 2026-10-11 (#317: the storefront buckets' names and bindings, the asset host, `CF_CACHE_PURGE_TOKEN` read; #518: `PREVIEW_DOMAIN` read). Before: 2026-10-09 (#520: storefront setup: `webpreview.store`, R2 upload credential, the App's permissions; #493: the merchant mobile app's `dev` profile).
+Last updated: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-12-06 (a pointer to local.md for contributors outside Shopevy). Before: 2026-12-03 (#1869: `PUBLISH_CHECKS=off` still refuses a build that wrote no site, §3). Before: 2026-11-25 (#1719: `UNSPLASH_ACCESS_KEY`, and `unsplash` in `AI_PHOTO_SOURCES`, §3). Before: 2026-11-18 (#1563: the DesignRun Workflow `dripfunnel-design-run-dev`, created by the first deploy, §2.8). Before: 2026-11-17 (#1543: Shopevy's test SMS and WhatsApp accounts are entered in the admin console and enabled per partner; the `MSG91_*`, `TWILIO_*`, `SNS_*` and `SMS_ROUTE_*` Worker values are gone, §2.8 item 6, §3, §6). Before: 2026-11-17 (#1542: partners' own SMS accounts send with no Shopevy SMS values, §6). Before: 2026-11-16 (#1018: a partner's own SMS account is entered in the console's SMS panel, §2.8 item 6). Before: 2026-11-16 (#1017 part 2: AWS SNS and the SMS routes, §2.8 item 6, §3, §6). Before: 2026-11-16 (#1017: Shopevy's own test SMS accounts are Worker values, §2.8 item 6, §3, §6). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`, §2.9 restored and §2.10 added). Before: 2026-11-06 (#1308: `AI_PHOTO_SOURCES` sets the AI's photo sources as named, §3). Before: 2026-11-05 (#1301: `RELAY_KEY`, §3). Before: 2026-11-05 (#1244: `AI_PHOTOS` on by default and `AI_PHOTO_SOURCES` only Openverse and Commons, §3). Before: 2026-11-02 (#1169: the asset host's Cache Rule, §2.8 item 1). Before: 2026-11-02 (#1164: `PUBLISH_CHECKS`, §3, §4). Before: 2026-11-02 (#1002: `CODE_CHECK` skips text codes only, §3). Before: 2026-11-01 (#1112: `VITE_PLATFORM_URL`, §3). Before: 2026-10-31 (#1071: the dev database on PlanetScale, §1, §2.3, §2.4). Before: 2026-10-21 (#428: `shops.edge` in the `EDGE_ZONE` row). Before: 2026-10-20 (#809: the asset host is `sf-assets.my-shop.dev`, §2.8 item 1). Before: 2026-10-18 (#790: the dev studio's image and the `GHCR_PULL_TOKEN` org secret, §2.8 items 3 and 4). Before: 2026-10-17 (the `templates` workflow uploads the dev templates, §2.8). Before: 2026-10-15 (#744: `SHOP_DOMAIN` `my-shop.dev` replaces the preview domain, §2.8 items 2 and 8). Before: 2026-10-14 (#733: Workers Logs on, invocation logs and traces off, §4). Before: 2026-10-14 (#730: the dev storefront buckets, Workflows and studio Durable Objects bound, the one-off template upload, §2.8). Before: 2026-10-12 (#638: the studio cap is the `STUDIO_MAX_RUNNING` variable; the `STUDIO_CAPACITY` binding keeps its name). Before: 2026-10-11 (#317: the storefront buckets' names and bindings, the asset host, `CF_CACHE_PURGE_TOKEN` read; #518: `PREVIEW_DOMAIN` read). Before: 2026-10-09 (#520: storefront setup: `webpreview.store`, R2 upload credential, the App's permissions; #493: the merchant mobile app's `dev` profile).
 
 Why dev looks the way it does is decided in [ARCHITECTURE.md §6](../ARCHITECTURE.md). What
 each value is for and how to make it is in [THIRD-PARTY-ACCESS.md §8](../code/THIRD-PARTY-ACCESS.md).
@@ -20,14 +20,14 @@ Feature environments (one per `feature` branch) are a separate setup:
 
 | Part | Dev |
 |---|---|
-| Cloudflare account | "DripFunnel Dev", the same account as feature environments |
-| Zone | `dripfunnel.dev` |
+| Cloudflare account | "Shopevy", the same account as feature environments |
+| Zone | `shopevy.com` |
 | API Worker | `dripfunnel-api-dev` (`wrangler.jsonc` › `env.dev`) |
-| Hosts | `admin.dripfunnel.dev`, `platform.dripfunnel.dev`, `store.dripfunnel.dev` (each `/api/*` routes to the Worker), `hooks.dripfunnel.dev` (the Worker's own custom domain) |
+| Hosts | `admin-dev.shopevy.com`, `platform-dev.shopevy.com`, `store-dev.shopevy.com` (each `/api/*` routes to the Worker), `hooks-dev.shopevy.com` (the Worker's own custom domain) |
 | Consoles | Pages projects `dripfunnel-admin-dev`, `dripfunnel-platform-dev`, `dripfunnel-store-dev` |
 | Database | PlanetScale Postgres `dripfunnel-dev` (Mumbai, AWS `ap-south-1`), database `dripfunnel`, through Hyperdrive; on Neon until 2026-10-31 (#1071) |
-| Gate | Cloudflare Access: `*.dripfunnel.dev` allows `@softobotics.com`; `hooks.dripfunnel.dev` and `*-hooks.dripfunnel.dev` are bypassed so providers' test webhooks arrive |
-| Merchant mobile app | Its `dev` profile points at `store.dripfunnel.dev` ([mobile-app/merchant/CONFIGURATION.md §2](../mobile-app/merchant/CONFIGURATION.md), #493); the Access gate above refuses the app's API calls until its own card solves that |
+| Gate | Cloudflare Access: `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com` allow `@softobotics.com` (never `*.shopevy.com`: `www.shopevy.com` is production); `hooks-dev.shopevy.com` and `*-hooks.shopevy.com` are bypassed so providers' test webhooks arrive |
+| Merchant mobile app | Its `dev` profile points at `store-dev.shopevy.com` ([mobile-app/merchant/CONFIGURATION.md §2](../mobile-app/merchant/CONFIGURATION.md), #493); the Access gate above refuses the app's API calls until its own card solves that |
 | Deploys | `.github/workflows/dev.yml`, on every push to `dev`, or by hand |
 | Third parties | Test mode everywhere: Stripe test keys, the SES sandbox or a test identity, the Entra registration's dev redirect |
 
@@ -54,7 +54,7 @@ checked off.
 
 ### 2.1 Cloudflare account, zone and Access
 
-1. Create the dev account, add `dripfunnel.dev`, set SSL to Full (strict), and create the two
+1. Create the dev account, add `shopevy.com`, set SSL to Full (strict), and create the two
    Access applications: [FEATURE-ENVIRONMENTS.md §4](../code/FEATURE-ENVIRONMENTS.md) steps 1
    and 3. Dev and feature environments share all of this.
 2. Check that the Access applications cover `admin`, `platform` and `store`, and
@@ -67,7 +67,7 @@ checked off.
    only**.
 2. Permissions: *Account*: Workers Scripts Edit, Cloudflare Pages Edit, Hyperdrive Edit,
    Workers R2 Storage Edit and Queues Edit; *Zone
-   `dripfunnel.dev`*: Zone Read, DNS Edit, Workers Routes Edit.
+   `shopevy.com`*: Zone Read, DNS Edit, Workers Routes Edit.
 3. Copy it once. It goes into the GitHub `dev` environment (§2.5).
 
 ### 2.3 PlanetScale (the dev database) and Neon (the CI test branch)
@@ -147,12 +147,12 @@ Repository › Settings › Environments › *New environment* › `dev`:
 
 ### 2.7 Put the consoles on their hostnames
 
-Once the three Pages projects exist, attach `store`, `platform` and `admin` to
+Once the three Pages projects exist, attach `store-dev`, `platform-dev` and `admin-dev` to
 them and create their DNS records:
 
 ```bash
 CLOUDFLARE_API_TOKEN=<token from §2.2> CLOUDFLARE_ACCOUNT_ID=<dev account id> \
-DEV_ZONE_ID=<dripfunnel.dev zone id> DEV_DOMAIN=dripfunnel.dev \
+DEV_ZONE_ID=<shopevy.com zone id> DEV_DOMAIN=shopevy.com \
 pnpm --filter ./apps/api dev-env:attach
 ```
 
@@ -202,9 +202,9 @@ then. Where each value is kept is THIRD-PARTY-ACCESS §8.
    write and *Metadata* read; install it on the org → `GITHUB_APP_ID`,
    `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY`. Store repos need no package access.
    For a push to a store repo's `main` to go live (#968), turn on the App's webhook with the URL
-   `https://hooks.dripfunnel.dev/github` and a random secret → `GITHUB_WEBHOOK_SECRET`, and subscribe it to **Push**.
+   `https://hooks-dev.shopevy.com/github` and a random secret → `GITHUB_WEBHOOK_SECRET`, and subscribe it to **Push**.
 5. **Stripe**: Connect (Standard, OAuth) enabled on Shopevy's account in test mode, with the
-   redirect `https://hooks.dripfunnel.dev/stripe/connect/callback` (THIRD-PARTY-ACCESS §3.1's Stripe
+   redirect `https://hooks-dev.shopevy.com/stripe/connect/callback` (THIRD-PARTY-ACCESS §3.1's Stripe
    row says why it is one fixed address) → `STRIPE_CONNECT_CLIENT_ID`.
 6. **SMS and WhatsApp**: Shopevy's own test accounts are entered by a Super admin through the Admin API
    (`savePlatformSmsAccount`, `setPlatformSmsRoute`, `savePlatformWhatsAppAccount`; the screens are #1544), never as
@@ -254,6 +254,30 @@ One-off, done by a person; the repo already names the new zone. The steps of §2
 5. Update the callbacks: Stripe webhook and Connect redirect, SES/SNS subscription, the Entra redirect URIs.
 6. Check `https://platform.dripfunnel.dev/api/health` and the other dev hosts.
 
+### 2.11 Moving dev and feature environments to the "Shopevy" account and `shopevy.com` (#2107)
+
+One-off, done by a person; the repo already names the new hosts (`admin-dev`, `platform-dev`,
+`store-dev`, `hooks-dev` on `shopevy.com`). Workers, Pages projects, R2 buckets, queues and
+Hyperdrive can't be moved between accounts: they are made again on the new one.
+1. On the "Shopevy" account (Workers Paid): `shopevy.com` SSL Full (strict). Before any route
+   lands, check the zone's existing records (`@`, `www`, mail): store-proxy's `*/*` route runs on
+   every **proxied** host of the zone, so a production record there passes through the dev Worker.
+2. Access (Zero Trust on the account, one-time PIN): Allow `@softobotics.com` on
+   `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com`; Bypass on
+   `hooks-dev.shopevy.com` and `*-hooks.shopevy.com`. Never `*.shopevy.com`.
+3. A new deploy token on this account (§2.2, zone `shopevy.com`), and the feature one
+   (FEATURE-ENVIRONMENTS.md §4). Put them in the GitHub `dev` and `feature` environments with
+   the new `CLOUDFLARE_ACCOUNT_ID`, `FEATURE_DOMAIN=shopevy.com` and `FEATURE_ZONE_ID`.
+4. Make again on this account: Hyperdrive (§2.4; its new id goes in `env.dev`), the R2 buckets
+   and the outbox queue (§2.4, §2.8), then move `my-shop.dev` here (remove it from the old
+   account, re-add it, update the registrar's nameservers if they change).
+5. Run **dev** (§2.6), then `dev-env:attach` with `DEV_DOMAIN=shopevy.com` (§2.7), then the
+   Worker's values (§3: the hosts, `EDGE_ZONE`, `CF_SAAS_ZONE_ID`, `CF_CACHE_PURGE_TOKEN`).
+6. Create proxied `portal.edge` and `shops.edge` records on `shopevy.com`, set the fallback origin
+   to `portal.edge.shopevy.com` (SSL/TLS › Custom Hostnames), then reset the dev domain rows.
+7. Update the callbacks (§2.10 step 5) to `hooks-dev.shopevy.com` and `admin-dev.shopevy.com`.
+8. Check `https://platform-dev.shopevy.com/api/health`, then delete the old account's Workers.
+
 ---
 
 ## 3. The Worker's values
@@ -267,23 +291,23 @@ Never reuse a value from local or production.
 
 | Name | Type | Dev value | How to get it |
 |---|---|---|---|
-| `ADMIN_HOST` | Text | `admin.dripfunnel.dev` | fixed |
-| `EDGE_ZONE` | Text | `dripfunnel.dev` | The zone holding the Cloudflare for SaaS fallback origins (`portal.edge.<zone>` and `shops.edge.<zone>`, SAAS.md §8); the CNAME targets partners and merchants are shown. Both are proxied records in the zone pointing at the zone's one fallback origin (#428); check with `dig +short shops.edge.dripfunnel.dev` |
-| `CF_SAAS_ZONE_ID` | Text | the id of the `dripfunnel.dev` zone | Cloudflare for SaaS custom hostnames (SAAS.md §8). Without it and the token no hostname is registered, and a portal address goes live on DNS alone |
+| `ADMIN_HOST` | Text | `admin-dev.shopevy.com` | fixed |
+| `EDGE_ZONE` | Text | `shopevy.com` | The zone holding the Cloudflare for SaaS fallback origins (`portal.edge.<zone>` and `shops.edge.<zone>`, SAAS.md §8); the CNAME targets partners and merchants are shown. Both are proxied records in the zone pointing at the zone's one fallback origin (#428); check with `dig +short shops.edge.shopevy.com` |
+| `CF_SAAS_ZONE_ID` | Text | the id of the `shopevy.com` zone | Cloudflare for SaaS custom hostnames (SAAS.md §8). Without it and the token no hostname is registered, and a portal address goes live on DNS alone |
 | `CF_CUSTOM_HOSTNAMES_TOKEN` | Secret | an API token | THIRD-PARTY-ACCESS.md §2.1: *SSL and Certificates: Edit* on that zone only |
-| `PLATFORM_HOST` | Text | `platform.dripfunnel.dev` | fixed |
-| `HOOKS_HOST` | Text | `hooks.dripfunnel.dev` | fixed |
+| `PLATFORM_HOST` | Text | `platform-dev.shopevy.com` | fixed |
+| `HOOKS_HOST` | Text | `hooks-dev.shopevy.com` | fixed |
 | `CODE_CHECK` | Text | `0` | Any **text (SMS)** code is accepted (expiry, tries and lockout still apply), so sign-in 2-factor, phone enrolment and sign-ups work while dev has no SMS account or a trial can't reach the tester's number (#1017). **Email codes are always checked** (#1002), because email reaches the people who test. Prod leaves it unset unless it accepts any code too (prod.md §4) |
 | `PUBLISH_CHECKS` | Text | `off` | A failing check no longer refuses a store build's publish (a build that wrote no site is still refused), so a theme that breaks `sealed`, `checkout` or the others still goes live; the report keeps each check's real result (#1164, LIVE-SHOP §4 step 7). Unset or `on` restores the walls |
 | `HYPERDRIVE_REQUIRED` | Text | `1` | fixed: the dev Worker has its binding |
 | `CREDENTIALS_KEK` | Secret | a new key | `openssl rand -base64 32`. Keep a copy in the team's password manager: losing it makes every stored 2-factor secret and credential on dev unreadable |
-| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` | Secret | the staff registration | Entra admin center › App registrations (THIRD-PARTY-ACCESS.md §2.5). Its redirect URIs must include `https://admin.dripfunnel.dev/api/auth/callback` |
+| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` | Secret | the staff registration | Entra admin center › App registrations (THIRD-PARTY-ACCESS.md §2.5). Its redirect URIs must include `https://admin-dev.shopevy.com/api/auth/callback` |
 | `STRIPE_SECRET_KEY` | Secret | **test-mode** restricted key `rk_test_…` | Stripe › Developers › API keys › *Create restricted key*, with the permissions in §8 |
-| `STRIPE_WEBHOOK_SECRET` | Secret | `whsec_…` | Stripe (test mode) › Developers › Webhooks › *Add endpoint* `https://hooks.dripfunnel.dev/stripe`, with the events in §8 and *Listen to events on Connected accounts* › *Reveal signing secret* Since #309 the same endpoint also receives connected merchant accounts' events (THIRD-PARTY-ACCESS §3.1) |
+| `STRIPE_WEBHOOK_SECRET` | Secret | `whsec_…` | Stripe (test mode) › Developers › Webhooks › *Add endpoint* `https://hooks-dev.shopevy.com/stripe`, with the events in §8 and *Listen to events on Connected accounts* › *Reveal signing secret* Since #309 the same endpoint also receives connected merchant accounts' events (THIRD-PARTY-ACCESS §3.1) |
 | `SES_REGION`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY` | Secret | the sending IAM user, SES sandbox | THIRD-PARTY-ACCESS.md §2.4. In the sandbox only verified recipients receive mail: verify the team's addresses |
 | `SES_SENDER_DOMAIN` | Text | a domain verified in that SES account | SES › Identities › *Create identity* › Domain, then its DKIM records in DNS |
 | `EMAIL_SUPPRESSION_KEY` | Secret | a new key | `openssl rand -base64 32`; keys the suppression list's hashes. Email doesn't send without it |
-| `SES_EVENTS_TOPIC_ARN` | Secret | the dev bounce topic's ARN | SNS topic with `SignatureVersion` 2, the configuration set's event destination, subscribed to `https://hooks.dripfunnel.dev/ses` (THIRD-PARTY-ACCESS.md §2.4) |
+| `SES_EVENTS_TOPIC_ARN` | Secret | the dev bounce topic's ARN | SNS topic with `SignatureVersion` 2, the configuration set's event destination, subscribed to `https://hooks-dev.shopevy.com/ses` (THIRD-PARTY-ACCESS.md §2.4) |
 | ~~`CF_PAGES_POOL`~~ | — | — | Not needed since 2026-10-09: no Pages project per store; the R2 storefront upload credential replaces it (THIRD-PARTY-ACCESS §2.1, names on #317) |
 | `STRIPE_CONNECT_CLIENT_ID` | Text | the test-mode `ca_…` | §2.8 item 5. Read since #309 |
 | `STRIPE_PUBLISHABLE_KEY` | Text | the test-mode `pk_test_…` | Stripe (test mode) › Developers › API keys. Without it Stripe isn't offered at checkout, and Settings › Payout and payment in the partner console says the provider isn't switched on |
@@ -291,7 +315,7 @@ Never reuse a value from local or production.
 | `R2_STOREFRONT_ACCESS_KEY_ID`, `R2_STOREFRONT_SECRET_ACCESS_KEY` | Secret | the upload credential's key pair | Shown once when the R2 token is created (§2.8 item 1) |
 | `R2_STOREFRONT_API_TOKEN` | Secret | the same R2 token's value | Shown once with the key pair (§2.8 item 1). Read since #517 with the five values beside it: without all six a store build's calls don't exist |
 | `STOREFRONT_SITES_BUCKET`, `STOREFRONT_DRAFTS_BUCKET` | Text | `storefront-sites-dev`, `storefront-drafts-dev` | The buckets of §2.8 item 1, by name: the build's credential and links name them (#517) |
-| `CF_CACHE_PURGE_TOKEN` | Secret | a *Zone › Cache Purge* token on the `dripfunnel.dev` zone | Profile › API Tokens (§2.8 item 1). Read since #317 with `CF_SAAS_ZONE_ID`: purges the store proxy's cached host lookups after a publish, a domain or a state change; without it they expire within 60 seconds |
+| `CF_CACHE_PURGE_TOKEN` | Secret | a *Zone › Cache Purge* token on the `shopevy.com` zone | Profile › API Tokens (§2.8 item 1). Read since #317 with `CF_SAAS_ZONE_ID`: purges the store proxy's cached host lookups after a publish, a domain or a state change; without it they expire within 60 seconds |
 | `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` | Text | the provisioning App's ids | §2.8 item 4 |
 | `GITHUB_APP_PRIVATE_KEY` | Secret | the App's `.pem`, one line with `\n` for line breaks | §2.8 item 4 |
 | `GITHUB_WEBHOOK_SECRET` | Secret | the App's webhook secret | §2.8 item 4. Read since #968: without it a push to a store repo's `main` builds nothing |
@@ -307,8 +331,8 @@ Leaving out a whole group (all of Entra, Stripe or SES) switches that feature of
 "not connected" instead of failing. Leaving out part of a group does the same, so set each
 group whole.
 
-The consoles' build flags (`VITE_STATE_HARNESS=1`, `VITE_ADMIN_URL=https://admin.dripfunnel.dev`
-and the store portal's `VITE_PLATFORM_URL=https://platform.dripfunnel.dev`) are meant to be set in the
+The consoles' build flags (`VITE_STATE_HARNESS=1`, `VITE_ADMIN_URL=https://admin-dev.shopevy.com`
+and the store portal's `VITE_PLATFORM_URL=https://platform-dev.shopevy.com`) are meant to be set in the
 dev build (THIRD-PARTY-ACCESS.md §8), but **`dev.yml` doesn't set them yet**. Until it does, dev bundles
 have no `?state=` harness, the portals' staff-session links point at production's admin console, and a
 spent support link's "Back to the partner console" points at production's partner console.
@@ -324,7 +348,7 @@ spent support link's "Back to the partner console" points at production's partne
    [ROLLBACK.md](../code/ROLLBACK.md) before trying again).
 3. Check the API. Access gates the hosts, so open this in a browser where you're signed in to
    Access:
-   `https://platform.dripfunnel.dev/api/health` → `{"ok":true,"area":"platform","db":"ok","dbLatencyMs":…,…}`.
+   `https://platform-dev.shopevy.com/api/health` → `{"ok":true,"area":"platform","db":"ok","dbLatencyMs":…,…}`.
    `db: "missing"` means the Hyperdrive binding was lost; a 500 usually means a required value
    (§3) is missing.
 4. Watch the Worker's logs: `pnpm --filter ./apps/api exec wrangler tail --env dev`.
@@ -348,7 +372,7 @@ spent support link's "Back to the partner console" points at production's partne
 
 ## 6. Checklist
 
-- [ ] Cloudflare dev account, `dripfunnel.dev`, SSL Full (strict), Access applications (§2.1)
+- [ ] Cloudflare dev account, `shopevy.com`, SSL Full (strict), Access applications (§2.1)
 - [ ] Deploy token (§2.2)
 - [x] PlanetScale database, migration and app roles; Neon test branch; three connection strings (§2.3)
 - [ ] Hyperdrive id in `env.dev` (§2.4)

@@ -116,12 +116,12 @@ From [../../code/DESIGN.md](../../code/DESIGN.md) §5:
   the job on any screen.
   The `ExportJob` shape is the API's, in `graphql`; `csv` in `format` writes the file.
 - **Environment**: `environmentFor(hostname)` names the four environments for both consoles
-  (`prod` only on the two exact production hosts, `dev` on the `{admin,platform,store,hooks}.dripfunnel.dev` hosts,
+  (`prod` only on the two exact production hosts, `dev` on the `{admin,platform,store,hooks}-dev.shopevy.com` hosts,
   `local` on localhost, everything else `feature`, so a look-alike is never production), and
   `EnvironmentBanner` draws the strip, red only for `prod`. The partner console uses both
   (#111); the admin console switches to them on #65. The merchant portal's hosts are open-ended
   (house and custom domains), so it draws the strip only on `localhost`, `*.localhost`,
-  `127.0.0.1`, `::1` and `*.dripfunnel.dev` (#926).
+  `127.0.0.1`, `::1`, `store-dev.shopevy.com` and feature hosts `<slug>-store.shopevy.com` (#926).
 - **Words are props**: every string comes from the calling app's messages.
 - **Visual baseline**: `../../../../.design/settings-tabs.html` (PLATFORM-PROMPT §6).
 - **Tests** beside the code (`money.test.ts`), especially for formatting across currencies

@@ -10,7 +10,7 @@ describe('partnerConsoleUrlFor', () => {
   })
 
   it('uses the build’s https VITE_PLATFORM_URL, and production otherwise', () => {
-    expect(partnerConsoleUrlFor({ DEV: false, VITE_PLATFORM_URL: 'https://platform.dripfunnel.dev' })).toBe('https://platform.dripfunnel.dev')
+    expect(partnerConsoleUrlFor({ DEV: false, VITE_PLATFORM_URL: 'https://platform-dev.shopevy.com' })).toBe('https://platform-dev.shopevy.com')
     expect(partnerConsoleUrlFor({ DEV: false, VITE_PLATFORM_URL: 'http://platform.example' })).toBe(productionPartnerConsoleUrl)
     expect(partnerConsoleUrlFor({ DEV: false })).toBe(productionPartnerConsoleUrl)
   })

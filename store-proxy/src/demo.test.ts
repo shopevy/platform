@@ -15,7 +15,7 @@ const objects = {
   [`stores/${grocery}/preview/demo/index.html`]: { body: '<p>Grocery</p>', contentType: 'text/html' },
   [`stores/${real}/preview/change-1/index.html`]: { body: '<p>a real draft</p>', contentType: 'text/html' },
 }
-const env = { API: { fetch: async () => new Response('api') } as unknown as Fetcher, OWN_ZONE: 'dripfunnel.dev', PAGES_HOST: 'store.pages.dev', SHOP_DOMAIN: 'my-store.one' }
+const env = { API: { fetch: async () => new Response('api') } as unknown as Fetcher, OWN_ZONE: 'shopevy.com', PAGES_HOST: 'store.pages.dev', SHOP_DOMAIN: 'my-store.one' }
 
 let clock: Clock
 let edge: FakeEdge

@@ -30,7 +30,7 @@ describe('whether a visit is tracked (#1986)', () => {
     expect(decide(visit({ timeZone: 'Europe/Berlin' }))).toBe('denied')
   })
 
-  it.each(['localhost', 'store.acme.dripfunnel.dev', 'www.shopevy.com.evil.example', 'mystore.dripfunnel.com', 'portal.other-partner.com'])('never tracks %s', (hostname) => {
+  it.each(['localhost', 'store-dev.shopevy.com', 'www.shopevy.com.evil.example', 'mystore.dripfunnel.com', 'portal.other-partner.com'])('never tracks %s', (hostname) => {
     expect(decide(visit({ hostname }))).toBe('off')
   })
 

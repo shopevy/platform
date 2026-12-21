@@ -98,10 +98,10 @@
     "dev": {
       "name": "dripfunnel-api-dev",
       "routes": [
-        { "pattern": "admin.dripfunnel.dev/api/*", "zone_name": "dripfunnel.dev" },
-        { "pattern": "platform.dripfunnel.dev/api/*", "zone_name": "dripfunnel.dev" },
-        { "pattern": "store.dripfunnel.dev/api/*", "zone_name": "dripfunnel.dev" },
-        { "pattern": "hooks.dripfunnel.dev", "custom_domain": true }
+        { "pattern": "admin-dev.shopevy.com/api/*", "zone_name": "shopevy.com" },
+        { "pattern": "platform-dev.shopevy.com/api/*", "zone_name": "shopevy.com" },
+        { "pattern": "store-dev.shopevy.com/api/*", "zone_name": "shopevy.com" },
+        { "pattern": "hooks-dev.shopevy.com", "custom_domain": true }
       ],
       "ratelimits": [
         { "name": "HEALTH_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
