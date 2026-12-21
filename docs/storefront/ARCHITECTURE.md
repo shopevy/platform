@@ -930,7 +930,8 @@ their own cards.
     order summary, #313); anything else through
     `::part`. The page's HTML carries each component's words, for crawlers and the no-JavaScript
     check, until core renders it in its root.
-  - Parts: the price `amount`, `was`, `tax`; the preview banner `banner`; "Powered by" `line` and the Shopevy `mark`;
+  - Parts: the price `amount`, `was`, `tax`; the preview banner `banner`; "Powered by" `line` and the Shopevy `mark`
+    (beside Shopevy's name the line is a link to https://www.shopevy.com/in/, in a new tab, decided 2026-12-21 with Kshitij);
     legal notices `section`, `title`, `body`; the consent banner `banner`, `title`, `body`,
     `choice`, `button`; Cookie settings `button`; breadcrumbs `list`, `item`, `link`, `current`;
     the order summary `panel`, `lines`, `line`, `photo`, `name`, `version`, `rows`, `row`, `saving`, `total`, `note`;

@@ -65,6 +65,7 @@ export const coreUpgradeNotes: readonly UpgradeNote[] = [
     notes: [
       "A product the shopper's market doesn't sell can't be added from its page: `useProduct().soldHere` is false, and `stock` and `version.stock` say `inStock: false`, so a theme that disables Add to cart and Buy now for a sold-out version needs no change there.",
       'The stock line then says "Not available in your country". The codemods add it to a product page that still has the shipped line, and the `shop.product.notSoldHere` word to each language\'s `shop.json` in English: a store in another language words it in its own. A theme with its own line shows that word when `page.soldHere` is false, before any other.',
+      'The sealed "Powered by Shopevy" line links to https://www.shopevy.com/in/ in a new tab, looking as before (underlined on hover). It is sealed, so no theme changes.',
     ].join('\n'),
     codemods: [
       { kind: 'replace', paths: ['src/theme/pages/ProductPage.tsx'], find: "{firstMissing || typeof page.stock?.available === 'number' ? (", replace: "{!page.soldHere || firstMissing || typeof page.stock?.available === 'number' ? (" },

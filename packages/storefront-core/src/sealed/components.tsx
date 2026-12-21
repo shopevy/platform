@@ -55,14 +55,20 @@ const ShopevyMark = () => (
   </svg>
 )
 
-/** Parts: line, and mark: the Shopevy mark, drawn only beside the Shopevy name (the brand publishing.ts sends). */
+const shopevySite = 'https://www.shopevy.com/in/'
+
+/** Parts: line, and mark: the Shopevy mark, drawn only beside the Shopevy name (the brand publishing.ts sends), whose line links to Shopevy's site. */
 export const PoweredBy = ({ brand, t, className }: Styled & { brand: string | null; t: Translate }) =>
-  brand ? (
+  brand === 'Shopevy' ? (
     <Sealed part="powered" className={className}>
-      <span part="line">
-        {brand === 'Shopevy' && <ShopevyMark />}
+      <a part="line" href={shopevySite} target="_blank" rel="noopener">
+        <ShopevyMark />
         {t('powered.by', { brand })}
-      </span>
+      </a>
+    </Sealed>
+  ) : brand ? (
+    <Sealed part="powered" className={className}>
+      <span part="line">{t('powered.by', { brand })}</span>
     </Sealed>
   ) : null
 
