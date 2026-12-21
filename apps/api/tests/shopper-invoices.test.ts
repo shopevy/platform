@@ -251,31 +251,34 @@ describe('an order without an invoice', () => {
 })
 
 describe('the invoice on the portal’s order page (#1951)', () => {
-  const seats = { owner: '', supplier: '' }
+  const seats = { owner: '', supplier: '', otherOwner: '' }
   let seller = ''
   let paid = { orderId: '', number: '' }
   const confirm = async (orderId: string) => {
     await withSystemScope(db.sql, (tx) => queueOrderUpdate(tx, store, { event: 'confirmed', orderId }, `confirmed:${orderId}`))
     await relay()
   }
-  const portal = async (orderId: string, who: keyof typeof seats) => {
+  const orderAs = async (orderId: string, who: keyof typeof seats) => {
     const facts = { requestId: 'r', ip: null, userAgent: null }
-    const headers = { cookie: `${storeCookieName}=${seats[who]}`, [storeHeader]: store, ...(who === 'supplier' ? { [supplierHeader]: seller } : {}) }
+    const headers = { cookie: `${storeCookieName}=${seats[who]}`, [storeHeader]: who === 'otherOwner' ? otherStore : store, ...(who === 'supplier' ? { [supplierHeader]: seller } : {}) }
     const standing = await resolveStoreStanding(db.sql, new Request('https://portal.example/api/', { headers }), t.partnerA, new Date(), activityLog, facts)
     const contextValue: StoreContext = { standing, partnerId: t.partnerA, sql: db.sql, activity: storeActivityFor(standing, activityLog), facts, invoiceLinks: signer, domains: { edgeZone: 'edge.example', localHosts: false, shopDomain: 'shop.example' }, now: () => new Date() }
     const result = await graphql({ schema: storeSchema as GraphQLSchema, source: `{ order(id: "${orderId}") { number invoice { number issuedAt url } } }`, contextValue })
     expect(result.errors).toBeUndefined()
-    return (result.data?.['order'] as { invoice: { number: string; issuedAt: string; url: string } | null } | null)?.invoice ?? null
+    return result.data?.['order'] as { invoice: { number: string; issuedAt: string; url: string } | null } | null
   }
+  const portal = async (orderId: string, who: keyof typeof seats) => (await orderAs(orderId, who))?.invoice ?? null
 
   beforeAll(async () => {
     const user = async (email: string) => (await db.sql<{ id: string }[]>`insert into "user" (partner_id, email, name, status) values (${t.partnerA}, ${email}, ${email}, 'active') returning id`)[0]?.id ?? ''
     const owner = await user('owner@jaipurlooms.example')
     const supplier = await user('anand@weaves.example')
+    const otherOwner = await user('owner@suratweaves.example')
     seller = (await db.sql<{ id: string }[]>`insert into seller (store_id, name, access_level, status, shipping_mode) values (${store}, 'Anand Weaves', 'vendor-orders-fulfil', 'active', 'to-shopper') returning id`)[0]?.id ?? ''
-    await db.sql`insert into membership (user_id, store_id, seller_id, role_key, status) values (${owner}, ${store}, null, 'owner', 'active'), (${supplier}, ${store}, ${seller}, 'supplier-admin', 'active')`
+    await db.sql`insert into membership (user_id, store_id, seller_id, role_key, status) values (${owner}, ${store}, null, 'owner', 'active'), (${supplier}, ${store}, ${seller}, 'supplier-admin', 'active'), (${otherOwner}, ${otherStore}, null, 'owner', 'active')`
     seats.owner = await withSystemScope(db.sql, (tx) => createUserSession(tx, { id: owner, partnerId: t.partnerA }, new Date()))
     seats.supplier = await withSystemScope(db.sql, (tx) => createUserSession(tx, { id: supplier, partnerId: t.partnerA }, new Date()))
+    seats.otherOwner = await withSystemScope(db.sql, (tx) => createUserSession(tx, { id: otherOwner, partnerId: t.partnerA }, new Date()))
   })
 
   it('gives the merchant side the invoice’s number and a link to the same PDF the shopper gets', async () => {
@@ -298,6 +301,15 @@ describe('the invoice on the portal’s order page (#1951)', () => {
     await confirm(order.orderId)
     expect(await portal(order.orderId, 'owner')).not.toBeNull()
     expect(await portal(order.orderId, 'supplier')).toBeNull()
+  })
+
+  it('gives another store’s owner nothing, the same answer as for an order that doesn’t exist (isolation)', async () => {
+    const order = await place(await readyCart())
+    await confirm(order.orderId)
+    expect(await portal(order.orderId, 'owner')).not.toBeNull()
+    const elsewhere = await orderAs(order.orderId, 'otherOwner')
+    expect(elsewhere).toBeNull()
+    expect(elsewhere).toEqual(await orderAs(crypto.randomUUID(), 'otherOwner'))
   })
 
   it('shows none for a test or a cancelled order', async () => {

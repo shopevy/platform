@@ -24,7 +24,8 @@ export interface InvoiceSourceRow {
   tax_amount: string
   total_amount: string
   payment_method: string | null
-  /** An order paid at the time of ordering (#1951): its online payment's capture and the provider's id; null for cash or transfer. */
+  /** The order's last captured payment (#1951): which provider, when, and the provider's id; null before any. */
+  paid_provider: string | null
   paid_at: Date | null
   transaction_id: string | null
   email: string | null
@@ -55,7 +56,7 @@ export const selectInvoiceSource = async (tx: ScopedSql, orderId: string): Promi
       select o.id as order_id, o.store_id, s.partner_id, o.state, exists (select 1 from payment p where p.order_id = o.id and p.mode = 'test') as test,
         o.number, o.placed_at, o.currency, s.main_language as locale, s.time_zone, o.tax_inclusive,
         o.subtotal_amount::text as subtotal_amount, o.discount_amount::text as discount_amount, o.shipping_amount::text as shipping_amount,
-        o.tax_amount::text as tax_amount, o.total_amount::text as total_amount, o.payment_method, paid.captured_at as paid_at, paid.provider_payment_id as transaction_id, o.email, o.shipping_address, o.billing_address,
+        o.tax_amount::text as tax_amount, o.total_amount::text as total_amount, o.payment_method, paid.provider as paid_provider, paid.captured_at as paid_at, paid.provider_payment_id as transaction_id, o.email, o.shipping_address, o.billing_address,
         o.buyer_business_name, o.buyer_tax_id,
         s.name as store_name, s.country as store_country, s.address as store_address, s.contact_email as store_email,
         coalesce(i.legal_name, '') as legal_name, coalesce(i.tax_per_line, true) as tax_per_line, coalesce(i.footer, '') as footer,
@@ -68,8 +69,8 @@ export const selectInvoiceSource = async (tx: ScopedSql, orderId: string): Promi
         (select json_build_object('r2_key', a.r2_key, 'mime', a.mime) from asset a where a.id = coalesce(b.logo_asset_id, s.logo_asset_id) and a.store_id = s.id) as logo
       from "order" o join store s on s.id = o.store_id join partner p on p.id = s.partner_id
         left join invoice_settings i on i.store_id = s.id left join storefront_brand b on b.store_id = s.id
-        left join lateral (select m.captured_at, m.provider_payment_id from payment m
-          where m.order_id = o.id and m.provider not in ('cod', 'bank_transfer') and m.captured_at is not null order by m.captured_at desc limit 1) paid on true
+        left join lateral (select m.provider, m.captured_at, m.provider_payment_id from payment m
+          where m.order_id = o.id and m.state = 'captured' order by m.captured_at desc nulls last, m.id limit 1) paid on true
       where o.id = ${orderId} and o.state <> 'cart'
     `
   )[0] ?? null
