@@ -159,6 +159,21 @@ describe('a new offer', () => {
     expect(within(dialog()).getByText('Your code WELCOME10 is live')).toBeTruthy()
   })
 
+  it('explains Combines with, hints at each kind, and the Summary says what the offer can be used with (#1946)', async () => {
+    await show(owner, '/offers/new?recipe=welcome')
+    const box = screen.getByRole('group', { name: words.combinesTitle })
+    expect(within(box).getByText(/^Lets a shopper use this offer together with another offer in the same order\. Example: with Product discounts ticked, WELCOME10 and a 20% off dresses offer both apply\./)).toBeTruthy()
+    expect(within(box).getByText('e.g. 20% off dresses')).toBeTruthy()
+    expect(within(box).getByText('e.g. ₹100 off orders over ₹999')).toBeTruthy()
+    expect(within(box).getByText('free delivery offers')).toBeTruthy()
+    const summary = () => document.querySelector('.df-offer-summary-sentence')?.textContent
+    expect(summary()).toMatch(/ · can’t be used with other offers$/)
+    for (const name of [/^Product discounts/, /^Order discounts/, /^Free delivery/]) fireEvent.click(within(box).getByRole('checkbox', { name }))
+    expect(summary()).toMatch(/ · can be used with product, order, and free delivery offers$/)
+    fireEvent.click(within(box).getByRole('checkbox', { name: /^Order discounts/ }))
+    expect(summary()).toMatch(/ · can be used with product and free delivery offers$/)
+  })
+
   it('keeps an offer off when asked, and won’t schedule one without a start date', async () => {
     await show(owner, '/offers/new?recipe=welcome')
     touch()

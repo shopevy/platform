@@ -69,7 +69,7 @@ describe('what an offer gives, in words', () => {
 
   it('says the whole offer in one sentence, and that a new offer combines with nothing (#337)', () => {
     const welcome = offer({ perCustomerLimit: 1, conditions: [{ ...leaf, operation: 'first_order' }] })
-    expect(sentence(welcome, india, names, now, zone)).toBe('10% off the whole order · code WELCOME10 · first order only · no end date · once per customer · doesn’t combine with other offers')
+    expect(sentence(welcome, india, names, now, zone)).toBe('10% off the whole order · code WELCOME10 · first order only · no end date · once per customer · can’t be used with other offers')
     const flash = offer({
       trigger: 'automatic',
       code: null,
@@ -79,8 +79,17 @@ describe('what an offer gives, in words', () => {
       combines: { product: true, order: false, shipping: true },
       action: action({ operation: 'line_fixed_discount', amounts: inr('5000'), targets: { productIds: [], collectionIds: ['c1'], filterValueIds: [] }, exclude: { giftCards: true, onSale: true } }),
     })
-    expect(sentence(flash, india, names, now, zone)).toBe('₹50.00 off each item of Summer · except gift cards and items already reduced · automatic at checkout · starts Oct 12 · ends Oct 13 · first 100 uses · doesn’t combine with other order offers')
+    expect(sentence(flash, india, names, now, zone)).toBe('₹50.00 off each item of Summer · except gift cards and items already reduced · automatic at checkout · starts Oct 12 · ends Oct 13 · first 100 uses · can be used with product and free delivery offers')
     expect(sentence(offer({ code: null }), india, names, now, zone)).toContain('single-use codes')
+  })
+
+  it('always says what the offer can be used with: all, some or none of the kinds (#1946)', () => {
+    const using = (combines: { product: boolean; order: boolean; shipping: boolean }, region = india) => sentence(offer({ combines }), region, names, now, zone).split(' · ').at(-1)
+    expect(using({ product: true, order: true, shipping: true })).toBe('can be used with product, order, and free delivery offers')
+    expect(using({ product: true, order: true, shipping: true }, regionWords('US'))).toBe('can be used with product, order, and free shipping offers')
+    expect(using({ product: true, order: false, shipping: false })).toBe('can be used with product offers only')
+    expect(using({ product: false, order: false, shipping: true })).toBe('can be used with free delivery offers only')
+    expect(using({ product: false, order: false, shipping: false })).toBe('can’t be used with other offers')
   })
 })
 

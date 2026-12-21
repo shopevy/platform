@@ -6,7 +6,7 @@ import { findCustomers, type CustomerGroup } from '../../api/customers'
 import { codeLengths, type OfferIdNames } from '../../api/offers'
 import type { Filter } from '../../api/filters'
 import type { Market } from '../../api/markets'
-import { fill, formatCount, formatList, messages } from '../../messages'
+import { fill, formatCount, formatList, locale, messages } from '../../messages'
 import '../common/chips.css'
 import { RadioCards } from '../common/RadioCards'
 import { languageName } from '../common/languageName'
@@ -670,7 +670,7 @@ export const OfferForm = ({ draft: d, set, errors: e, facts, region, lists, prod
           {(['product', 'order', 'shipping'] as const).map((k) => (
             <label key={k}>
               <input type="checkbox" checked={d.combines[k]} disabled={disabled} onChange={() => set({ combines: { ...d.combines, [k]: !d.combines[k] } })} />
-              {fill(words.combines[k], { ship })}
+              {fill(words.combines[k], { ship })} <span className="df-offers-sub">{fill(words.combinesHints[k], { ship, amount: wholeMoney(100, facts.main), minimum: wholeMoney(999, facts.main) })}</span>
             </label>
           ))}
         </fieldset>
@@ -680,6 +680,8 @@ export const OfferForm = ({ draft: d, set, errors: e, facts, region, lists, prod
 }
 
 const day = 86_400_000
+
+const wholeMoney = (amount: number, currency: string) => new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount)
 
 /** "When and how often?" (K, L): dates in the store's time zone, quick picks, a weekly repeat and the limits. */
 const When = ({ draft: d, set, errors: e, facts, disabled }: { draft: OfferDraft; set: FormProps['set']; errors: FormProps['errors']; facts: StoreFacts; disabled: boolean }) => {
