@@ -101,7 +101,7 @@ removal starts only once this workflow is merged to `main`.
 3. **Cloudflare Access** (Zero Trust on the Shopevy account; login method: one-time PIN):
    1. Self-hosted application on **`*-admin.shopevy.com`**, **`*-platform.shopevy.com`** and **`*-store.shopevy.com`**
       (plus dev's `admin-dev`, `platform-dev`, `store-dev`), never `*.shopevy.com`, which would also lock
-      the production `www.shopevy.com`, with an **Allow** policy for emails
+      the production `www` and `mystore` hosts, with an **Allow** policy for emails
       ending in `@softobotics.com`.
    2. Self-hosted application **`*-hooks.shopevy.com`**, with dev's **`hooks-dev.shopevy.com`** as a
       second domain (the wildcard doesn't match it), and a **Bypass** policy for

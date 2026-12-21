@@ -65,6 +65,7 @@ export const coreUpgradeNotes: readonly UpgradeNote[] = [
     notes: [
       "A product the shopper's market doesn't sell can't be added from its page: `useProduct().soldHere` is false, and `stock` and `version.stock` say `inStock: false`, so a theme that disables Add to cart and Buy now for a sold-out version needs no change there.",
       'The stock line then says "Not available in your country". The codemods add it to a product page that still has the shipped line, and the `shop.product.notSoldHere` word to each language\'s `shop.json` in English: a store in another language words it in its own. A theme with its own line shows that word when `page.soldHere` is false, before any other.',
+      'The sealed "Powered by Shopevy" line links to https://www.shopevy.com/in/ in a new tab, looking as before (underlined on hover). It is sealed, so no theme changes.',
     ].join('\n'),
     codemods: [
       { kind: 'replace', paths: ['src/theme/pages/ProductPage.tsx'], find: "{firstMissing || typeof page.stock?.available === 'number' ? (", replace: "{!page.soldHere || firstMissing || typeof page.stock?.available === 'number' ? (" },
@@ -128,6 +129,26 @@ export const coreUpgradeNotes: readonly UpgradeNote[] = [
       { kind: 'replace', paths: ['src/theme/components/styles/layout.tsx'], find: "\n  nav: clsx(", replace: "\n  marketMenu: clsx('text-[15px] min-[1024px]:hidden [&_button]:flex [&_button]:min-h-11 [&_button]:w-full [&_button]:cursor-pointer [&_button]:items-center [&_button]:gap-x-2 [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-3 [&_button]:py-0 [&_button]:text-inherit [&_button]:[font-family:inherit] [&_button]:[font-size:inherit] [&_button:focus-visible]:[outline:2px_solid_currentcolor] [&_span]:truncate [&_svg]:shrink-0 [&_ul]:m-0 [&_ul]:list-none [&_ul]:py-0 [&_ul]:pr-0 [&_ul]:pl-4 [&_a]:flex [&_a]:min-h-11 [&_a]:items-center [&_a]:px-3 [&_a]:text-inherit [&_a]:no-underline [&_a]:wrap-anywhere [&_a[aria-current]]:font-bold [&_a:focus-visible]:[outline:2px_solid_currentcolor] [&_a:focus-visible]:outline-offset-[-2px]'),\n  nav: clsx(", unless: "  marketMenu: clsx(" },
       { kind: 'replace', paths: ['src/theme/styles/layout.module.css'], find: "\n.tools {", replace: "\n.market {\n  position: relative;\n  display: none;\n  font-size: 14px;\n}\n\n.marketMenu {\n  display: block;\n  font-size: 15px;\n}\n\n.market button,\n.marketMenu button {\n  display: flex;\n  min-height: 44px;\n  align-items: center;\n  gap: 8px;\n  padding: 0 8px;\n  border: 0;\n  background: transparent;\n  color: inherit;\n  font-family: inherit;\n  font-size: inherit;\n  cursor: pointer;\n}\n\n.market ul {\n  position: absolute;\n  z-index: 30;\n  top: calc(100% + 6px);\n  right: 0;\n  width: max-content;\n  min-width: 180px;\n  max-width: 280px;\n  margin: 0;\n  padding: 6px;\n  border: 1px solid var(--line);\n  border-radius: 8px;\n  background: var(--surface);\n  color: var(--ink);\n  list-style: none;\n}\n\n.marketMenu ul {\n  margin: 0;\n  padding: 0 0 0 16px;\n  list-style: none;\n}\n\n.market a,\n.marketMenu a {\n  display: flex;\n  min-height: 44px;\n  align-items: center;\n  padding: 0 12px;\n  color: inherit;\n  text-decoration: none;\n}\n\n.market a[aria-current],\n.marketMenu a[aria-current] {\n  font-weight: 700;\n}\n\n.market span,\n.market svg:last-child {\n  display: none;\n}\n\n@media (min-width: 1024px) {\n  .market {\n    display: block;\n  }\n\n  .marketMenu {\n    display: none;\n  }\n}\n\n@media (min-width: 1280px) {\n  .market span,\n  .market svg:last-child {\n    display: block;\n  }\n}\n\n.tools {", unless: ".marketMenu" },
     ],
+  },
+  // #2113: 4.1.2 ships #2115's link on the sealed "Powered by Shopevy" line, from `main`.
+  {
+    version: '4.1.2',
+    kind: 'patch',
+    security: false,
+    notes: 'The sealed "Powered by Shopevy" line links to https://www.shopevy.com/in/ in a new tab, looking as before (underlined on hover). It is sealed, so no theme changes.',
+    codemods: [],
+  },
+  // #2049: 4.1.1 ships #2041's stored picture sizes, #2012's Shiprocket Checkout and a useLoadOnScroll fix, from `main`.
+  {
+    version: '4.1.1',
+    kind: 'patch',
+    security: false,
+    notes: [
+      'A catalogue picture loads at a size stored when the store was published, then through Cloudflare, then as the original (#2041). `<Image>` does it, so no theme changes.',
+      'Shiprocket Checkout (#2012) needs no theme change. A theme that draws its own cart or checkout can place `<FastrrButton>` beside its Checkout button; it draws nothing where the store does not offer it.',
+      'useLoadOnScroll no longer stops at the second page of a list. No theme has to change.',
+    ].join('\n'),
+    codemods: [],
   },
   // #2003: 4.1.0 ships #1953's market paths, #1993's Shopevy mark and #1996's new package name with its import codemod.
   {

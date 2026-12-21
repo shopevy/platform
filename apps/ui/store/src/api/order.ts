@@ -145,6 +145,8 @@ const orderSchema = z.object({
   shippingMethodLabel: z.string().nullable(),
   shopperNote: z.string().nullable(),
   delivery: deliverySchema.nullable(),
+  // The shopper's GST/VAT invoice, with an hour's signed link to its PDF; null for a supplier and an order without one.
+  invoice: z.object({ number: z.string(), url: z.string().url() }).nullable(),
 })
 export type Order = z.infer<typeof orderSchema>
 
@@ -160,7 +162,7 @@ const orderFields = `id number state placedAt customerName
   refunds { id supplierId returnId amount ${money} lines ${quantities} }
   paymentState fulfilmentState paymentMethod payments { state transactionId } test customerId email phone marketName taxInclusive
   subtotal ${money} discount ${money} shipping ${money} tax ${money} duties ${money} total ${money} refunded ${money}
-  shippingOption shippingMethodLabel shopperNote
+  shippingOption shippingMethodLabel shopperNote invoice { number url }
   delivery { id state failedReason failedNote cashCollectedAt codeLocked codeUnconfirmedAt rider { name phone vehicleType vehicleNumber } steps { deliveryId state at } }`
 
 /** One order, or null when it isn't there or isn't the caller's to see. */

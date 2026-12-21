@@ -80,6 +80,7 @@ const sampleOrder: Order | null = harness
   shippingMethodLabel: 'Standard delivery',
   shopperNote: null,
   delivery: null,
+  invoice: null,
 }
   : null
 

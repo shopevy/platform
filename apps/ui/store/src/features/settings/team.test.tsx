@@ -110,7 +110,7 @@ describe('people', () => {
     billing.loadStaffSeats.mockResolvedValue({ key: 'staff', used: 1, limit: 1, unlimited: false, monthly: false })
     await show('people')
     expect(screen.getByText('Staff seats: 1 of 1 used. Owners don’t use a seat.')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toContain('Your plan includes 1 staff seat, and it’s in use. Remove someone or change plans to invite another Manager or Staff.')
+    expect(screen.getAllByRole('status').map((s) => s.textContent)).toContainEqual(expect.stringContaining('Your plan includes 1 staff seat, and it’s in use. Remove someone or change plans to invite another Manager or Staff.'))
     expect(screen.getByRole('link', { name: w.seeBilling }).getAttribute('href')).toBe('/billing')
     expect((screen.getByRole('button', { name: w.invitePerson }) as HTMLButtonElement).disabled).toBe(false)
   })

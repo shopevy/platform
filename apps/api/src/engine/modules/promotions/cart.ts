@@ -35,6 +35,7 @@ export interface CartOffersInput {
   /** The signed-in shopper; a guest is null, whatever contact they typed. */
   customerId: string | null
   country: string | null
+  marketCountries: readonly string[]
   lines: readonly CartOfferLine[]
   shipping: bigint | null
   now: Date
@@ -164,7 +165,7 @@ export const priceCartOffers = ({ rows, uses, shopper, targets }: CartOfferFacts
       onSale: l.onSale,
     })),
     shipping: input.shipping,
-    shopper: { customerId, groupIds: shopper.group_ids, firstOrder: customerId !== null && !shopper.has_ordered, country: input.country },
+    shopper: { customerId, groupIds: shopper.group_ids, firstOrder: customerId !== null && !shopper.has_ordered, country: input.country, marketCountries: input.marketCountries },
     local: localTimeIn(now, shopper.time_zone),
     offers,
     language: input.language,

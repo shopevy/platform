@@ -1,7 +1,7 @@
 import { EnvironmentBanner, environmentFor } from '@dripfunnel/shared/ui'
 import { messages } from '../../messages'
 
-// www.shopevy.com is production, so only dev's and feature environments' store hosts on that zone count.
+// www and mystore.shopevy.com are production, so only dev's and feature environments' store hosts on that zone count.
 const nonProd = /(^|\.)localhost$|^(store-dev|\d[a-z0-9-]*-store)\.shopevy\.com$|^(127\.0\.0\.1|\[?::1\]?)$/
 
 // Portal hosts are open-ended (house and custom domains), so only the closed set of non-prod hosts

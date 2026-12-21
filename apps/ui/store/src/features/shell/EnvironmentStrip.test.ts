@@ -6,7 +6,7 @@ describe('isNonProdHost', () => {
     'shows the strip on %s',
     (host) => expect(isNonProdHost(host)).toBe(true),
   )
-  it.each(['mystore.dripfunnel.com', 'store.dripfunnel.ai', 'shop.kesarithreads.in', 'www.shopevy.com', 'shopevy.com', 'acme-store.shopevy.com', 'evilshopevy.com', 'store-dev.shopevy.com.evil.net'])(
+  it.each(['mystore.dripfunnel.com', 'store.dripfunnel.ai', 'shop.kesarithreads.in', 'www.shopevy.com', 'mystore.shopevy.com', 'shopevy.com', 'acme-store.shopevy.com', 'evilshopevy.com', 'store-dev.shopevy.com.evil.net'])(
     'hides the strip on %s',
     (host) => expect(isNonProdHost(host)).toBe(false),
   )

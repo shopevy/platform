@@ -26,7 +26,7 @@ Feature environments (one per `feature` branch) are a separate setup:
 | Hosts | `admin-dev.shopevy.com`, `platform-dev.shopevy.com`, `store-dev.shopevy.com` (each `/api/*` routes to the Worker), `hooks-dev.shopevy.com` (the Worker's own custom domain) |
 | Consoles | Pages projects `dripfunnel-admin-dev`, `dripfunnel-platform-dev`, `dripfunnel-store-dev` |
 | Database | PlanetScale Postgres `dripfunnel-dev` (Mumbai, AWS `ap-south-1`), database `dripfunnel`, through Hyperdrive; on Neon until 2026-10-31 (#1071) |
-| Gate | Cloudflare Access: `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com` allow `@softobotics.com` (never `*.shopevy.com`: `www.shopevy.com` is production); `hooks-dev.shopevy.com` and `*-hooks.shopevy.com` are bypassed so providers' test webhooks arrive |
+| Gate | Cloudflare Access: `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com` allow `@softobotics.com` (never `*.shopevy.com`: `www` and `mystore` are production); `hooks-dev.shopevy.com` and `*-hooks.shopevy.com` are bypassed so providers' test webhooks arrive |
 | Merchant mobile app | Its `dev` profile points at `store-dev.shopevy.com` ([mobile-app/merchant/CONFIGURATION.md §2](../mobile-app/merchant/CONFIGURATION.md), #493); the Access gate above refuses the app's API calls until its own card solves that |
 | Deploys | `.github/workflows/dev.yml`, on every push to `dev`, or by hand |
 | Third parties | Test mode everywhere: Stripe test keys, the SES sandbox or a test identity, the Entra registration's dev redirect |
@@ -260,9 +260,9 @@ One-off, done by a person; the repo already names the new hosts (`admin-dev`, `p
 `store-dev`, `hooks-dev` on `shopevy.com`). Workers, Pages projects, R2 buckets, queues and
 Hyperdrive can't be moved between accounts: they are made again on the new one.
 1. On the "Shopevy" account (Workers Paid): `shopevy.com` SSL Full (strict). Before the first dev deploy,
-   add two Workers routes with Worker **None**, `shopevy.com/*` and `www.shopevy.com/*` (zone › Workers
+   add three Workers routes with Worker **None**, `shopevy.com/*`, `www.shopevy.com/*` and `mystore.shopevy.com/*` (zone › Workers
    Routes): store-proxy's `*/*` must stay to catch partner custom hostnames (SAAS.md §8), and these more
-   specific routes keep the production site out of the dev Worker. Do the same for any other production
+   specific routes keep the production site and portal out of the dev Worker. Do the same for any other production
    host the zone serves proxied.
 2. Access (Zero Trust on the account, one-time PIN): Allow `@softobotics.com` on
    `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com`; Bypass on

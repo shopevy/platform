@@ -117,18 +117,14 @@
         "cta": "Create"
       },
       "brand": {
-        "label": "Add your logo and favicon",
+        "label": "Add your logo",
         "logo": "Upload logo",
         "changeLogo": "Change logo",
-        "favicon": "Upload favicon",
-        "changeFavicon": "Change favicon",
-        "skip": "Skip favicon for now",
+        "skip": "Skip",
         "uploading": "Uploading…",
         "logoAdded": "Logo added",
-        "faviconAdded": "Favicon added",
-        "faviconSkipped": "Favicon skipped — add it any time",
-        "faviconAfterLogo": "Add your logo first, then the favicon.",
-        "later": "You can change both later in Your shop › Storefront › Site settings.",
+        "skipped": "Logo skipped — add it any time in Your shop › Storefront › Site settings.",
+        "later": "You can change it later in Your shop › Storefront › Site settings.",
         "error": "Couldn’t upload that. Use a PNG, JPG, WebP or SVG image and try again.",
         "skipError": "Couldn’t skip that just now. Try again."
       },
@@ -1717,6 +1713,7 @@
       "codePlaceholder": "e.g. 610910",
       "hsCodeInvalid": "An HS code is 6 to 10 digits, like 610910",
       "weightInvalid": "Type the weight like {example}",
+      "weightPounds": "Pounds take up to 2 decimals, like {example}",
       "boxInvalid": "Type three sides, like {example}",
       "tax": "Tax category",
       "taxDefault": "{name} — your store’s usual",
@@ -5155,7 +5152,9 @@
         "markPaid": "Mark as paid",
         "cancel": "Cancel order",
         "return": "Start a return",
-        "refund": "Refund"
+        "refund": "Refund",
+        "invoice": "Invoice {number}",
+        "invoiceOpens": "Invoice {number}, opens the PDF in a new tab"
       },
       "groups": {
         "mine": "You pack these",
@@ -5771,16 +5770,20 @@
       "firstUses": "first {count} uses",
       "kinds": {
         "product": "product",
-        "order": "order"
+        "order": "order",
+        "shipping": "free {ship}"
       },
-      "combinesNothing": "doesn’t combine with other offers",
-      "combinesNot": "doesn’t combine with other {kinds} offers"
+      "combinesNothing": "can’t be used with other offers",
+      "combinesOnly": "can be used with {kind} offers only",
+      "combinesWith": "can be used with {kinds} offers"
     },
     "notes": {
       "readOnlyTitle": "Your store is view-only.",
       "readOnly": "Offers can’t be changed until billing is sorted.",
       "staffTitle": "View only.",
-      "staff": "You can see offers and check a code a customer gives you. Only the owner or a manager can change them."
+      "staff": "You can see offers and check a code a customer gives you. Only the owner or a manager can change them.",
+      "deliveryFree": "Your {ship} is already free for every order, so this offer changes nothing. Set a {ship} price in {settings} for it to matter.",
+      "deliveryFreeLink": "Settings › Shipping"
     },
     "firstTime": {
       "title": "No offers yet",
@@ -6371,11 +6374,16 @@
       "three": "3 times",
       "perCustomerHelp": "Shoppers sign in to use it, so we know who has used it.",
       "combinesTitle": "Combines with",
-      "combinesHelp": "Tick a kind to let this offer apply in the same cart as offers of that kind. Both offers must allow it. A new offer combines with nothing.",
+      "combinesHelp": "Lets a shopper use this offer together with another offer in the same order. Example: with Product discounts ticked, WELCOME10 and a 20% off dresses offer both apply. Both offers must allow it. A new offer combines with nothing.",
       "combines": {
         "product": "Product discounts",
         "order": "Order discounts",
         "shipping": "Free {ship}"
+      },
+      "combinesHints": {
+        "product": "e.g. 20% off dresses",
+        "order": "e.g. {amount} off orders over {minimum}",
+        "shipping": "free {ship} offers"
       },
       "summary": "Summary",
       "showDetails": "Show details",

@@ -1675,6 +1675,7 @@ type Order {
   fulfilmentState: String
   history: [OrderEvent!]
   id: ID
+  invoice: OrderInvoice
   marketId: ID
   marketName: String
   number: String
@@ -1778,6 +1779,12 @@ enum OrderFilter {
   PAYMENT_PENDING
   SHIPPED
   TO_SHIP
+}
+
+type OrderInvoice {
+  issuedAt: String
+  number: String
+  url: String
 }
 
 type OrderLine {

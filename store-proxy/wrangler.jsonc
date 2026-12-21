@@ -18,8 +18,8 @@
       "r2_buckets": [{ "binding": "SITES", "bucket_name": "storefront-sites-local" }]
     },
     // Partner portal hosts arrive here through Cloudflare for SaaS (SAAS.md §8); `*/*` catches
-    // them, and the Worker passes every host of our own zone straight through. On shopevy.com, production's
-    // www and apex are kept out by Worker-less routes in the dashboard (docs/setup/dev.md §2.11 step 1).
+    // them, and the Worker passes every host of our own zone straight through. On shopevy.com, production's hosts
+    // (www, mystore, apex) are kept out by Worker-less routes in the dashboard (docs/setup/dev.md §2.11 step 1).
     "dev": {
       "name": "dripfunnel-store-proxy-dev",
       "vars": { "OWN_ZONE": "shopevy.com", "PAGES_HOST": "dripfunnel-store-dev.pages.dev", "SHOP_DOMAIN": "my-shop.dev" },

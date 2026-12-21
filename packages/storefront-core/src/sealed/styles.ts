@@ -24,7 +24,9 @@ ${banner('top')}
 [popover]{width:100%!important;max-width:none!important;padding:8px 16px;text-align:center;background:var(--df-preview-surface,#1f2937);color:var(--df-preview-color,#fff);font-size:max(13px,var(--df-sealed-size,13px))!important}`,
   powered: `:host{display:inline-block!important}
 [part~=line]{${muted};display:inline-flex!important;align-items:center;gap:.4em;font-size:max(12px,var(--df-sealed-size,13px))!important}
-[part~=mark]{display:block!important;height:1.2em!important;width:auto!important;flex:none}`,
+[part~=mark]{display:block!important;height:1.2em!important;width:auto!important;flex:none}
+a[part~=line]{text-decoration:none}
+a[part~=line]:hover{text-decoration:underline}`,
   legal: `:host{display:block!important}
 [part~=title]{font-weight:600;font-size:max(13px,1em)!important}
 [part~=body]{${muted};font-size:max(12px,0.875em)!important}`,

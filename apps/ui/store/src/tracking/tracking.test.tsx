@@ -6,7 +6,7 @@ import { messages } from '../messages'
 import { decide, identifyOnce, trackSignup, offersChoice, resetTrackingForTests, startTracking, trackActivated, type Visit } from './tracking'
 
 const words = messages.profile.cookies
-const visit = (over: Partial<Visit> = {}): Visit => ({ hostname: 'www.shopevy.com', pathname: '/sign-up', timeZone: 'Asia/Kolkata', staffTab: false, ...over })
+const visit = (over: Partial<Visit> = {}): Visit => ({ hostname: 'mystore.shopevy.com', pathname: '/sign-up', timeZone: 'Asia/Kolkata', staffTab: false, ...over })
 const scripts = () => [...document.head.querySelectorAll<HTMLScriptElement>('script[src]')]
 const loaded = () => scripts().map((s) => s.getAttribute('src'))
 const collector = 'https://funnel-collect.dripfunnel-dev.workers.dev/s.js'
@@ -30,7 +30,7 @@ describe('whether a visit is tracked (#1986)', () => {
     expect(decide(visit({ timeZone: 'Europe/Berlin' }))).toBe('denied')
   })
 
-  it.each(['localhost', 'store-dev.shopevy.com', 'www.shopevy.com.evil.example', 'mystore.dripfunnel.com', 'portal.other-partner.com'])('never tracks %s', (hostname) => {
+  it.each(['localhost', 'store-dev.shopevy.com', 'mystore.shopevy.com.evil.example', 'mystore.dripfunnel.com', 'portal.other-partner.com'])('never tracks %s', (hostname) => {
     expect(decide(visit({ hostname }))).toBe('off')
   })
 
