@@ -5156,7 +5156,9 @@
         "markPaid": "Mark as paid",
         "cancel": "Cancel order",
         "return": "Start a return",
-        "refund": "Refund"
+        "refund": "Refund",
+        "invoice": "Invoice {number}",
+        "invoiceOpens": "Invoice {number}, opens the PDF in a new tab"
       },
       "groups": {
         "mine": "You pack these",

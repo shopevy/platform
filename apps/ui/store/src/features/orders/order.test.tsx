@@ -5,7 +5,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Order, OrderLine, OrderPart } from '../../api/order'
 import type { Acting } from '../../api/shell'
-import { messages } from '../../messages'
+import { fill, messages } from '../../messages'
 import { eventText, freeToReturn, leftInReturn, leftToShip, transactionIdOf } from './orderDetail'
 
 // An order's page driven as each seat would (FIRST-RELEASE §6): what it shows, and what shipping, marking paid,
@@ -78,6 +78,7 @@ const placed: Order = {
   shippingMethodLabel: null,
   shopperNote: null,
   delivery: null,
+  invoice: null,
 }
 
 const owner: Acting = { store: { id: 's1', name: 'Kesari Threads' }, role: 'owner', tier: null, seller: null, plan: null, permissions: ['orders.read', 'orders.write', 'orders.fulfil', 'orders.refund', 'orders.mark_paid', 'exports'] }
@@ -167,6 +168,20 @@ describe('an order’s page', () => {
     await show(owner, { ...placed, history })
     expect(screen.queryByText(words.totals.transactionId)).toBeNull()
     expect(within(screen.getByRole('region', { name: words.history.title })).getByText('Paid · Razorpay')).toBeTruthy()
+  })
+
+  it('opens the invoice in a new tab from a button with its number, never showing the link, and shows none without one', async () => {
+    const url = 'https://trends.my-shop.dev/shop-api/invoices/o1.1798000000.c2lnbmF0dXJl'
+    await show(owner, { ...placed, invoice: { number: '2026-27/0012', url } })
+    const link = screen.getByRole('link', { name: fill(words.actions.invoiceOpens, { number: '2026-27/0012' }) })
+    expect(link.textContent).toBe('Invoice 2026-27/0012')
+    expect(link.getAttribute('href')).toBe(url)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(screen.queryByText(url)).toBeNull()
+    cleanup()
+    await show(owner, { ...placed, test: true })
+    expect(screen.queryByRole('link', { name: /^Invoice/ })).toBeNull()
   })
 
   it('shows the lines by who packs them, the payment, the customer and the history', async () => {

@@ -36,6 +36,7 @@ import {
 } from '#engine/modules/orders/index'
 import { storeRoleHas } from '#auth/storePermissions'
 import { catalogExportKind } from '#engine/modules/catalog/index'
+import { readOrderInvoice, type OrderInvoice } from '#engine/modules/invoices/index'
 import { queueSideEffect } from '#saas/outbox/index'
 import { forbidden } from '../graphql/scope'
 import { actingCaller, tenantCaller, type StoreContext } from './access'
@@ -373,6 +374,14 @@ export const registerOrders = (builder: StoreBuilder) => {
       transactionId: t.exposeString('provider_payment_id', { nullable: true }),
     }),
   })
+  const Invoice = builder.objectRef<OrderInvoice>('OrderInvoice').implement({
+    fields: (t) => ({
+      number: t.exposeString('number'),
+      issuedAt: t.string({ resolve: (i) => i.issuedAt.toISOString() }),
+      // A signed link to the shop's own copy, good for an hour.
+      url: t.exposeString('url'),
+    }),
+  })
   const Order = builder.objectRef<OrderDetail>('Order').implement({
     fields: (t) => ({
       delivery: t.field({ type: delivery.type, nullable: true, extensions: { access: { api: 'store', scope: 'store-seller', permission: 'orders.read', target: 'none', machine: true } }, resolve: (o, _, ctx) => delivery.read(ctx, o.id) }),
@@ -424,6 +433,16 @@ export const registerOrders = (builder: StoreBuilder) => {
       cancelReason: t.string({ nullable: true, resolve: (o) => o.merchant?.cancel_reason ?? null }),
       adjustments: t.field({ type: [Adjustment], resolve: (o) => (o.merchant?.adjustments ?? []).map((a) => ({ ...a, currency: o.currency })) }),
       payments: t.field({ type: [Payment], resolve: (o) => (o.merchant?.payments ?? []).map((p) => ({ ...p, currency: o.currency })) }),
+      // The shopper's GST/VAT invoice (#1951); null to a supplier, before confirmation, for a test or cancelled order.
+      invoice: t.field({
+        type: Invoice,
+        nullable: true,
+        extensions: { access: { api: 'store', scope: 'store-seller', permission: 'orders.read', target: 'none' } },
+        resolve: (o, _, ctx) => {
+          if (!ctx.sql || !ctx.invoiceLinks) return null
+          return readOrderInvoice({ sql: ctx.sql, signer: ctx.invoiceLinks, shopDomain: ctx.domains?.shopDomain ?? null, now: ctx.now }, tenantCaller(ctx).context, o.id)
+        },
+      }),
     }),
   })
 

@@ -56,9 +56,11 @@ const addressLines = (a: CartAddress | null): string[] =>
   a ? [a.name, a.line1, a.line2, [a.city, a.region, a.postalCode].filter(Boolean).join(', '), a.country, a.phone].filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
 
 export const buildInvoice = (o: InvoiceSourceRow, invoice: { number: string; issuedAt: Date }, w: InvoiceWords): InvoiceModel => {
-  const money = (minor: bigint) => new Intl.NumberFormat(o.locale, { style: 'currency', currency: o.currency }).format(toMajor({ amount: minor, currency: o.currency }) as `${number}`)
-  const date = (d: Date) => new Intl.DateTimeFormat(o.locale, { dateStyle: 'medium', timeZone: o.time_zone }).format(d)
-  const rate = (bps: number | null) => (bps === null ? null : `${new Intl.NumberFormat(o.locale, { maximumFractionDigits: 2 }).format(bps / 100)}%`)
+  // The words are English (words.ts) and the font Latin: the store's own language would print its digits as '?'.
+  const locale = o.store_country ? `en-${o.store_country}` : 'en'
+  const money = (minor: bigint) => new Intl.NumberFormat(locale, { style: 'currency', currency: o.currency }).format(toMajor({ amount: minor, currency: o.currency }) as `${number}`)
+  const date = (d: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: o.time_zone }).format(d)
+  const rate = (bps: number | null) => (bps === null ? null : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(bps / 100)}%`)
   const shipTo = o.shipping_address ?? o.billing_address
   const place = shipTo ? { country: shipTo.country, region: shipTo.region } : { country: o.store_country ?? '', region: null }
   const store = { country: o.store_country, region: o.store_address.region ?? null }
@@ -107,6 +109,9 @@ export const buildInvoice = (o: InvoiceSourceRow, invoice: { number: string; iss
     { label: w.orderDate, value: date(o.placed_at) },
     ...(shipTo ? [{ label: w.placeOfSupply, value: [shipTo.region, shipTo.country].filter(Boolean).join(', ') }] : []),
     ...(o.payment_method ? [{ label: w.payment, value: w.methods[o.payment_method] ?? o.payment_method }] : []),
+    // Tiles of their own: one tile's value is a single line (pdf.ts), too narrow for the method, date and id together.
+    ...(o.paid_at ? [{ label: w.paid, value: date(o.paid_at) }] : []),
+    ...(o.paid_at && o.transaction_id ? [{ label: w.transactionId, value: o.transaction_id }] : []),
   ]
 
   return {

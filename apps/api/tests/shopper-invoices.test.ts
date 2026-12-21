@@ -4,9 +4,16 @@ import { PDFDocument } from 'pdf-lib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { handleInvoice } from '#apis/shop/invoices'
 import { shopSchema, type ShopContext } from '#apis/shop/schema'
+import type { StoreContext } from '#apis/store/access'
+import { storeSchema } from '#apis/store/schema'
 import { resolveShopper } from '#auth/shopCaller'
 import { linkSigner } from '#auth/signedLink'
+import { resolveStoreStanding, storeHeader, supplierHeader } from '#auth/storeCaller'
+import { createUserSession, storeCookieName } from '#auth/storeSession'
+import { storeActivityFor } from '#auth/storeSupport'
 import { withSystemScope } from '#db/scoped/index'
+import { selectInvoiceSource } from '#db/scoped/invoices'
+import { buildInvoice, invoiceWords } from '#engine/modules/invoices/index'
 import { orderUpdateKind, queueOrderUpdate } from '#db/scoped/orderUpdates'
 import type { OutgoingEmail, SesApi } from '#integrations/ses/index'
 import { emailDeliverer } from '#jobs/queues/deliverers/email'
@@ -240,5 +247,87 @@ describe('an order without an invoice', () => {
       expect(await db.sql`select 1 from order_document where order_id = ${o.orderId}`, o.number).toHaveLength(0)
       expect(await pendingEmails(o.orderId), o.number).toHaveLength(0)
     }
+  })
+})
+
+describe('the invoice on the portal’s order page (#1951)', () => {
+  const seats = { owner: '', supplier: '' }
+  let seller = ''
+  let paid = { orderId: '', number: '' }
+  const confirm = async (orderId: string) => {
+    await withSystemScope(db.sql, (tx) => queueOrderUpdate(tx, store, { event: 'confirmed', orderId }, `confirmed:${orderId}`))
+    await relay()
+  }
+  const portal = async (orderId: string, who: keyof typeof seats) => {
+    const facts = { requestId: 'r', ip: null, userAgent: null }
+    const headers = { cookie: `${storeCookieName}=${seats[who]}`, [storeHeader]: store, ...(who === 'supplier' ? { [supplierHeader]: seller } : {}) }
+    const standing = await resolveStoreStanding(db.sql, new Request('https://portal.example/api/', { headers }), t.partnerA, new Date(), activityLog, facts)
+    const contextValue: StoreContext = { standing, partnerId: t.partnerA, sql: db.sql, activity: storeActivityFor(standing, activityLog), facts, invoiceLinks: signer, domains: { edgeZone: 'edge.example', localHosts: false, shopDomain: 'shop.example' }, now: () => new Date() }
+    const result = await graphql({ schema: storeSchema as GraphQLSchema, source: `{ order(id: "${orderId}") { number invoice { number issuedAt url } } }`, contextValue })
+    expect(result.errors).toBeUndefined()
+    return (result.data?.['order'] as { invoice: { number: string; issuedAt: string; url: string } | null } | null)?.invoice ?? null
+  }
+
+  beforeAll(async () => {
+    const user = async (email: string) => (await db.sql<{ id: string }[]>`insert into "user" (partner_id, email, name, status) values (${t.partnerA}, ${email}, ${email}, 'active') returning id`)[0]?.id ?? ''
+    const owner = await user('owner@jaipurlooms.example')
+    const supplier = await user('anand@weaves.example')
+    seller = (await db.sql<{ id: string }[]>`insert into seller (store_id, name, access_level, status, shipping_mode) values (${store}, 'Anand Weaves', 'vendor-orders-fulfil', 'active', 'to-shopper') returning id`)[0]?.id ?? ''
+    await db.sql`insert into membership (user_id, store_id, seller_id, role_key, status) values (${owner}, ${store}, null, 'owner', 'active'), (${supplier}, ${store}, ${seller}, 'supplier-admin', 'active')`
+    seats.owner = await withSystemScope(db.sql, (tx) => createUserSession(tx, { id: owner, partnerId: t.partnerA }, new Date()))
+    seats.supplier = await withSystemScope(db.sql, (tx) => createUserSession(tx, { id: supplier, partnerId: t.partnerA }, new Date()))
+  })
+
+  it('gives the merchant side the invoice’s number and a link to the same PDF the shopper gets', async () => {
+    const order = await place(await readyCart())
+    await confirm(order.orderId)
+    const invoice = await portal(order.orderId, 'owner')
+    const [issued] = await db.sql<{ number: string; r2_key: string }[]>`select d.number, a.r2_key from order_document d join asset a on a.id = d.asset_id where d.order_id = ${order.orderId}`
+    expect(invoice?.number).toBe(issued?.number)
+    expect(invoice?.url).toMatch(new RegExp(`^https://${host.replaceAll('.', '\\.')}/shop-api/invoices/${order.orderId}\\.`))
+    const response = await handleInvoice(new Request(invoice?.url ?? ''), await contextFor(null), r2)
+    expect(response.status).toBe(200)
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(files.get(issued?.r2_key ?? ''))
+  })
+
+  it('gives a supplier no invoice, even on an order it has a part of', async () => {
+    const order = await place(await readyCart())
+    await db.sql`insert into order_line (order_id, store_id, seller_id, version_id, product_id, name, quantity, unit_amount, discount_amount, tax_amount, line_total_amount, position)
+      select ${order.orderId}, ${store}, ${seller}, version_id, product_id, name, 1, unit_amount, 0, tax_amount, line_total_amount, 9 from order_line where order_id = ${order.orderId} limit 1`
+    await db.sql`insert into order_part (order_id, store_id, seller_id, shipping_mode) values (${order.orderId}, ${store}, ${seller}, 'to-shopper')`
+    await confirm(order.orderId)
+    expect(await portal(order.orderId, 'owner')).not.toBeNull()
+    expect(await portal(order.orderId, 'supplier')).toBeNull()
+  })
+
+  it('shows none for a test or a cancelled order', async () => {
+    const test = await place(await readyCart())
+    await db.sql`update payment set mode = 'test' where order_id = ${test.orderId}`
+    const cancelled = await place(await readyCart())
+    await db.sql`update "order" set state = 'cancelled', cancelled_at = now() where id = ${cancelled.orderId}`
+    for (const o of [test, cancelled]) {
+      await confirm(o.orderId)
+      expect(await portal(o.orderId, 'owner'), o.number).toBeNull()
+    }
+  })
+
+  it('prints when an order paid online was paid and its transaction id, and never changes once issued', async () => {
+    paid = await place(await readyCart())
+    await db.sql`update "order" set payment_method = 'razorpay' where id = ${paid.orderId}`
+    await db.sql`update payment set provider = 'razorpay', kind = 'upi', state = 'captured', captured_at = '2026-12-01T10:01:00Z', provider_payment_id = 'pay_Nx8K2abcdEFGhi' where order_id = ${paid.orderId}`
+    const source = await withSystemScope(db.sql, (tx) => selectInvoiceSource(tx, paid.orderId))
+    if (!source) throw new Error('no source')
+    const facts = buildInvoice(source, { number: '2026-27/0099', issuedAt: new Date() }, invoiceWords.en).facts
+    expect(facts).toContainEqual({ label: 'Payment', value: 'Online (Razorpay)' })
+    expect(facts.map((f) => f.label)).toEqual(expect.arrayContaining(['Paid', 'Transaction ID']))
+    expect(facts).toContainEqual({ label: 'Transaction ID', value: 'pay_Nx8K2abcdEFGhi' })
+    await confirm(paid.orderId)
+    const before = await db.sql<{ checksum: string; r2_key: string }[]>`select a.checksum, a.r2_key from order_document d join asset a on a.id = d.asset_id where d.order_id = ${paid.orderId}`
+    const bytes = files.get(before[0]?.r2_key ?? '')
+    await db.sql`update payment set provider_payment_id = 'pay_Changed0000000' where order_id = ${paid.orderId}`
+    await withSystemScope(db.sql, (tx) => queueOrderUpdate(tx, store, { event: 'confirmed', orderId: paid.orderId }, `again:${paid.orderId}`))
+    await relay()
+    expect(await db.sql`select a.checksum, a.r2_key from order_document d join asset a on a.id = d.asset_id where d.order_id = ${paid.orderId}`).toEqual(before)
+    expect(files.get(before[0]?.r2_key ?? '')).toBe(bytes)
   })
 })

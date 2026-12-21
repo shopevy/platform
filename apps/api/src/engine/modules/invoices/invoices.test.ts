@@ -28,6 +28,8 @@ const source = (over: Partial<InvoiceSourceRow> = {}): InvoiceSourceRow => ({
   tax_amount: '6857',
   total_amount: '156200',
   payment_method: 'cod',
+  paid_at: null,
+  transaction_id: null,
   email: 'shopper@example.com',
   shipping_address: home,
   billing_address: null,
@@ -90,6 +92,24 @@ describe('buildInvoice', () => {
     expect(m.buyer[0]).toBe('Tanay Traders')
     expect(m.buyer).toContain('GST/VAT no: 29ABCDE1234F1Z5')
     expect(m.facts).toContainEqual({ label: 'Place of supply', value: 'Karnataka, IN' })
+  })
+
+  it('shows when an order paid online was paid and its transaction id; cash on delivery the method only', () => {
+    const paid = buildInvoice(source({ payment_method: 'razorpay', paid_at: new Date('2026-12-01T10:01:00Z'), transaction_id: 'pay_Nx8K2abcdEFGhi' }), issue, w)
+    expect(paid.facts).toContainEqual({ label: 'Payment', value: 'Online (Razorpay)' })
+    expect(paid.facts).toContainEqual({ label: 'Paid', value: '1 Dec 2026' })
+    expect(paid.facts).toContainEqual({ label: 'Transaction ID', value: 'pay_Nx8K2abcdEFGhi' })
+    const cod = buildInvoice(source(), issue, w)
+    expect(cod.facts).toContainEqual({ label: 'Payment', value: 'Cash on delivery' })
+    expect(cod.facts.map((f) => f.label)).not.toContain('Paid')
+    expect(cod.facts.map((f) => f.label)).not.toContain('Transaction ID')
+  })
+
+  it('prints Latin digits and English dates whatever the store’s language, since the font has no other script', () => {
+    const m = buildInvoice(source({ locale: 'mr', payment_method: 'razorpay', paid_at: new Date('2026-12-01T10:01:00Z'), transaction_id: 'pay_1' }), issue, w)
+    expect(m.facts).toContainEqual({ label: 'Invoice date', value: '2 Dec 2026' })
+    expect(m.totals.at(-1)?.value).toBe('₹1,562.00')
+    expect(m.lines[0]?.rate).toBe('5%')
   })
 
   it('names the tax GST/VAT outside India', () => {
