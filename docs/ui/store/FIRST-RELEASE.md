@@ -331,15 +331,11 @@ DATA-MODEL §7.2), active ones only; once chosen the line shows the category wit
 where its product page sections are offered (CATALOG-DESIGN P2). A read-only session's line opens Settings instead. The
 activity entry `store.category_chosen` names the category's key before and after. The mobile app keeps its 5 steps.
 
-**Built (logo and favicon step, 2026-11-16, not in the prototype; now "Add your logo", #2116, in the #1797 list below)**: "Add your logo and favicon" comes after "Group products into
-a collection", the Owner's (`publish`, as Site settings › Brand), with **Skip** / **Undo** like payments and shipping but no Optional tag
-(`home.setup.brand`, `brandSkipped`; `skipSetupStep(step: brand)`, migration 0405). **Upload logo** and **Upload favicon** save
-into the storefront brand in place, keeping its other fields; the favicon waits for a logo, which the brand requires. It's done
-once the brand has a logo, then **Change** opens Your shop › Storefront › Site settings, where both stay editable.
-**Changed on #1621 (2026-11-19)**: the step is done only once the brand has a logo **and** a favicon
-(`home.setup.brand`), and the portal offers no Skip on it any more; a logo saved before (in Site settings) lets the favicon
-follow at once. The API's `brandSkipped` and `skipSetupStep(step: brand)` are unchanged and no longer read by the portal.
-**Changed again on #1797**: the favicon may be skipped once the logo is in, and `brandSkipped` is read again (below).
+**Built (logo step, 2026-11-16, not in the prototype; as it is since #2116)**: "Add your logo" comes after "Group products into
+a collection", the Owner's (`publish`, as Site settings › Brand), with **Skip** like payments and shipping but no Optional tag
+(`home.setup.brand`, `brandSkipped`; `skipSetupStep(step: brand)`, migration 0405). **Upload logo** saves into the storefront
+brand in place, keeping its other fields. It's done once the brand has a logo, then **Change logo** stays; the favicon is set
+in Your shop › Storefront › Site settings. (The step asked for a favicon too from #1621 until #2116.)
 Once the category is chosen and no product is added, "Add your first product" offers three ways in (CATALOG-DESIGN A4):
 **Add sample catalog** while the category has one (`ShopCategory.hasSample`) and the seat may import, **Import** (Products ›
 Import), and **Add manually**, which only shows "Add 3 products and 1 collection to get started." with the Add link. The
@@ -375,13 +371,10 @@ names the next step, with a progress ring for "X of Y" and the first step not do
   have before is listed, read in full first; when that read fails, no names are listed, only the import's count. Past a
   minute the shell's import banner also follows it. Home stops reading after 10 minutes (saying it carries on in the
   background) or after 8 failed reads in a row (failed, with Try again), and **Open Products** leaves Home.
-- **Add your logo** (was "Add your logo and favicon"): the buttons read **Change logo** / **Change favicon** once each is saved. Once the logo is
-  in, **Skip favicon for now** saves `skipSetupStep(step: brand, skipped: true)`, and `home.setup.brandSkipped` then
-  counts the step as done. The storefront needs the logo (`BRAND_NOT_READY`), so the logo itself can't be skipped.
-  **Changed on #2116 (2026-12-21)**, replacing the favicon above: the step is **Add your logo**, with **Upload logo** and **Skip** only; the favicon
-  is set in Site settings. It's done once the brand has a logo (`home.setup.brand` no longer needs a favicon), and **Skip**
-  (`skipSetupStep(step: brand, skipped: true)`) now skips the logo itself. Until a logo is added, See your storefront says
-  `BRAND_NOT_READY` in place.
+- **Add your logo** (#2116, 2026-12-21; was "Add your logo and favicon"): **Upload logo** and **Skip** only, the button
+  reading **Change logo** once it is saved. **Skip** saves `skipSetupStep(step: brand, skipped: true)` and
+  `home.setup.brandSkipped` counts the step as done; `home.setup.brand` is true once the brand has a logo. The storefront
+  needs the logo, so after Skip See your storefront says `BRAND_NOT_READY` in place until one is added.
 - **See your storefront** replaces "Create your storefront": there is no Create button. Once the category and the logo
   step are done, Home calls `chooseTemplate(key, keepWords: true)` itself, once, and shows a turning 3D cube while
   `storefront` is read every 5 s. That read continues until `draft.previewReady`. A refusal or `create_failed` is said
