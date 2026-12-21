@@ -29,10 +29,12 @@ let owner = ''
 let attempts: { allow: boolean; keys: string[] } = { allow: true, keys: [] }
 /** The signed-in shopper's session the next calls present (X-Shop-Session); null for a guest. */
 let session: string | null = null
+/** The market whose shop the next calls are on (X-Shop-Market); null for the main address. */
+let market: string | null = null
 
 const shop = async (source: string, cart: string | null = null, o: { noLimiter?: boolean; on?: string; language?: string } = {}) => {
   const on = o.on ?? host
-  const headers: Record<string, string> = { ...(cart ? { 'x-shop-cart': cart } : {}), ...(session ? { 'x-shop-session': session } : {}), ...(o.language ? { 'x-shop-language': o.language } : {}) }
+  const headers: Record<string, string> = { ...(cart ? { 'x-shop-cart': cart } : {}), ...(session ? { 'x-shop-session': session } : {}), ...(o.language ? { 'x-shop-language': o.language } : {}), ...(market ? { 'x-shop-market': market } : {}) }
   const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers }), on, 'shop.example')
   if (found.kind !== 'found') throw new Error('no store')
   const allowCodeAttempt = async (key: string) => {
@@ -444,6 +446,92 @@ describe('each store’s own offers (ACCESS §11)', () => {
     const token = await add(kurta, 1)
     const r = await apply(token, 'WASACODE')
     expect([r.state, r.cart.codes, r.cart.discounts]).toEqual(['INVALID', [], [{ name: 'Auto 5%', code: null, amount: { amount: '5000' } }]])
+  })
+})
+
+describe('an offer for one market, before the delivery address (#2099)', () => {
+  let uk = ''
+  let theirUk = ''
+  const forUk = { conditions: [{ operation: 'shipping_country', countries: ['GB'] }], action: { operation: 'order_percentage_discount', percent: 10 } }
+  const deliverTo = (token: string, country: 'GB' | 'DE') =>
+    shop(`mutation { setShippingAddress(address: { name: "Sam Lee", line1: "1 High St", city: "${country === 'GB' ? 'London' : 'Berlin'}", postalCode: "${country === 'GB' ? 'SW1A 1AA' : '10115'}", country: "${country}", phone: "+447700900123" }) { cart { id } } }`, token)
+  const onShop = async <T>(picked: string | null, run: () => Promise<T>) => {
+    market = picked
+    try {
+      return await run()
+    } finally {
+      market = null
+    }
+  }
+  beforeAll(async () => {
+    const make = async (storeId: string) => (await db.sql<{ id: string }[]>`insert into market (store_id, name, countries, currency, language) values (${storeId}, 'United Kingdom', '["GB"]', 'INR', 'en-GB') returning id`)[0]?.id ?? ''
+    uk = await make(store)
+    theirUk = await make(other)
+  })
+
+  it('applies a code for the UK on the UK shop with no address yet; a German address takes it off and a UK one keeps it', async () => {
+    await off()
+    await offer({ name: 'UK 10% off', code: 'QAHOME2', ...forUk })
+    await onShop(uk, async () => {
+      const token = await add(kurta, 1)
+      const applied = await apply(token, 'QAHOME2')
+      expect([applied.state, applied.cart.discount.amount, applied.cart.total.amount]).toEqual(['APPLIED', '10000', '95000'])
+      await deliverTo(token, 'DE')
+      const germany = await cartOf(token)
+      expect([germany.codes, germany.discount.amount]).toEqual([[{ code: 'QAHOME2', state: 'NOT_ELIGIBLE' }], '0'])
+      await deliverTo(token, 'GB')
+      const britain = await cartOf(token)
+      expect([britain.codes, britain.discount.amount]).toEqual([[{ code: 'QAHOME2', state: 'APPLIED' }], '10000'])
+    })
+  })
+
+  it('applies an automatic offer for the UK on the UK shop with no address yet, and not on the main address', async () => {
+    await off()
+    await offer({ name: 'UK automatic', ...forUk })
+    const there = await onShop(uk, async () => cartOf(await add(kurta, 1)))
+    expect(there.discounts.map((d) => [d.name, d.amount.amount])).toEqual([['UK automatic', '10000']])
+    expect((await cartOf(await add(kurta, 1))).discount.amount).toBe('0')
+  })
+
+  it('takes the primary market on the main address: a code for it applies there, a code for the UK does not', async () => {
+    await off()
+    await offer({ name: 'UK 10% off', code: 'UKMAIN', ...forUk })
+    await offer({ name: 'Home 5% off', code: 'HOME5', conditions: [{ operation: 'shipping_country', countries: ['IN'] }], action: { operation: 'order_percentage_discount', percent: 5 } })
+    const token = await add(kurta, 1)
+    const refused = await apply(token, 'UKMAIN')
+    expect([refused.state, refused.cart.codes]).toEqual(['NOT_ELIGIBLE', []])
+    const home = await apply(token, 'HOME5')
+    expect([home.state, home.cart.discount.amount]).toEqual(['APPLIED', '5000'])
+  })
+
+  it('places a UK-addressed order with the discount, the address deciding at placement', async () => {
+    await off()
+    const id = await offer({ name: 'UK 10% off', code: 'UKPLACE', ...forUk })
+    // Placed from the main address, where cash on delivery is offered (#1933): only the address puts it in the UK.
+    const token = await add(kurta, 1)
+    await shop('mutation { setCartContact(email: "sam@example.com") { cart { id } } }', token)
+    await deliverTo(token, 'GB')
+    expect((await apply(token, 'UKPLACE')).state).toBe('APPLIED')
+    await shop('mutation { setShippingOption(option: "flat") { cart { id } } }', token)
+    await shop('mutation { checkout { id } }', token)
+    const placed = (await place(token)).data?.['placeOrder'] as { orderId: string } | null
+    expect(await db.sql`select amount::text as amount, promotion_id from order_adjustment where order_id = ${placed?.orderId ?? ''} and kind = 'discount'`).toEqual([{ amount: '10000', promotion_id: id }])
+  })
+
+  it('never takes another store’s market, for a guest or a signed-in shopper (ACCESS §11)', async () => {
+    await off()
+    await offer({ name: 'UK 10% off', code: 'UKTHEIRS', ...forUk })
+    for (const signedIn of [false, true]) {
+      if (signedIn) await signIn('lee@example.com')
+      try {
+        const r = await onShop(theirUk, async () => apply(await add(kurta, 1), 'UKTHEIRS'))
+        expect({ signedIn, state: r.state, codes: r.cart.codes }).toEqual({ signedIn, state: 'NOT_ELIGIBLE', codes: [] })
+        const here = await onShop(uk, async () => apply(await add(kurta, 1), 'UKTHEIRS'))
+        expect({ signedIn, state: here.state }).toEqual({ signedIn, state: 'APPLIED' })
+      } finally {
+        session = null
+      }
+    }
   })
 })
 

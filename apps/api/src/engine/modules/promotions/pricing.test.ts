@@ -32,7 +32,7 @@ const cart = (offers: PricingOffer[], o: Partial<PricingInput> = {}): PricingInp
   currency: 'INR',
   lines: [line('l1', shirt, 2, 400000n, { collectionIds: [summer], filterValueIds: [linen] }), line('l2', socks, 3, 30000n)],
   shipping: 9900n,
-  shopper: { customerId: null, groupIds: [], firstOrder: false, country: 'IN' },
+  shopper: { customerId: null, groupIds: [], firstOrder: false, country: 'IN', marketCountries: [] },
   local: { day: 5, minutes: 18 * 60 },
   offers,
   language: 'en-IN',
@@ -121,9 +121,19 @@ describe('conditions, all of them, or any of an any_of (fact 2)', () => {
     expect(off(cart([offer(pct, { conditions: [condition({ operation: 'contains_products', minimum: 3, productIds: [shirt] })] })])).total).toBe(0n)
     expect(off(cart([offer(pct, { conditions: [condition({ operation: 'contains_collection', minimum: 2, collectionIds: [summer] })] })])).total).toBe(89000n)
     expect(off(cart([offer(pct, { conditions: [condition({ operation: 'customer_group', groupIds: [vip] })] })])).total).toBe(0n)
-    const member = { customerId: 'c1', groupIds: [vip], firstOrder: true, country: 'IN' }
+    const member = { customerId: 'c1', groupIds: [vip], firstOrder: true, country: 'IN', marketCountries: [] }
     expect(off(cart([offer(pct, { conditions: [condition({ operation: 'customer_group', groupIds: [vip] }), condition({ operation: 'first_order' })] })], { shopper: member })).total).toBe(89000n)
     expect(off(cart([offer(pct, { conditions: [condition({ operation: 'shipping_country', countries: ['US'] })] })])).total).toBe(0n)
+  })
+
+  it('takes the shop’s market for where the order goes until there is an address, then the address alone (#2099)', () => {
+    const uk = [offer(pct, { conditions: [condition({ operation: 'shipping_country', countries: ['GB'] })] })]
+    const at = (country: string | null, marketCountries: string[]) => off(cart(uk, { shopper: { customerId: null, groupIds: [], firstOrder: false, country, marketCountries } })).total
+    expect(at(null, ['GB', 'IE'])).toBe(89000n)
+    expect(at(null, ['IN'])).toBe(0n)
+    expect(at(null, [])).toBe(0n)
+    expect(at('DE', ['GB'])).toBe(0n)
+    expect(at('GB', ['IN'])).toBe(89000n)
   })
 
   it('any_of holds when one of its conditions does; a repeat window in the store’s own time', () => {

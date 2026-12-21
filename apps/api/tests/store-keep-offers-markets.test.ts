@@ -74,7 +74,7 @@ const shop = async (source: string, headers: Record<string, string> = {}) => {
 }
 /** What a cart of one ₹1,000 line is given, with these codes, as checkout prices it. */
 const priced = async (codes: string[]) => {
-  const input = { storeId: t.storeA1, cartId: null, currency: 'INR', codes, customerId: null, country: 'IN', shipping: null, now }
+  const input = { storeId: t.storeA1, cartId: null, currency: 'INR', codes, customerId: null, country: 'IN', marketCountries: [], shipping: null, now }
   const facts = await loadCartOffers(db.sql, input, Promise.resolve([]))
   const line = { key: 'l1', versionId: crypto.randomUUID(), productId: crypto.randomUUID(), quantity: 1, amount: 100000n, extras: 0n, giftCard: false, onSale: false }
   const result = priceCartOffers(facts, { ...input, lines: [line], language: 'en-IN' })
