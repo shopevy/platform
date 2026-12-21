@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { Offer, OfferAction } from '../../api/offers'
 import type { Acting } from '../../api/shell'
+import type { ShippingSettings } from '../../api/shipping'
 import { messages } from '../../messages'
 
 // The offer editor driven as the Owner, a Manager, Staff and a supplier would (FIRST-RELEASE §8, OfferEditor): Save asks
@@ -21,6 +22,8 @@ vi.mock('../../api/collections', async (actual) => ({ ...(await actual<typeof im
 vi.mock('../../api/customers', async (actual) => ({ ...(await actual<typeof import('../../api/customers')>()), loadCustomerGroups: lists.loadCustomerGroups, createGroup: lists.createGroup, findCustomers: lists.findCustomers }))
 vi.mock('../../api/markets', async (actual) => ({ ...(await actual<typeof import('../../api/markets')>()), loadAllMarkets: lists.loadAllMarkets }))
 vi.mock('../../api/products', async (actual) => ({ ...(await actual<typeof import('../../api/products')>()), loadProducts: lists.loadProducts }))
+const ship = vi.hoisted(() => ({ loadShipping: vi.fn() }))
+vi.mock('../../api/shipping', async (actual) => ({ ...(await actual<typeof import('../../api/shipping')>()), ...ship }))
 
 const { OfferEditor } = await import('./OfferEditor')
 
@@ -57,7 +60,8 @@ const show = async (acting: Acting, entry: string, { readOnly = false } = {}) =>
   const create = createRoute({ getParentRoute: () => app, path: '/offers/new', validateSearch: z.looseObject({}), component: OfferEditor })
   const one = createRoute({ getParentRoute: () => app, path: '/offers/$offerId', component: () => <p>the offer</p> })
   const edit = createRoute({ getParentRoute: () => app, path: '/offers/$offerId/edit', component: OfferEditor })
-  const router = createRouter({ routeTree: root.addChildren([app.addChildren([list, create, one, edit])]), history: createMemoryHistory({ initialEntries: [entry] }) })
+  const settings = createRoute({ getParentRoute: () => app, path: '/settings', validateSearch: z.looseObject({}), component: () => null })
+  const router = createRouter({ routeTree: root.addChildren([app.addChildren([list, create, one, edit, settings])]), history: createMemoryHistory({ initialEntries: [entry] }) })
   await act(async () => {
     render(<RouterProvider router={router} />)
   })
@@ -718,5 +722,41 @@ describe('a step offer’s names (#1948)', () => {
       ['VIP 10% off', [{ language: 'hi-IN', name: 'वीआईपी 10% छूट' }]],
       ['VIP 15% off', []],
     ])
+  })
+})
+
+describe('a delivery offer while delivery already costs nothing (#1957)', () => {
+  const rates: ShippingSettings = { revision: 1, savedAt: null, currency: 'INR', courierRate: false, flatRate: true, flatAmount: '0', pickup: false, pickupHours: null, pickupAddress: null, freeMode: 'never', freeThresholdAmount: null, areaMode: 'everywhere', areaFileName: null, areaCount: 0, areaSample: [], ownDelivery: false, dispatchWhen: 'placed', offerMinutes: 5, labelSizes: [], couriers: [] }
+  const shipOwner: Acting = { ...owner, permissions: [...owner.permissions, 'shipping.configure'] }
+  const note = () => screen.queryByText(/already free for every order, so this offer changes nothing/)
+
+  it('warns with a link to Settings › Shipping when every rate is zero, and still saves', async () => {
+    ship.loadShipping.mockResolvedValue(rates)
+    await show(shipOwner, '/offers/new?type=shipping')
+    expect(note()?.textContent).toBe('Your delivery is already free for every order, so this offer changes nothing. Set a delivery price in Settings › Shipping for it to matter.')
+    expect(within(note() as HTMLElement).getByRole('link', { name: 'Settings › Shipping' }).getAttribute('href')).toBe('/settings?tab=shipping')
+    touch()
+    fireEvent.click(saveButton())
+    fireEvent.click(within(dialog()).getByRole('button', { name: words.ask.confirm }))
+    await settle()
+    expect(api.saveOffer).toHaveBeenCalledWith(null, null, expect.objectContaining({ action: expect.objectContaining({ operation: 'free_shipping' }) }))
+  })
+
+  it('says nothing with a flat rate above zero', async () => {
+    ship.loadShipping.mockResolvedValue({ ...rates, flatAmount: '9900' })
+    await show(shipOwner, '/offers/new?type=shipping')
+    expect(ship.loadShipping).toHaveBeenCalled()
+    expect(note()).toBeNull()
+  })
+
+  it('never reads the rates for another kind of offer, nor for a seat without Settings › Shipping', async () => {
+    ship.loadShipping.mockResolvedValue(rates)
+    await show(shipOwner, '/offers/new?type=order')
+    expect(note()).toBeNull()
+    cleanup()
+    sessionStorage.clear()
+    await show(manager, '/offers/new?type=shipping')
+    expect(note()).toBeNull()
+    expect(ship.loadShipping).not.toHaveBeenCalled()
   })
 })

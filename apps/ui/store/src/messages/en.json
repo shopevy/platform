@@ -5781,7 +5781,9 @@
       "readOnlyTitle": "Your store is view-only.",
       "readOnly": "Offers can’t be changed until billing is sorted.",
       "staffTitle": "View only.",
-      "staff": "You can see offers and check a code a customer gives you. Only the owner or a manager can change them."
+      "staff": "You can see offers and check a code a customer gives you. Only the owner or a manager can change them.",
+      "deliveryFree": "Your {ship} is already free for every order, so this offer changes nothing. Set a {ship} price in {settings} for it to matter.",
+      "deliveryFreeLink": "Settings › Shipping"
     },
     "firstTime": {
       "title": "No offers yet",
