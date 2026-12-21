@@ -259,9 +259,11 @@ One-off, done by a person; the repo already names the new zone. The steps of §2
 One-off, done by a person; the repo already names the new hosts (`admin-dev`, `platform-dev`,
 `store-dev`, `hooks-dev` on `shopevy.com`). Workers, Pages projects, R2 buckets, queues and
 Hyperdrive can't be moved between accounts: they are made again on the new one.
-1. On the "Shopevy" account (Workers Paid): `shopevy.com` SSL Full (strict). Before any route
-   lands, check the zone's existing records (`@`, `www`, mail): store-proxy's `*/*` route runs on
-   every **proxied** host of the zone, so a production record there passes through the dev Worker.
+1. On the "Shopevy" account (Workers Paid): `shopevy.com` SSL Full (strict). Before the first dev deploy,
+   add two Workers routes with Worker **None**, `shopevy.com/*` and `www.shopevy.com/*` (zone › Workers
+   Routes): store-proxy's `*/*` must stay to catch partner custom hostnames (SAAS.md §8), and these more
+   specific routes keep the production site out of the dev Worker. Do the same for any other production
+   host the zone serves proxied.
 2. Access (Zero Trust on the account, one-time PIN): Allow `@softobotics.com` on
    `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com`; Bypass on
    `hooks-dev.shopevy.com` and `*-hooks.shopevy.com`. Never `*.shopevy.com`.
