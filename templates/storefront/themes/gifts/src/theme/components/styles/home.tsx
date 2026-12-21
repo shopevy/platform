@@ -14,7 +14,7 @@ const wrapped = clsx(
   'after:absolute after:inset-x-0 after:top-[42%] after:z-1 after:h-4 after:bg-gold',
 )
 // A gift tag: a pointed end with a punched hole.
-const tag = clsx('[clip-path:polygon(16px_0,100%_0,100%_100%,16px_100%,0_50%)]')
+const tag = clsx('[clip-path:polygon(16px_0,100%_0,100%_100%,16px_100%,0_50%)] rtl:[clip-path:polygon(0_0,calc(100%_-_16px)_0,100%_50%,calc(100%_-_16px)_100%,0_100%)]')
 
 export const home = {
   actions: clsx('pt-2 flex flex-wrap items-center gap-3'),

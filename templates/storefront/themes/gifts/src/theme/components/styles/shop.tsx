@@ -4,7 +4,7 @@ import { clsx } from 'clsx'
 const primaryBase = clsx('py-0 px-5.5 border border-accent inline-flex min-h-12 items-center justify-center rounded-button bg-accent text-accent-ink [font-family:inherit] [font-size:inherit] [font-style:inherit] [line-height:inherit] font-semibold no-underline cursor-pointer group-[:nth-child(n)]/shop-noticeActions:[align-self:auto] focus-visible:[outline:2px_solid_var(--color-focus)] focus-visible:outline-offset-[2px]')
 
 export const shop = {
-  badge: clsx('py-1 ps-5 pe-3 absolute top-3 inset-s-3 bg-gold text-gold-ink font-heading text-[14px] italic [clip-path:polygon(10px_0,100%_0,100%_100%,10px_100%,0_50%)]'),
+  badge: clsx('py-1 ps-5 pe-3 absolute top-3 inset-s-3 bg-gold text-gold-ink font-heading text-[14px] italic [clip-path:polygon(10px_0,100%_0,100%_100%,10px_100%,0_50%)] rtl:[clip-path:polygon(0_0,calc(100%_-_10px)_0,100%_50%,calc(100%_-_10px)_100%,0_100%)]'),
   band: clsx('group/shop-band pt-10 pe-4 pb-0 ps-4 flex box-border w-[min(100%,1240px)] flex-col gap-y-4 gap-x-4 mx-auto min-[900px]:pt-14 min-[900px]:pe-8 min-[900px]:pb-0 min-[900px]:ps-8'),
   bandHead: clsx('flex items-baseline justify-between gap-y-3 gap-x-3'),
   card: clsx('flex flex-col gap-y-1.5 gap-x-1.5'),
