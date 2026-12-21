@@ -7,7 +7,7 @@ export const layout = {
   about: clsx('flex min-w-0 flex-col gap-y-1.5 gap-x-1.5 col-[1_/_-1] min-[900px]:col-[auto]'),
   bar: clsx('relative flex box-border w-[min(100%,1320px)] min-h-16 flex-wrap items-stretch gap-x-2 mx-auto pe-4 min-[900px]:min-h-20 min-[900px]:flex-nowrap min-[900px]:gap-x-8 min-[900px]:pe-10'),
   base: clsx('pt-4.5 mt-7 me-auto mb-0 ms-auto border-t border-t-footer-line flex box-border w-[min(100%,1208px)] flex-wrap items-center justify-between gap-y-3 gap-x-3 text-footer-muted'),
-  brand: clsx('min-w-0 flex-[1_1_0] overflow-hidden flex items-center ps-4 pe-12 bg-bg text-espresso font-heading text-[24px] min-[900px]:text-[30px] font-[var(--brand-weight)] leading-[1] no-underline text-ellipsis whitespace-nowrap [clip-path:polygon(0_0,100%_0,calc(100%_-_26px)_100%,0_100%)] focus-visible:[outline:2px_solid_var(--color-header-ink)] focus-visible:outline-offset-[-4px] min-[900px]:flex-[0_1_auto] min-[900px]:ps-10 min-[900px]:pe-16'),
+  brand: clsx('min-w-0 flex-[1_1_0] overflow-hidden flex items-center ps-4 pe-12 bg-bg text-espresso font-heading text-[24px] min-[900px]:text-[30px] font-[var(--brand-weight)] leading-[1] no-underline text-ellipsis whitespace-nowrap [clip-path:polygon(0_0,100%_0,calc(100%_-_26px)_100%,0_100%)] rtl:[clip-path:polygon(0_0,100%_0,100%_100%,26px_100%)] focus-visible:[outline:2px_solid_var(--color-header-ink)] focus-visible:outline-offset-[-4px] min-[900px]:flex-[0_1_auto] min-[900px]:ps-10 min-[900px]:pe-16'),
   columns: clsx('grid box-border w-[min(100%,1208px)] gap-y-7 gap-x-5 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] mx-auto min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]'),
   consent: clsx('block'),
   contact: clsx('m-0 wrap-anywhere'),
