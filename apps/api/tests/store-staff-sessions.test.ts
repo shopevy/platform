@@ -182,7 +182,7 @@ describe('the blocked list (ACCESS.md §8.1)', () => {
   const blocked = (kind: 'impersonation') => fields().filter(({ field }) => field.extensions.access?.blockedFor?.includes(kind)).map(({ field }) => field.name).sort()
   const signIn = ['changeEmail', 'changePassword', 'regenerateBackupCodes', 'setSecondFactor', 'signOutOtherSessions']
   // Where the shoppers' money is paid out (USERS-AND-DOMAINS §4.2).
-  const payouts = ['connectGateway', 'connectStripe', 'finishStripeConnect']
+  const payouts = ['connectFastrr', 'connectGateway', 'connectStripe', 'finishStripeConnect']
   // Staff set a store up with everything else (ACCESS.md §8.1, #1344).
   it('declares only the user’s sign-in and sessions, the payment gateways and the store switch', () => {
     expect(blocked('impersonation')).toEqual([...signIn, ...payouts, 'switchStore'].sort())
