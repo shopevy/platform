@@ -989,7 +989,7 @@ failed; a live hostname can become expiring or broken if its records change.
    [../storefront/LIVE-SHOP.md](../storefront/LIVE-SHOP.md) §6, [../storefront/PREVIEW.md](../storefront/PREVIEW.md) §2).
    `SHOP_DOMAIN` replaces `PREVIEW_DOMAIN`: `my-store.one` in prod, `my-shop.dev` in dev,
    `my-store.localhost` locally. `storefront.preview_key` is read for a while longer (#746 drops it).
-   **By hand, once per zone:** dev, zone `my-shop.dev` in the DripFunnel-Dev account, a proxied
+   **By hand, once per zone:** dev, zone `my-shop.dev` in the Shopevy account, a proxied
    `*.my-shop.dev` record, and the route `*.my-shop.dev/*` on the dev store-proxy; prod, zone
    `my-store.one` in the main account, a proxied `*.my-store.one` record and the route
    `*.my-store.one/*` on the prod store-proxy (#816, #428). Each zone's Logpush

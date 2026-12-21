@@ -224,7 +224,7 @@ outbox rows ─▶ Queues ───────────▶ ┘   shop · hoo
 
 - **Environments**: local, feature (per `#<issue>/feature/<short-name>` branch), dev,
   production. Each has its own Worker, Pages deploys, R2 buckets, Queues and **database**: a PlanetScale database on dev and production, a Neon branch for a feature environment.
-  Feature environments live in a separate Cloudflare account and Neon project, on
+  Feature environments live in the same Cloudflare account as dev and production (#2107) and a separate Neon project, on
   `shopevy.com` ([code/FEATURE-ENVIRONMENTS.md](code/FEATURE-ENVIRONMENTS.md)).
 - **Local**: `wrangler dev` for the API Worker with Hyperdrive pointed at the **local
   Postgres** (the local-databases-only rule), `vite dev` for the SPAs, Miniflare for R2,
@@ -241,7 +241,7 @@ outbox rows ─▶ Queues ───────────▶ ┘   shop · hoo
   the three SPAs, each deploying only when its own files or `apps/ui/shared/` change. Hosts
   `store-dev.shopevy.com`, `platform-dev.shopevy.com`, `admin-dev.shopevy.com` and
   `hooks-dev.shopevy.com` (decided 2026-10-01; moved from `dripfunnel.ai` to `actuateminds.com` 2026-10-26, to `dripfunnel.dev` 2026-11-12, #1441, then to `shopevy.com` 2026-12-21, #2107): dev runs on
-  the "Shopevy" Cloudflare account, which holds `shopevy.com`, not the production zone `dripfunnel.ai`.
+  the "Shopevy" Cloudflare account, the same account as production, on `shopevy.com`; production's own hosts are on `dripfunnel.ai`.
   `www.shopevy.com` is a production portal host on that same zone, so dev's hosts end in `-dev`
   and Access names dev's and feature hosts, never `*.shopevy.com`: it allows `@softobotics.com`
   on `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com`,

@@ -20,7 +20,7 @@ Last updated: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.
 | Decision | Rejected | Why |
 |---|---|---|
 | **An environment only for `#<issue>/feature/<short-name>` branches**, which [WORKFLOW.md](WORKFLOW.md) §2 reserves for **new feature development**. Tasks (`#<issue>/task/…`) and bugs (`#<issue>/bug/…`) run the gates only | A preview for every pull request (the earlier ARCHITECTURE §6 plan) | Fewer environments and lower cost; only a new feature needs clicking through before it merges |
-| **A separate Cloudflare account ("Shopevy") holds every feature environment**, with the `shopevy.com` zone | The production account | Cloudflare tokens can't be narrowed to certain Workers or projects. On the production account, code from any feature branch would run with a token that can change production. A separate account also gives feature environments their own 25 Hyperdrive slots |
+| **One Cloudflare account ("Shopevy") holds production, dev and every feature environment**, kept apart by hostname on the `shopevy.com` zone (decided 2026-12-21, Kshitij, #2107) | A separate dev account ("DripFunnel Dev" until 2026-12-21) | One account to run. The accepted cost: Cloudflare tokens can't be narrowed to certain Workers or projects, so the dev and feature tokens can change production's Workers and Pages too, and code on a feature branch runs with that token. Keep each token to the permissions below and each GitHub environment to its branches. Feature environments share the account's 25 Hyperdrive slots with dev and production |
 | **A separate Neon project (`dripfunnel-dev`)**; each environment is a branch of its default branch (`production`), which holds seeded dummy data. It held the dev database until 2026-10-31 and is kept, frozen at that day's data, as every feature environment's starting copy (#1071) | Branching production; an empty database each time | No real personal data ever reaches a feature environment. A key scoped to that project can't reach production |
 | **Same shape as production**: three Cloudflare Pages projects for the SPAs, and one Worker serving `/api/*` on each SPA's hostname plus the hooks host | One Worker serving the SPAs as static assets | Feature environments exercise the production setup. This includes the unverified "Worker route on a Pages custom hostname" check in [../ARCHITECTURE.md](../ARCHITECTURE.md) §2, which the first deploy answers |
 | **Flat hostnames on a dev domain**: `<slug>-store.shopevy.com` and so on | Nested names (`admin.<slug>.dev…`); the production domain | Cloudflare's free certificate covers one level below the zone. Test cookies, email and search engines stay off the production domain |
@@ -87,18 +87,18 @@ removal starts only once this workflow is merged to `main`.
 
 ## 4. One-time setup
 
-1. **Cloudflare dev account.**
-   1. Create a Cloudflare account "Shopevy" on Workers Paid.
+1. **Cloudflare account** ("Shopevy", shared with production).
+   1. Use the "Shopevy" account on Workers Paid.
    2. Add the `shopevy.com` zone to it. If the zone is in another account now, remove it
       there first; Cloudflare may assign new nameservers, so update them at the registrar.
    3. Set SSL to Full (strict).
-2. **Cloudflare API token** (dev account only). Give it these permissions:
+2. **Cloudflare API token** (Shopevy account). Give it these permissions:
    - *Account*: Workers Scripts Edit, Cloudflare Pages Edit, Hyperdrive Edit;
    - *Zone `shopevy.com`*: Zone Read, DNS Edit, Workers Routes Edit.
 
    Add more permissions as resources are added (Queues Edit, Workers R2 Storage Edit,
    Workers KV Storage Edit).
-3. **Cloudflare Access** (Zero Trust on the dev account; login method: one-time PIN):
+3. **Cloudflare Access** (Zero Trust on the Shopevy account; login method: one-time PIN):
    1. Self-hosted application on **`*-admin.shopevy.com`**, **`*-platform.shopevy.com`** and **`*-store.shopevy.com`**
       (plus dev's `admin-dev`, `platform-dev`, `store-dev`), never `*.shopevy.com`, which would also lock
       the production `www.shopevy.com`, with an **Allow** policy for emails
@@ -125,7 +125,7 @@ removal starts only once this workflow is merged to `main`.
    - Deployment branches: `main` (for delete and nightly runs) and the pattern
      `#*/feature/*`.
    - Secrets: `CLOUDFLARE_API_TOKEN`, `NEON_API_KEY`.
-   - Variables: `CLOUDFLARE_ACCOUNT_ID` (dev account), `FEATURE_ZONE_ID` (`shopevy.com`),
+   - Variables: `CLOUDFLARE_ACCOUNT_ID` (Shopevy account), `FEATURE_ZONE_ID` (`shopevy.com`),
      `FEATURE_DOMAIN` = `shopevy.com`, `NEON_PROJECT_ID` (`dripfunnel-dev`).
 6. Merge the workflow to `main`, then push a `#<issue>/feature/<short-name>` branch.
 
@@ -138,7 +138,7 @@ relying on them.
 
 | Limit | Value | Effect |
 |---|---|---|
-| Hyperdrive configs per account (Paid) | 25 | **At most about 25 feature environments at once** in the dev account. The 26th deploy fails at "Pages projects, Hyperdrive, Worker config" until one is removed |
+| Hyperdrive configs per account (Paid) | 25 | **At most about 25 feature environments at once** in the Shopevy account, fewer the more dev and production use. The 26th deploy fails at "Pages projects, Hyperdrive, Worker config" until one is removed |
 | Custom domains per Pages project | 100 on Free, 250 on Pro | One domain per environment in each project |
 | Pages branch alias length | 28 characters | The slug is at most 20 |
 | Pages projects per account | 100 | Three are used, shared by every environment |

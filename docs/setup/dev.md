@@ -20,7 +20,7 @@ Feature environments (one per `feature` branch) are a separate setup:
 
 | Part | Dev |
 |---|---|
-| Cloudflare account | "Shopevy", the same account as feature environments |
+| Cloudflare account | "Shopevy", shared with feature environments and production (#2107) |
 | Zone | `shopevy.com` |
 | API Worker | `dripfunnel-api-dev` (`wrangler.jsonc` › `env.dev`) |
 | Hosts | `admin-dev.shopevy.com`, `platform-dev.shopevy.com`, `store-dev.shopevy.com` (each `/api/*` routes to the Worker), `hooks-dev.shopevy.com` (the Worker's own custom domain) |
@@ -54,7 +54,7 @@ checked off.
 
 ### 2.1 Cloudflare account, zone and Access
 
-1. Create the dev account, add `shopevy.com`, set SSL to Full (strict), and create the two
+1. On the Shopevy account, use `shopevy.com`, set SSL to Full (strict), and create the two
    Access applications: [FEATURE-ENVIRONMENTS.md §4](../code/FEATURE-ENVIRONMENTS.md) steps 1
    and 3. Dev and feature environments share all of this.
 2. Check that the Access applications cover `admin`, `platform` and `store`, and
@@ -63,7 +63,7 @@ checked off.
 
 ### 2.2 Cloudflare API token for deploys
 
-1. Cloudflare › My Profile › API Tokens › *Create token* › custom token, on the **dev account
+1. Cloudflare › My Profile › API Tokens › *Create token* › custom token, on the **Shopevy account
    only**.
 2. Permissions: *Account*: Workers Scripts Edit, Cloudflare Pages Edit, Hyperdrive Edit,
    Workers R2 Storage Edit and Queues Edit; *Zone
@@ -116,7 +116,7 @@ on 2026-10-31 with `pg_dump` and `pg_restore`; how, and the checks it passed, ar
    `wrangler.jsonc`; its free tier is 5,000 unique transformations a month).
    Create the bucket before adding the binding, or the deploy fails.
 
-3. **Outbox queue** (#479): `wrangler queues create dripfunnel-outbox-wake-dev` on the dev account (the deploy token needs *Queues: Edit*, §2.2), then deploy. `env.dev` binds it as `OUTBOX_WAKE` and consumes it. Create the queue first: a binding to a missing queue fails the deploy. Once deployed, if a send fails the every-minute cron delivers.
+3. **Outbox queue** (#479): `wrangler queues create dripfunnel-outbox-wake-dev` on the Shopevy account (the deploy token needs *Queues: Edit*, §2.2), then deploy. `env.dev` binds it as `OUTBOX_WAKE` and consumes it. Create the queue first: a binding to a missing queue fails the deploy. Once deployed, if a send fails the every-minute cron delivers.
 
 ### 2.5 GitHub environment `dev`
 
@@ -135,7 +135,7 @@ Repository › Settings › Environments › *New environment* › `dev`:
 
    | Name | Value |
    |---|---|
-   | `CLOUDFLARE_ACCOUNT_ID` | the dev account's id (dashboard › account overview) |
+   | `CLOUDFLARE_ACCOUNT_ID` | the Shopevy account's id (dashboard › account overview) |
    | `ALLOWED_MIGRATION_HOST` | the hostname in `DEV_DATABASE_URL` |
    | `ALLOWED_TEST_HOST` | the hostname in `TEST_DATABASE_URL`; it must differ from the one above |
 
@@ -151,7 +151,7 @@ Once the three Pages projects exist, attach `store-dev`, `platform-dev` and `adm
 them and create their DNS records:
 
 ```bash
-CLOUDFLARE_API_TOKEN=<token from §2.2> CLOUDFLARE_ACCOUNT_ID=<dev account id> \
+CLOUDFLARE_API_TOKEN=<token from §2.2> CLOUDFLARE_ACCOUNT_ID=<Shopevy account id> \
 DEV_ZONE_ID=<shopevy.com zone id> DEV_DOMAIN=shopevy.com \
 pnpm --filter ./apps/api dev-env:attach
 ```
@@ -164,7 +164,7 @@ The Store strand needs these before its cards can run against real services. Eac
 by a person (the account's owner signs the terms); the cards build against local adapters until
 then. Where each value is kept is THIRD-PARTY-ACCESS §8.
 
-1. **Cloudflare, buckets** (dev account): create `storefront-sites-dev` (private), `storefront-assets-dev` and
+1. **Cloudflare, buckets** (Shopevy account): create `storefront-sites-dev` (private), `storefront-assets-dev` and
    `storefront-drafts-dev` (private) (names decided on #317). Make `storefront-assets-dev` public only through its custom
    domain `sf-assets.my-shop.dev` (R2 › the bucket › Settings › Custom Domains; keep the r2.dev address off), give it a CORS
    rule allowing `GET` from any origin (the storefront's module scripts load cross-origin), add a Cache Rule on the
@@ -273,7 +273,9 @@ Hyperdrive can't be moved between accounts: they are made again on the new one.
 4. Make again on this account: Hyperdrive (§2.4; its new id goes in `env.dev`), the R2 buckets
    and the outbox queue (§2.4, §2.8), then move `my-shop.dev` here (remove it from the old
    account, re-add it, update the registrar's nameservers if they change).
-5. Run **dev** (§2.6), then `dev-env:attach` with `DEV_DOMAIN=shopevy.com` (§2.7), then the
+5. First delete the old account's `dripfunnel-*-dev` and `dripfunnel-feature-*` Pages projects: `*.pages.dev`
+   names are global, and store-proxy's `PAGES_HOST` expects `dripfunnel-store-dev.pages.dev` exactly.
+   Then run **dev** (§2.6), then `dev-env:attach` with `DEV_DOMAIN=shopevy.com` (§2.7), then the
    Worker's values (§3: the hosts, `EDGE_ZONE`, `CF_SAAS_ZONE_ID`, `CF_CACHE_PURGE_TOKEN`).
 6. Create proxied `portal.edge` and `shops.edge` records on `shopevy.com`, set the fallback origin
    to `portal.edge.shopevy.com` (SSL/TLS › Custom Hostnames), then reset the dev domain rows.
@@ -374,7 +376,7 @@ spent support link's "Back to the partner console" points at production's partne
 
 ## 6. Checklist
 
-- [ ] Cloudflare dev account, `shopevy.com`, SSL Full (strict), Access applications (§2.1)
+- [ ] Cloudflare Shopevy account, `shopevy.com`, SSL Full (strict), Access applications (§2.1)
 - [ ] Deploy token (§2.2)
 - [x] PlanetScale database, migration and app roles; Neon test branch; three connection strings (§2.3)
 - [ ] Hyperdrive id in `env.dev` (§2.4)
