@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { AgeBoxScope } from '../../sealed/ageBox'
 import { setProblemReporter, shopProblemReporter } from '../../sealed/report'
 import type { ShopClient } from '../api/client'
@@ -43,7 +43,8 @@ export const StorefrontProvider = ({ value, address = '/', children }: { value: 
     setProblemReporter(shopProblemReporter(value.client))
     return () => setProblemReporter(null)
   }, [value.client])
-  useEffect(() => {
+  // Before the first paint, so a right-to-left shop never shows left to right first (N17).
+  useLayoutEffect(() => {
     document.documentElement.lang = value.locale
     document.documentElement.dir = textDirection(value.locale)
   }, [value.locale])
