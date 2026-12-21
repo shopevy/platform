@@ -156,7 +156,7 @@ promotions tests before relying on it.
    | Buys from this collection | `contains_collection` | Engine provides (§5.4, §5.10) | Fact 5. |
    | First order only | `first_order` | `(release: decide)` | PLATFORM-PROMPT §3.3, §5.10. |
    | Specific customers | `specific_customers` | `(release: decide)` | PLATFORM-PROMPT §3.3. Replaces the first platform's "hidden group" workaround. **Wanted**, with a customer picker (decided 2026-10-05 on #337). |
-   | Shipping country / region | `shipping_country` | `(release: decide)` | PLATFORM-PROMPT §5.10. |
+   | Shipping country / region | `shipping_country` | `(release: decide)` | PLATFORM-PROMPT §5.10. Until the cart has a delivery address, its country is taken from the market whose shop the shopper is on (the primary market on the main address), for codes and automatic offers alike; once there is an address, its country alone decides (#2099). |
 
    Also engine requirements, all `(release: decide)`: a minimum *quantity* across the whole
    cart, payment method, "not already on sale", signed-in customers only, a **maximum**
