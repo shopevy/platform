@@ -202,17 +202,21 @@ const isKind = (value: string): value is ProductKind => (productKinds as readonl
 const gramsPer: Record<Units, number> = { metric: 1000, imperial: 453.59237 }
 const mmPer: Record<Units, number> = { metric: 10, imperial: 25.4 }
 
-// A decimal typed with a point or a comma, whatever the shopper's locale writes.
-const decimal = (text: string, places: number): number | null => {
+// Pounds take 2 so that every weight typed comes back the same from whole grams (#1992).
+const weightPlaces: Record<Units, number> = { metric: 3, imperial: 2 }
+
+// A decimal typed with a point or a comma, whatever the shopper's locale writes; any number of places when none is given.
+const decimal = (text: string, places?: number): number | null => {
   const t = text.trim().replace(',', '.')
-  return new RegExp(`^\\d{1,4}(\\.\\d{1,${places}})?$`).test(t) ? Number(t) : null
+  return new RegExp(`^\\d{1,4}(\\.\\d{1,${places ?? ''}})?$`).test(t) ? Number(t) : null
 }
 
 /** Grams from the weight as typed: kilograms, or pounds for an imperial store; nothing for an empty field. */
-export const gramsOf = (text: string, units: Units = 'metric'): number | null | 'invalid' => {
+export const gramsOf = (text: string, units: Units = 'metric'): number | null | 'invalid' | 'decimals' => {
   if (text.trim() === '') return null
-  const n = decimal(text, 3)
-  return n === null ? 'invalid' : Math.round(n * gramsPer[units])
+  const n = decimal(text, weightPlaces[units])
+  if (n !== null) return Math.round(n * gramsPer[units])
+  return units === 'imperial' && decimal(text) !== null ? 'decimals' : 'invalid'
 }
 
 /** "25 × 20 × 3" in centimetres, or inches for an imperial store, to millimetres each side. */
@@ -226,7 +230,7 @@ export const boxOf = (text: string, units: Units = 'metric'): [number, number, n
 
 const trimmed = (n: number, places: number) => String(Number(n.toFixed(places)))
 
-const weightText = (grams: number | null, units: Units) => (grams === null ? '' : trimmed(grams / gramsPer[units], 3))
+export const weightText = (grams: number | null, units: Units): string => (grams === null ? '' : trimmed(grams / gramsPer[units], weightPlaces[units]))
 
 const boxText = (v: { lengthMm: number | null; widthMm: number | null; heightMm: number | null } | undefined, units: Units) =>
   v && v.lengthMm !== null && v.widthMm !== null && v.heightMm !== null ? [v.lengthMm, v.widthMm, v.heightMm].map((mm) => trimmed(mm / mmPer[units], 1)).join(' × ') : ''
@@ -415,7 +419,7 @@ export const problemsOf = (draft: Draft, currency: string): DraftProblem[] => {
   // Choices changed since the versions were made: "Update versions" first, as the prototype asks.
   if (live.length > 0 && (live.some((v) => v.choices.length !== draft.options.length) || newVersionCount(draft) > 0)) problems.push('versions')
   if (combinationsOf(draft.options).length > maxVersions) problems.push('tooMany')
-  if (gramsOf(draft.weight, draft.units) === 'invalid') problems.push('weight')
+  if (typeof gramsOf(draft.weight, draft.units) === 'string') problems.push('weight')
   if (boxOf(draft.box, draft.units) === 'invalid') problems.push('box')
   if (draft.kind === 'physical' && !hsCodeOk(draft.hsCode)) problems.push('hsCode')
   if (draft.kind === 'physical' && live.some((v) => Object.values(draft.stock[keyOf(v.choices)] ?? {}).some((t) => quantityOf(t) === 'invalid'))) problems.push('stock')

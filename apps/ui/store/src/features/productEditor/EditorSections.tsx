@@ -71,7 +71,7 @@ export const EditorSections = ({ draft, update, disabled, problems, taxClasses, 
       {draft.kind === 'physical' && (
         <Section title={words.sections.ship} summary={shipSummary} open={!!open['ship'] || shipProblem} onToggle={toggle('ship')} problem={shipProblem}>
           <div className="df-editor-grid">
-            <Field label={words.sections.weight} hint={units.weight} problem={problems.includes('weight') ? fill(words.sections.weightInvalid, { example: units.weightPlaceholder }) : null}>
+            <Field label={words.sections.weight} hint={units.weight} problem={problems.includes('weight') ? fill(grams === 'decimals' ? words.sections.weightPounds : words.sections.weightInvalid, { example: units.weightPlaceholder }) : null}>
               {(id, d) => <input id={id} inputMode="decimal" placeholder={varies('weight') ?? units.weightPlaceholder} value={draft.weight} readOnly={disabled} aria-describedby={d} aria-invalid={d !== undefined} onChange={(e) => setShipping('weight', e.target.value)} />}
             </Field>
             <Field label={words.sections.box} hint={units.box} problem={problems.includes('box') || boxOf(draft.box, draft.units) === 'invalid' ? fill(words.sections.boxInvalid, { example: units.boxPlaceholder }) : null}>
