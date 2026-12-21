@@ -84,6 +84,8 @@ export interface StoreContext extends Record<string, unknown> {
   mapFrame?: (storeId: string) => Promise<string | null>
   /** Signs the 10-minute links to shoppers' files on orders (#1369); null where CREDENTIALS_KEK isn't set. */
   uploadLinks?: LinkSigner | null
+  /** Signs the shop's invoice links (engine/modules/invoices) for the order page (#1951); null where it can't. */
+  invoiceLinks?: LinkSigner | null
   now: () => Date
 }
 
