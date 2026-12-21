@@ -176,10 +176,16 @@ export const selectOwnNewStore = async (tx: ScopedSql, partnerId: string, userId
 
 // SAAS.md §5 step 1, inside provisioning's one transaction.
 
-export const insertSignupUser = async (tx: ScopedSql, u: { partnerId: string; email: string; name: string; passwordHash: string | null; phone: string | null; now: Date }): Promise<string> => {
+export interface ProvenPhone {
+  number: string
+  channel: 'whatsapp' | 'sms'
+}
+
+/** `phone` is the number sign-up's code proved, and the channel that code went by. */
+export const insertSignupUser = async (tx: ScopedSql, u: { partnerId: string; email: string; name: string; passwordHash: string | null; phone: ProvenPhone | null; now: Date }): Promise<string> => {
   const [row] = await tx<{ id: string }[]>`
-    insert into "user" (partner_id, email, name, status, password_hash, phone, email_verified_at, password_changed_at)
-    values (${u.partnerId}, ${u.email}, ${u.name}, 'active', ${u.passwordHash}, ${u.phone}, ${u.now}, ${u.passwordHash === null ? null : u.now}) returning id
+    insert into "user" (partner_id, email, name, status, password_hash, phone, phone_verified_at, phone_verified_channel, email_verified_at, password_changed_at)
+    values (${u.partnerId}, ${u.email}, ${u.name}, 'active', ${u.passwordHash}, ${u.phone?.number ?? null}, ${u.phone ? u.now : null}, ${u.phone?.channel ?? null}, ${u.now}, ${u.passwordHash === null ? null : u.now}) returning id
   `
   if (!row) throw new Error('user: insert returned no row')
   return row.id

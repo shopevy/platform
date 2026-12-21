@@ -139,6 +139,8 @@ export interface StoreNote {
 
 export interface Store extends StoreRow {
   country: string | null
+  // The Owner's number; `verifiedBy` is null when nothing proved it (ACCESS.md §4).
+  ownerPhone: { number: string; verifiedBy: 'whatsapp' | 'sms' | null } | null
   history: readonly StoreHistoryEntry[]
   // People only: staff never see a store's catalogue or orders here (decided on #34).
   counts: { owners: number; managers: number; staff: number; suppliers: number }
@@ -270,6 +272,7 @@ const storePermission = z
 const storeSchema = z.object({
   ...rowFields,
   country: z.string().nullable(),
+  ownerPhone: z.object({ number: z.string(), verifiedBy: z.enum(['whatsapp', 'sms']).nullable() }).nullable(),
   history: z.array(z.object({ at: isoString, action: z.string(), by: z.string().nullable(), note: z.string().nullable() })),
   counts: z.object({ owners: z.number().int(), managers: z.number().int(), staff: z.number().int(), suppliers: z.number().int() }),
   site: z.object({ version: z.string().nullable(), repo: z.string().nullable(), lastBuildAt: isoString.nullable(), lastPublishAt: isoString.nullable() }),
@@ -317,7 +320,7 @@ const storesQuery = `query Stores($filter: StoreFilter, $after: String, $before:
 const storeQuery = `query Store($id: ID!) {
   store(id: $id) {
     ${rowSelection}
-    country history { at action by note }
+    country ownerPhone { number verifiedBy } history { at action by note }
     counts { owners managers staff suppliers }
     site { version repo lastBuildAt lastPublishAt }
     provisioning { error }

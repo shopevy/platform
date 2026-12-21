@@ -990,6 +990,13 @@
       "code": "Code",
       "partner": "Partner",
       "owner": "Owner",
+      "mobile": "Owner’s mobile",
+      "noMobile": "None",
+      "verifiedBy": {
+        "whatsapp": "Verified by WhatsApp",
+        "sms": "Verified by SMS"
+      },
+      "noVerification": "No verification on record",
       "country": "Country",
       "created": "Created",
       "planStatus": "Plan and status",
