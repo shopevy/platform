@@ -61,7 +61,7 @@ const shopevySite = 'https://www.shopevy.com/in/'
 export const PoweredBy = ({ brand, t, className }: Styled & { brand: string | null; t: Translate }) =>
   brand === 'Shopevy' ? (
     <Sealed part="powered" className={className}>
-      <a part="line" href={shopevySite} target="_blank" rel="noopener">
+      <a part="line" href={shopevySite} target="_blank" rel="noreferrer noopener">
         <ShopevyMark />
         {t('powered.by', { brand })}
       </a>

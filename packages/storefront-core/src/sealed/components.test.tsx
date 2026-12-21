@@ -98,7 +98,7 @@ describe('sealed components', () => {
   it('link "Powered by Shopevy" to Shopevy’s site in a new tab', () => {
     const line = rootOf(hostIn(render(<PoweredBy brand="Shopevy" t={t} />).container))?.querySelector('a[part=line]')
     expect(line?.getAttribute('href')).toBe('https://www.shopevy.com/in/')
-    expect([line?.getAttribute('target'), line?.getAttribute('rel')]).toEqual(['_blank', 'noopener'])
+    expect([line?.getAttribute('target'), line?.getAttribute('rel')]).toEqual(['_blank', 'noreferrer noopener'])
   })
 
   it('draw no Shopevy mark or link beside another brand', () => {
