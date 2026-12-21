@@ -210,8 +210,7 @@ export const sentence = (offer: Pick<Offer, 'action' | 'conditions' | 'trigger' 
   parts.push(offer.endsAt ? fill(s.ends, { day: dayText(offer.endsAt, timeZone) }) : s.noEnd)
   if (offer.perCustomerLimit) parts.push(offer.perCustomerLimit === 1 ? s.oncePerCustomer : fill(s.timesPerCustomer, { count: String(offer.perCustomerLimit) }))
   if (offer.totalUsesLimit) parts.push(fill(s.firstUses, { count: formatCount(offer.totalUsesLimit) }))
-  const kinds = (['product', 'order', 'shipping'] as const).filter((k) => !offer.combines[k]).map((k) => (k === 'shipping' ? region.ship : s.kinds[k]))
-  if (kinds.length === 3) parts.push(s.combinesNothing)
-  else if (kinds.length) parts.push(fill(s.combinesNot, { kinds: formatList(kinds) }))
+  const kinds = (['product', 'order', 'shipping'] as const).filter((k) => offer.combines[k]).map((k) => fill(s.kinds[k], { ship: region.ship }))
+  parts.push(kinds.length === 0 ? s.combinesNothing : kinds.length === 1 ? fill(s.combinesOnly, { kind: kinds[0] ?? '' }) : fill(s.combinesWith, { kinds: formatList(kinds) }))
   return parts.join(words.joiner)
 }
