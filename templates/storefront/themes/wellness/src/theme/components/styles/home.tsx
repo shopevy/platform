@@ -21,7 +21,7 @@ export const home = {
   cell: clsx('min-w-0'),
   collection: clsx('min-w-0'),
   collectionArrow: clsx('inline-flex w-10 h-10 shrink-0 items-center justify-center rounded-full bg-soft text-accent group-hover/coll:bg-accent group-hover/coll:text-accent-ink'),
-  collectionLink: clsx('group/coll flex items-center gap-x-4 p-3 pr-4 rounded-card bg-surface text-ink no-underline hover:[box-shadow:0_10px_30px_var(--color-tone-1f2b24-10)]', focus),
+  collectionLink: clsx('group/coll flex items-center gap-x-4 p-3 pe-4 rounded-card bg-surface text-ink no-underline hover:[box-shadow:0_10px_30px_var(--color-tone-1f2b24-10)]', focus),
   collectionName: clsx('flex-1 font-heading text-[20px] leading-[1.2] wrap-anywhere min-[900px]:text-[22px]'),
   collectionPicture: clsx('relative block w-20 h-20 shrink-0 overflow-hidden rounded-[20px] [background:var(--picture-alt)] min-[900px]:w-24 min-[900px]:h-24'),
   collections: clsx('p-0 m-0 grid list-none gap-3 min-[900px]:grid-cols-[repeat(2,minmax(0,1fr))] min-[900px]:gap-4'),
@@ -59,5 +59,5 @@ export const home = {
   signup: clsx('py-14 px-6 flex flex-col items-center gap-y-4 rounded-card bg-tint text-center min-[900px]:py-20'),
   signupBody: clsx('m-0 max-w-[50ch] text-ink-soft text-[16px] leading-[1.65]'),
   signupTitle: clsx(headingBase, 'text-[30px] leading-[1.1] min-[900px]:text-[42px]'),
-  sticker: clsx('absolute -bottom-5 left-4 m-0 inline-flex w-28 h-28 items-center justify-center rounded-full bg-accent text-accent-ink text-center font-heading text-[16px] leading-[1.15] [transform:rotate(-10deg)] [box-shadow:0_10px_24px_var(--color-tone-1f2b24-10)] min-[900px]:-left-8 min-[900px]:w-32 min-[900px]:h-32 min-[900px]:text-[18px]'),
+  sticker: clsx('absolute -bottom-5 inset-s-4 m-0 inline-flex w-28 h-28 items-center justify-center rounded-full bg-accent text-accent-ink text-center font-heading text-[16px] leading-[1.15] [transform:rotate(-10deg)] [box-shadow:0_10px_24px_var(--color-tone-1f2b24-10)] min-[900px]:-inset-s-8 min-[900px]:w-32 min-[900px]:h-32 min-[900px]:text-[18px]'),
 }

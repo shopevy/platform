@@ -30,8 +30,8 @@ export const story = {
   link: clsx('text-ink font-semibold underline', focus),
   table: clsx('m-0 grid'),
   question: clsx(
-    'p-0 border-0 flex w-full min-h-11 items-center justify-between gap-y-3 gap-x-3 bg-transparent text-ink [font:inherit] font-semibold text-left cursor-pointer',
-    "after:content-[''] after:w-2 after:h-2 after:flex-none after:border-r-2 after:border-b-2 after:border-current after:rotate-45 aria-expanded:after:-rotate-[135deg]",
+    'p-0 border-0 flex w-full min-h-11 items-center justify-between gap-y-3 gap-x-3 bg-transparent text-ink [font:inherit] font-semibold text-start cursor-pointer',
+    "after:content-[''] after:w-2 after:h-2 after:flex-none after:border-e-2 after:border-b-2 after:border-current after:rotate-45 aria-expanded:after:-rotate-[135deg]",
     focus,
   ),
   answer: clsx('max-w-[60ch] pb-3.5 text-ink-soft wrap-anywhere [&[hidden]]:hidden'),
