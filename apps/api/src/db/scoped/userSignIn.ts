@@ -70,11 +70,14 @@ export const recordUserWrongCode = async (tx: ScopedSql, userId: string, max: nu
   return !row || row.locked ? { triesLeft: 0, locked: true } : { triesLeft: max - row.failed_code_count, locked: false }
 }
 
-/** Enrolment's end: the method, its secret or number, and the start of a fresh count. */
+/** Enrolment's end: the method, its secret or number, and the start of a fresh count. A number given was just proven by its code. */
 export const setUserSecondFactor = async (tx: ScopedSql, userId: string, method: 'app' | 'sms', secretEnc: string | null, phone: string | null, step: number | null, now: Date): Promise<void> => {
+  const provenBy = phone === null ? null : ((await selectLastCodeSent(tx, userId, 'enrol_phone'))?.channel ?? null)
   await tx`
     update "user" set two_factor_method = ${method}, two_factor_enrolled_at = ${now},
       two_factor_secret_enc = ${method === 'app' ? secretEnc : null}, phone = coalesce(${phone}, phone),
+      phone_verified_at = ${provenBy === null ? tx`phone_verified_at` : tx`${now}`},
+      phone_verified_channel = coalesce(${provenBy}, phone_verified_channel),
       last_code_step = ${step}, failed_code_count = 0, locked_until = null, last_sign_in_at = ${now}
     where id = ${userId}
   `

@@ -1,7 +1,7 @@
 import type { ProvisioningStep } from '#db/schema/saas'
 import type { ScopedSql } from '#db/scoped/index'
 import { insertNewSubscription, insertPartnerStore, lockPartnerStores } from '#db/scoped/partnerCreateStore'
-import { finishJob, insertActiveOwnerMembership, insertRunningJob, insertSignupUser, moveJobTo, selectSignupPlan, storeCodeTaken, storeSlugTaken } from '#db/scoped/signup'
+import { finishJob, insertActiveOwnerMembership, insertRunningJob, insertSignupUser, moveJobTo, selectSignupPlan, storeCodeTaken, storeSlugTaken, type ProvenPhone } from '#db/scoped/signup'
 import { addMonth } from '#saas/partnerStores/create'
 import { stepsFor } from './stuck'
 
@@ -11,7 +11,7 @@ import { stepsFor } from './stuck'
 export interface ProvisionInput {
   partnerId: string
   /** A new account from sign-up, or a signed-in person's own for their next store (#1136). */
-  owner: { name: string; email: string; passwordHash: string | null; phone: string | null } | { userId: string }
+  owner: { name: string; email: string; passwordHash: string | null; phone: ProvenPhone | null } | { userId: string }
   store: { name: string; code: string; country: string; currency: string }
 }
 

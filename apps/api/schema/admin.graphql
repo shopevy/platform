@@ -1033,6 +1033,7 @@ type Store {
   name: String
   notes: [StoreNote!]
   owner: StoreOwner
+  ownerPhone: StoreOwnerPhone
   partner: Ref
   plan: StorePlan
   provisioning: StoreProvisioning
@@ -1236,6 +1237,11 @@ type StoreNote {
 type StoreOwner {
   email: String
   name: String
+}
+
+type StoreOwnerPhone {
+  number: String
+  verifiedBy: String
 }
 
 type StorePage {

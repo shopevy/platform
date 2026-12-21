@@ -28,7 +28,13 @@ export const selectProfile = async (tx: ScopedSql, userId: string, now: Date): P
   )[0] ?? null
 
 export const updateProfileDetails = async (tx: ScopedSql, userId: string, d: { name: string; phone: string | null }): Promise<void> => {
-  await tx`update "user" set name = ${d.name}, phone = ${d.phone} where id = ${userId}`
+  // A number typed here is unproven, so a change clears how the old one was verified (migration 0459).
+  await tx`
+    update "user" set name = ${d.name}, phone = ${d.phone},
+      phone_verified_at = case when phone is not distinct from ${d.phone} then phone_verified_at end,
+      phone_verified_channel = case when phone is not distinct from ${d.phone} then phone_verified_channel end
+    where id = ${userId}
+  `
 }
 
 /** Light or dark only, so a theme click never writes back a name or number read earlier. */
