@@ -39,6 +39,14 @@ export type UpgradeNote = z.infer<typeof upgradeNoteSchema>
  * "Releases"); a release with no entry needs no codemod.
  */
 export const coreUpgradeNotes: readonly UpgradeNote[] = [
+  // #2113: 4.1.2 ships #2115's link on the sealed "Powered by Shopevy" line, from `main`.
+  {
+    version: '4.1.2',
+    kind: 'patch',
+    security: false,
+    notes: 'The sealed "Powered by Shopevy" line links to https://www.shopevy.com/in/ in a new tab, looking as before (underlined on hover). It is sealed, so no theme changes.',
+    codemods: [],
+  },
   // #2049: 4.1.1 ships #2041's stored picture sizes, #2012's Shiprocket Checkout and a useLoadOnScroll fix, from `main`.
   {
     version: '4.1.1',
