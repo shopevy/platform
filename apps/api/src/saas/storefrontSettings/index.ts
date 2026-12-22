@@ -65,7 +65,7 @@ export const createStorefrontSettingsService = ({ sql, context, actor, activity,
     }
   }
 
-  const viewOf = (row: BrandRow): BrandView => ({ ...row, ready: row.shop_name.trim() !== '' && row.saved })
+  const viewOf = (row: BrandRow): BrandView => ({ ...row, ready: row.shop_name.trim() !== '' && (row.saved || row.logo_skipped) })
 
   const brandIn = async (tx: ScopedSql): Promise<BrandView> => {
     const row = await selectBrand(tx, storeId)
