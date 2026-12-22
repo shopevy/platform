@@ -19,7 +19,8 @@
     },
     // Partner portal hosts arrive here through Cloudflare for SaaS (SAAS.md §8); `*/*` catches
     // them, and the Worker passes every host of our own zone straight through. On shopevy.com, production's hosts
-    // (www, mystore, apex) are kept out by Worker-less routes in the dashboard (docs/setup/dev.md §2.11 step 1).
+    // (www, mystore, apex) and dev's database tunnel are kept out by Worker-less routes, which dev.yml checks before
+    // deploying this (docs/setup/dev.md §2.11 step 1).
     "dev": {
       "name": "dripfunnel-store-proxy-dev",
       "vars": { "OWN_ZONE": "shopevy.com", "PAGES_HOST": "dripfunnel-store-dev.pages.dev", "SHOP_DOMAIN": "my-shop.dev" },

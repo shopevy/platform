@@ -213,6 +213,25 @@ jobs:
           env-name: dev
           message: ${{ github.sha }}
 
+      # The proxy's `*/*` shares shopevy.com with production: refuse to deploy it unless the Worker-less routes that
+      # keep production's hosts and dev's database tunnel out of it exist (docs/setup/dev.md §2.11 step 1).
+      - name: Production hosts kept off the dev proxy
+        if: steps.changed.outputs.proxy == 'true'
+        run: |
+          set -euo pipefail
+          api() { curl -fsS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$1"; }
+          zone="$(api 'zones?name=shopevy.com' | jq -r '.result[0].id // empty')"
+          [ -n "$zone" ] || { echo "Zone shopevy.com not found with this token." >&2; exit 1; }
+          bare="$(api "zones/$zone/workers/routes" | jq -r '.result[] | select((.script // "") == "") | .pattern')"
+          missing=0
+          for pattern in 'shopevy.com/*' 'www.shopevy.com/*' 'mystore.shopevy.com/*' 'db-dev.shopevy.com/*'; do
+            if ! grep -qxF "$pattern" <<< "$bare"; then
+              echo "Missing Worker-less route $pattern on shopevy.com." >&2
+              missing=1
+            fi
+          done
+          exit "$missing"
+
       # After the API Worker: the proxy's service binding needs `dripfunnel-api-dev` to exist.
       # It holds the zone's `*/*` route for partner portal hosts (SAAS.md §8).
       - name: Store proxy Worker

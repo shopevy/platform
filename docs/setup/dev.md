@@ -281,7 +281,8 @@ Hyperdrive can't be moved between accounts: they are made again on the new one.
    add four Workers routes with Worker **None**, `shopevy.com/*`, `www.shopevy.com/*`, `mystore.shopevy.com/*` and
    `db-dev.shopevy.com/*` (zone › Workers Routes): store-proxy's `*/*` must stay to catch partner custom hostnames
    (SAAS.md §8), and these more specific routes keep the production site and portal, and the dev database's tunnel
-   (§2.3), out of the dev Worker. Do the same for any other production host the zone serves proxied.
+   (§2.3), out of the dev Worker. Do the same for any other production host the zone serves proxied. `dev.yml` refuses
+   to deploy the store proxy while any of the four is missing.
 2. Access (Zero Trust on the account, one-time PIN): Allow `@softobotics.com` on
    `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com`; Bypass on
    `hooks-dev.shopevy.com` and `*-hooks.shopevy.com`. Never `*.shopevy.com`.
