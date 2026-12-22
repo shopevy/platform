@@ -4,8 +4,8 @@ The whole Shopevy platform in one repo: one API Worker (`apps/api`: the commerce
 the Store, Platform, Admin and Shop APIs (and the proposed Delivery API), webhooks and background jobs on Queues, Workflows and
 Cron), three static SPAs on Cloudflare Pages in `apps/ui/` (`store` for merchants and
 vendors, `platform` for Partners, `admin` for Shopevy staff), the one published package (`storefront-core`) and
-the storefront template every store's own repo is created from. Postgres on PlanetScale (feature environments and CI tests on Neon) via
-Hyperdrive; files on R2.
+the storefront template every store's own repo is created from. Postgres on PlanetScale (dev on Softobotics' server dbpg01;
+feature environments and CI tests on Neon) via Hyperdrive; files on R2.
 
 **Status: skeleton.** The apps, `apps/ui/shared/`, `storefront-core` and the template build and pass
 every gate; no database, business logic or features yet.
@@ -182,7 +182,9 @@ Run the gates before reporting a change as done.
    and pull request title starts with `#<issue> `, the issue must exist, and nothing is ever
    committed on or pushed to `main` or `dev`. Without an issue number, ask for one.
 3. **Local databases only.** Nothing in development points at `dbpg01.softobotics.org`
-   (dev or prod) until the user says otherwise.
+   until the user says otherwise. Exception: the dev environment's own database is `shopevy` on
+   dbpg01, reached only by its Hyperdrive and `dev.yml` (docs/setup/dev.md §2.3); local work and
+   tests never use it.
    Exception: the merchant mobile app's `dev` profile targets `store-dev.shopevy.com` (mobile-app/merchant/CONFIGURATION.md §2).
 4. **Report what is true.** Say which commands you ran and what they returned. Compiling is
    not verification. If a check fails, say so; never weaken, skip or delete a test to make

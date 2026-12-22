@@ -131,7 +131,7 @@
       // Stated per environment, as the deployed config: entryOf trusts that no workers.dev or preview name reaches this Worker.
       "workers_dev": false,
       "preview_urls": false,
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "c3b583f2cfbf4cf4a11268fc78d6bb7a" }],
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "ac4a57e99b0344ec830a86c7f61df978" }],
       "r2_buckets": [
         { "binding": "ASSETS", "bucket_name": "dripfunnel-assets-dev" },
         // The buckets must exist first: a binding to a missing bucket fails the deploy (docs/setup/dev.md §2.8 item 1).

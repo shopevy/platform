@@ -7,7 +7,7 @@ redeploys. How to set it up once, how values get onto it, and how to deploy and 
 > dev environment on `shopevy.com`, which needs the org's accounts. Everything runs on your machine with
 > [local.md](local.md).
 
-Last updated: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-12-06 (a pointer to local.md for contributors outside Shopevy). Before: 2026-12-03 (#1869: `PUBLISH_CHECKS=off` still refuses a build that wrote no site, §3). Before: 2026-11-25 (#1719: `UNSPLASH_ACCESS_KEY`, and `unsplash` in `AI_PHOTO_SOURCES`, §3). Before: 2026-11-18 (#1563: the DesignRun Workflow `dripfunnel-design-run-dev`, created by the first deploy, §2.8). Before: 2026-11-17 (#1543: Shopevy's test SMS and WhatsApp accounts are entered in the admin console and enabled per partner; the `MSG91_*`, `TWILIO_*`, `SNS_*` and `SMS_ROUTE_*` Worker values are gone, §2.8 item 6, §3, §6). Before: 2026-11-17 (#1542: partners' own SMS accounts send with no Shopevy SMS values, §6). Before: 2026-11-16 (#1018: a partner's own SMS account is entered in the console's SMS panel, §2.8 item 6). Before: 2026-11-16 (#1017 part 2: AWS SNS and the SMS routes, §2.8 item 6, §3, §6). Before: 2026-11-16 (#1017: Shopevy's own test SMS accounts are Worker values, §2.8 item 6, §3, §6). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`, §2.9 restored and §2.10 added). Before: 2026-11-06 (#1308: `AI_PHOTO_SOURCES` sets the AI's photo sources as named, §3). Before: 2026-11-05 (#1301: `RELAY_KEY`, §3). Before: 2026-11-05 (#1244: `AI_PHOTOS` on by default and `AI_PHOTO_SOURCES` only Openverse and Commons, §3). Before: 2026-11-02 (#1169: the asset host's Cache Rule, §2.8 item 1). Before: 2026-11-02 (#1164: `PUBLISH_CHECKS`, §3, §4). Before: 2026-11-02 (#1002: `CODE_CHECK` skips text codes only, §3). Before: 2026-11-01 (#1112: `VITE_PLATFORM_URL`, §3). Before: 2026-10-31 (#1071: the dev database on PlanetScale, §1, §2.3, §2.4). Before: 2026-10-21 (#428: `shops.edge` in the `EDGE_ZONE` row). Before: 2026-10-20 (#809: the asset host is `sf-assets.my-shop.dev`, §2.8 item 1). Before: 2026-10-18 (#790: the dev studio's image and the `GHCR_PULL_TOKEN` org secret, §2.8 items 3 and 4). Before: 2026-10-17 (the `templates` workflow uploads the dev templates, §2.8). Before: 2026-10-15 (#744: `SHOP_DOMAIN` `my-shop.dev` replaces the preview domain, §2.8 items 2 and 8). Before: 2026-10-14 (#733: Workers Logs on, invocation logs and traces off, §4). Before: 2026-10-14 (#730: the dev storefront buckets, Workflows and studio Durable Objects bound, the one-off template upload, §2.8). Before: 2026-10-12 (#638: the studio cap is the `STUDIO_MAX_RUNNING` variable; the `STUDIO_CAPACITY` binding keeps its name). Before: 2026-10-11 (#317: the storefront buckets' names and bindings, the asset host, `CF_CACHE_PURGE_TOKEN` read; #518: `PREVIEW_DOMAIN` read). Before: 2026-10-09 (#520: storefront setup: `webpreview.store`, R2 upload credential, the App's permissions; #493: the merchant mobile app's `dev` profile).
+Last updated: 2026-12-23 (#2107: the dev database on dbpg01, through a Cloudflare Tunnel behind Access, §1, §2.3–§2.5, §2.11). Before: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-12-06 (a pointer to local.md for contributors outside Shopevy). Before: 2026-12-03 (#1869: `PUBLISH_CHECKS=off` still refuses a build that wrote no site, §3). Before: 2026-11-25 (#1719: `UNSPLASH_ACCESS_KEY`, and `unsplash` in `AI_PHOTO_SOURCES`, §3). Before: 2026-11-18 (#1563: the DesignRun Workflow `dripfunnel-design-run-dev`, created by the first deploy, §2.8). Before: 2026-11-17 (#1543: Shopevy's test SMS and WhatsApp accounts are entered in the admin console and enabled per partner; the `MSG91_*`, `TWILIO_*`, `SNS_*` and `SMS_ROUTE_*` Worker values are gone, §2.8 item 6, §3, §6). Before: 2026-11-17 (#1542: partners' own SMS accounts send with no Shopevy SMS values, §6). Before: 2026-11-16 (#1018: a partner's own SMS account is entered in the console's SMS panel, §2.8 item 6). Before: 2026-11-16 (#1017 part 2: AWS SNS and the SMS routes, §2.8 item 6, §3, §6). Before: 2026-11-16 (#1017: Shopevy's own test SMS accounts are Worker values, §2.8 item 6, §3, §6). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`, §2.9 restored and §2.10 added). Before: 2026-11-06 (#1308: `AI_PHOTO_SOURCES` sets the AI's photo sources as named, §3). Before: 2026-11-05 (#1301: `RELAY_KEY`, §3). Before: 2026-11-05 (#1244: `AI_PHOTOS` on by default and `AI_PHOTO_SOURCES` only Openverse and Commons, §3). Before: 2026-11-02 (#1169: the asset host's Cache Rule, §2.8 item 1). Before: 2026-11-02 (#1164: `PUBLISH_CHECKS`, §3, §4). Before: 2026-11-02 (#1002: `CODE_CHECK` skips text codes only, §3). Before: 2026-11-01 (#1112: `VITE_PLATFORM_URL`, §3). Before: 2026-10-31 (#1071: the dev database on PlanetScale, §1, §2.3, §2.4). Before: 2026-10-21 (#428: `shops.edge` in the `EDGE_ZONE` row). Before: 2026-10-20 (#809: the asset host is `sf-assets.my-shop.dev`, §2.8 item 1). Before: 2026-10-18 (#790: the dev studio's image and the `GHCR_PULL_TOKEN` org secret, §2.8 items 3 and 4). Before: 2026-10-17 (the `templates` workflow uploads the dev templates, §2.8). Before: 2026-10-15 (#744: `SHOP_DOMAIN` `my-shop.dev` replaces the preview domain, §2.8 items 2 and 8). Before: 2026-10-14 (#733: Workers Logs on, invocation logs and traces off, §4). Before: 2026-10-14 (#730: the dev storefront buckets, Workflows and studio Durable Objects bound, the one-off template upload, §2.8). Before: 2026-10-12 (#638: the studio cap is the `STUDIO_MAX_RUNNING` variable; the `STUDIO_CAPACITY` binding keeps its name). Before: 2026-10-11 (#317: the storefront buckets' names and bindings, the asset host, `CF_CACHE_PURGE_TOKEN` read; #518: `PREVIEW_DOMAIN` read). Before: 2026-10-09 (#520: storefront setup: `webpreview.store`, R2 upload credential, the App's permissions; #493: the merchant mobile app's `dev` profile).
 
 Why dev looks the way it does is decided in [ARCHITECTURE.md §6](../ARCHITECTURE.md). What
 each value is for and how to make it is in [THIRD-PARTY-ACCESS.md §8](../code/THIRD-PARTY-ACCESS.md).
@@ -25,7 +25,7 @@ Feature environments (one per `feature` branch) are a separate setup:
 | API Worker | `dripfunnel-api-dev` (`wrangler.jsonc` › `env.dev`) |
 | Hosts | `admin-dev.shopevy.com`, `platform-dev.shopevy.com`, `store-dev.shopevy.com` (each `/api/*` routes to the Worker), `hooks-dev.shopevy.com` (the Worker's own custom domain) |
 | Consoles | Pages projects `dripfunnel-admin-dev`, `dripfunnel-platform-dev`, `dripfunnel-store-dev` |
-| Database | PlanetScale Postgres `dripfunnel-dev` (Mumbai, AWS `ap-south-1`), database `dripfunnel`, through Hyperdrive; on Neon until 2026-10-31 (#1071) |
+| Database | Postgres 18 on Softobotics' own server dbpg01 (container `pgserver18`, `10.7.1.4:5433`, VPN only), database `shopevy`, reached through a Cloudflare Tunnel behind Access and Hyperdrive (#2107); on PlanetScale until the switch-over (#1071), on Neon before 2026-10-31 |
 | Gate | Cloudflare Access: `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com` allow `@softobotics.com` (never `*.shopevy.com`: `www` and `mystore` are production); `hooks-dev.shopevy.com` and `*-hooks.shopevy.com` are bypassed so providers' test webhooks arrive |
 | Merchant mobile app | Its `dev` profile points at `store-dev.shopevy.com` ([mobile-app/merchant/CONFIGURATION.md §2](../mobile-app/merchant/CONFIGURATION.md), #493); the Access gate above refuses the app's API calls until its own card solves that |
 | Deploys | `.github/workflows/dev.yml`, on every push to `dev`, or by hand |
@@ -39,18 +39,19 @@ What one run of `dev.yml` does, in order:
    and different.
 3. **Gates:** `build typecheck lint test`, against the disposable **test** branch
    (`TEST_DATABASE_URL`), never the dev database.
-4. **Migrations:** against the persistent dev database (`DEV_DATABASE_URL`), over PlanetScale's
-   direct connection.
-5. **Consoles:** deploys each console that changed to its Pages project. A missing project is
+4. **Database tunnel:** opens `db-dev.shopevy.com` on `127.0.0.1:15433` with the `github-db-dev`
+   service token (§2.3). Only after the gates, so they can't reach the dev database.
+5. **Migrations:** against the persistent dev database (`DEV_DATABASE_URL`), through that tunnel.
+6. **Consoles:** deploys each console that changed to its Pages project. A missing project is
    created on the first deploy.
-6. **API Worker:** `wrangler deploy --env dev`, if the API changed.
+7. **API Worker:** `wrangler deploy --env dev`, if the API changed.
 
 ---
 
 ## 2. One-time setup
 
-Done once, by whoever holds the Cloudflare, PlanetScale, Neon and GitHub admin rights. Each step can be
-checked off.
+Done once, by whoever holds the Cloudflare, Neon and GitHub admin rights, with dbpg01's
+administrator for §2.3. Each step can be checked off.
 
 ### 2.1 Cloudflare account, zone and Access
 
@@ -70,45 +71,61 @@ checked off.
    `shopevy.com`*: Zone Read, DNS Edit, Workers Routes Edit.
 3. Copy it once. It goes into the GitHub `dev` environment (§2.5).
 
-### 2.3 PlanetScale (the dev database) and Neon (the CI test branch)
+### 2.3 dbpg01 (the dev database), its tunnel, and Neon (the CI test branch)
 
-The dev database moved from Neon's `DripFunnel-Dev` project (branch `production`) to PlanetScale
-on 2026-10-31 with `pg_dump` and `pg_restore`; how, and the checks it passed, are on #1071.
+The dev database moves from PlanetScale (#1071) to Softobotics' own server with `pg_dump` and
+`pg_restore` (#2107). Production stays on PlanetScale. dbpg01 is reachable only over the office VPN,
+so Cloudflare and GitHub reach it through a Cloudflare Tunnel that only Access service tokens pass.
 
-1. In PlanetScale, a Postgres **18** database `dripfunnel-dev`, region Mumbai (AWS `ap-south-1`),
-   PS-10, single node. Create its **default role** (*Connect* › default role); it sets up the
-   roles below and nothing else, never the Worker.
-2. As that default role (it has `CREATEROLE` and `BYPASSRLS`), the **migration role** and the
-   database. The role keeps its Neon name, because a dump names its owners:
+1. **The server** (its administrator): Postgres **18** in the container `pgserver18` on `sbdbpg01`,
+   published on `10.7.1.4:5433`, with SSL on. Its certificate is self-signed (`CN=sbdbpg01`, valid to
+   **2027-12-22**); renewing it means uploading the new one as in §2.4 item 1. A daily `pg_dump` of
+   `shopevy`, kept off the server, replaces PlanetScale's backups. The other Postgres on port 5432 is
+   not this one.
+2. **The migration role and the database**, as the server's superuser. The role keeps its Neon name,
+   because a dump names its owners:
    ```sql
    create role neondb_owner login password '<password>' createrole bypassrls;
-   grant neondb_owner to current_user;
-   create database dripfunnel owner neondb_owner;
+   create database shopevy owner neondb_owner;
    ```
-   It owns the schema and runs migrations: `CREATEROLE` and `BYPASSRLS` because migrations
-   create the request roles ([api/README.md §7](../api/README.md)).
-3. As `neondb_owner` in `dripfunnel`, the **app role**, what the Worker connects as, **without**
-   `BYPASSRLS`: `create role app_login login password '<password>'`. Once the migrations have
-   created the request roles, `grant app_request, app_system, app_platform, app_partner,
-   app_supplier, app_shop, app_rider to app_login` ([DATA-MODEL.md §5.3](../api/DATA-MODEL.md)).
-4. A login connects as `<role>.<branch id>` (PlanetScale routes by the suffix; the branch id
-   follows `postgres.` in the default role's username), on the **direct** port 5432:
-   - `neondb_owner.<branch id>`, database `dripfunnel`, `?sslmode=verify-full` → `DEV_DATABASE_URL`;
-   - `app_login.<branch id>`, database `dripfunnel` → Hyperdrive (§2.4).
-5. CI tests stay on a disposable **Neon** branch: the gates migrate and write to it freely.
-   Its string → `TEST_DATABASE_URL`.
-6. Note the two hostnames, from `DEV_DATABASE_URL` and `TEST_DATABASE_URL`. They become
-   `ALLOWED_MIGRATION_HOST` and `ALLOWED_TEST_HOST`.
+   Then, in `shopevy`, `create extension if not exists pg_trgm schema public`. It owns the schema
+   and runs migrations: `CREATEROLE` and `BYPASSRLS` because migrations create the request roles
+   ([api/README.md §7](../api/README.md)).
+3. **The app role**, what the Worker connects as, created **as `neondb_owner`** (so its grants match)
+   and **without** `BYPASSRLS`: `create role app_login login password '<password>'`. Once the
+   migrations or the restore have created the request roles, `grant app_request, app_system,
+   app_platform, app_partner, app_supplier, app_shop, app_rider to app_login`
+   ([DATA-MODEL.md §5.3](../api/DATA-MODEL.md)).
+4. **The data**: restore a `pg_dump -Fc` of the previous dev database as `neondb_owner` into the
+   empty `shopevy`, keeping owners and grants, then compare the table, policy and migration counts
+   with the source. Redo it on the switch-over day into a freshly recreated `shopevy`.
+5. **The tunnel** (Cloudflare › Networking › Tunnels): `dbpg01-dev`, run by the container
+   `cloudflared-dev` (`--restart unless-stopped`) on the server `cloudflare-setup` (`10.7.2.16`). Its
+   one route publishes `db-dev.shopevy.com` → `tcp://10.7.1.4:5433`. `pg_hba.conf` lets only that
+   server in, encrypted: `hostssl shopevy app_login,neondb_owner 10.7.2.16/32 scram-sha-256`.
+6. **Access** (Zero Trust › Access controls): the self-hosted application `db-dev` on
+   `db-dev.shopevy.com`, with one policy, `service tokens only` (**Service Auth**, never Allow),
+   including the two non-expiring service tokens `hyperdrive-db-dev` (§2.4) and `github-db-dev`
+   (`dev.yml`'s tunnel, §2.5). The zone keeps a Worker-less route `db-dev.shopevy.com/*` (§2.11), or
+   the store-proxy's `*/*` would take the tunnel's requests.
+7. CI tests stay on a disposable **Neon** branch: the gates migrate and write to it freely.
+   Its string → `TEST_DATABASE_URL`, its hostname → `ALLOWED_TEST_HOST`.
 
 ### 2.4 Hyperdrive, R2 and the outbox queue
 
-1. **Hyperdrive** already exists: its id is in `wrangler.jsonc` › `env.dev` › `hyperdrive`. To
-   make it again:
+1. **Hyperdrive** `shopevy-dev-db` already exists: its id is in `wrangler.jsonc` › `env.dev` ›
+   `hyperdrive`. It reaches dbpg01 through the tunnel (§2.3) and trusts only the server's own
+   certificate, uploaded as a CA. To make it again:
    ```bash
-   wrangler hyperdrive create dripfunnel-dev --connection-string="<app_login's string, §2.3>" --origin-connection-limit=15
+   wrangler cert upload certificate-authority --ca-cert pg18-primary-server.crt --name dbpg01-dev-ca
+   wrangler hyperdrive create shopevy-dev-db --host db-dev.shopevy.com --user app_login \
+     --password "<app_login's password>" --database shopevy \
+     --access-client-id "<hyperdrive-db-dev's id>" --access-client-secret "<its secret>" \
+     --ca-certificate-id "<the CA's id>" --sslmode verify-ca
    ```
-   Then put the new id in `env.dev`, in a pull request. The limit stays under the cluster's
-   direct connections (*Direct: x/N* on PlanetScale's dashboard); Hyperdrive's own default is 60.
+   Then put the new id in `env.dev`, in a pull request. `verify-ca`, not `verify-full`: the
+   certificate names `sbdbpg01`, not the tunnel's host. A creation that fails names the broken link:
+   401 is the service token, 502 the tunnel's route or the server's firewall.
 2. **R2**: `wrangler r2 bucket create dripfunnel-assets-dev`, then add
    `"r2_buckets": [{ "binding": "ASSETS", "bucket_name": "dripfunnel-assets-dev" }]` to
    `env.dev`. **Done** (2026-10-07): bucket created and bound. Raster brand files are served as
@@ -128,7 +145,8 @@ Repository › Settings › Environments › *New environment* › `dev`:
    | Name | Value |
    |---|---|
    | `CLOUDFLARE_API_TOKEN` | the token from §2.2 |
-   | `DEV_DATABASE_URL` | the migration role's direct string (§2.3) |
+   | `DEV_DATABASE_URL` | `postgres://neondb_owner:<password>@127.0.0.1:15433/shopevy?sslmode=require`: the migration role, through the workflow's tunnel (§1 step 4). `require`, because the certificate can't name `127.0.0.1` |
+   | `DEV_DB_ACCESS_CLIENT_ID`, `DEV_DB_ACCESS_CLIENT_SECRET` | the `github-db-dev` service token (§2.3 step 6) |
    | `TEST_DATABASE_URL` | the test branch's string (§2.3) |
 
 3. **Variables:**
@@ -136,7 +154,7 @@ Repository › Settings › Environments › *New environment* › `dev`:
    | Name | Value |
    |---|---|
    | `CLOUDFLARE_ACCOUNT_ID` | the Shopevy account's id (dashboard › account overview) |
-   | `ALLOWED_MIGRATION_HOST` | the hostname in `DEV_DATABASE_URL` |
+   | `ALLOWED_MIGRATION_HOST` | `127.0.0.1`. The host guard always allows a loopback host, so on dev this only keeps the guard rails' check that it differs from the test host; the tunnel opening after the gates is what keeps them off the dev database |
    | `ALLOWED_TEST_HOST` | the hostname in `TEST_DATABASE_URL`; it must differ from the one above |
 
 ### 2.6 First deploy
@@ -260,19 +278,20 @@ One-off, done by a person; the repo already names the new hosts (`admin-dev`, `p
 `store-dev`, `hooks-dev` on `shopevy.com`). Workers, Pages projects, R2 buckets, queues and
 Hyperdrive can't be moved between accounts: they are made again on the new one.
 1. On the "Shopevy" account (Workers Paid): `shopevy.com` SSL Full (strict). Before the first dev deploy,
-   add three Workers routes with Worker **None**, `shopevy.com/*`, `www.shopevy.com/*` and `mystore.shopevy.com/*` (zone › Workers
-   Routes): store-proxy's `*/*` must stay to catch partner custom hostnames (SAAS.md §8), and these more
-   specific routes keep the production site and portal out of the dev Worker. Do the same for any other production
-   host the zone serves proxied.
+   add four Workers routes with Worker **None**, `shopevy.com/*`, `www.shopevy.com/*`, `mystore.shopevy.com/*` and
+   `db-dev.shopevy.com/*` (zone › Workers Routes): store-proxy's `*/*` must stay to catch partner custom hostnames
+   (SAAS.md §8), and these more specific routes keep the production site and portal, and the dev database's tunnel
+   (§2.3), out of the dev Worker. Do the same for any other production host the zone serves proxied.
 2. Access (Zero Trust on the account, one-time PIN): Allow `@softobotics.com` on
    `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com`; Bypass on
    `hooks-dev.shopevy.com` and `*-hooks.shopevy.com`. Never `*.shopevy.com`.
 3. A new deploy token on this account (§2.2, zone `shopevy.com`), and the feature one
    (FEATURE-ENVIRONMENTS.md §4). Put them in the GitHub `dev` and `feature` environments with
    the new `CLOUDFLARE_ACCOUNT_ID`, `FEATURE_DOMAIN=shopevy.com` and `FEATURE_ZONE_ID`.
-4. Make again on this account: Hyperdrive (§2.4; its new id goes in `env.dev`), the R2 buckets
-   and the outbox queue (§2.4, §2.8), then move `my-shop.dev` here (remove it from the old
-   account, re-add it, update the registrar's nameservers if they change).
+4. Make again on this account: the database's tunnel and Access (§2.3), Hyperdrive (§2.4; its new
+   id is in `env.dev`), the R2 buckets and the outbox queue (§2.4, §2.8). Move `my-shop.dev` here
+   with Registrar's *Move to another Cloudflare account*, once the Shopevy account has added it as a
+   site with only `*.my-shop.dev` (the old account's routes and R2 custom domain removed first).
 5. First delete the old account's `dripfunnel-*-dev` and `dripfunnel-feature-*` Pages projects: `*.pages.dev`
    names are global, and store-proxy's `PAGES_HOST` expects `dripfunnel-store-dev.pages.dev` exactly.
    Then run **dev** (§2.6), then `dev-env:attach` with `DEV_DOMAIN=shopevy.com` (§2.7), then the
@@ -378,8 +397,10 @@ spent support link's "Back to the partner console" points at production's partne
 
 - [ ] Cloudflare Shopevy account, `shopevy.com`, SSL Full (strict), Access applications (§2.1)
 - [ ] Deploy token (§2.2)
-- [x] PlanetScale database, migration and app roles; Neon test branch; three connection strings (§2.3)
-- [ ] Hyperdrive id in `env.dev` (§2.4)
+- [x] dbpg01's `shopevy` database, migration and app roles, tunnel `dbpg01-dev`, Access application `db-dev` and its two service tokens (§2.3)
+- [ ] The dev data restored on dbpg01 on the switch-over day, and its daily backup (§2.3 items 1 and 4)
+- [x] Hyperdrive `shopevy-dev-db` and its id in `env.dev` (§2.4)
+- [ ] GitHub `dev` secrets `DEV_DATABASE_URL`, `DEV_DB_ACCESS_CLIENT_ID`, `DEV_DB_ACCESS_CLIENT_SECRET` and the variable `ALLOWED_MIGRATION_HOST` = `127.0.0.1` (§2.5)
 - [x] R2 bucket `dripfunnel-assets-dev` and binding (§2.4)
 - [x] Queue `dripfunnel-outbox-wake-dev`, created 2026-10-08, and *Queues: Edit* on the deploy token (§2.4, §2.2); the first deploy shows whether the token has it
 - [ ] `CODE_CHECK` = `0` on the Worker (§3): any text code is accepted, email codes are still checked
