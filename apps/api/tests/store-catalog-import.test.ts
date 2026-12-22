@@ -29,7 +29,7 @@ const user = async (partnerId: string, email: string, name: string) =>
 
 const subscribe = async (storeId: string, partnerId: string) => {
   const [plan] = await db.sql<{ id: string }[]>`insert into plan (partner_id, name, status) values (${partnerId}, ${`Plan ${storeId.slice(0, 6)}`}, 'live') returning id`
-  await db.sql`insert into plan_entitlement (plan_id, partner_id, version, key, amount) values (${plan?.id ?? ''}, ${partnerId}, 1, 'products', 50)`
+  await db.sql`insert into plan_entitlement (plan_id, partner_id, version, key, amount) values (${plan?.id ?? ''}, ${partnerId}, 1, 'products', 50), (${plan?.id ?? ''}, ${partnerId}, 1, 'photos_per_product', 2147483647)`
   await db.sql`insert into plan_entitlement (plan_id, partner_id, version, key, enabled) values (${plan?.id ?? ''}, ${partnerId}, 1, 'import_spreadsheet', true)`
   await db.sql`update store set plan_id = ${plan?.id ?? ''}, pricing_currency = 'INR' where id = ${storeId}`
   await db.sql`delete from store_subscription where store_id = ${storeId}`
@@ -645,6 +645,22 @@ describe('a supplier’s import', () => {
       expect(run.alts).toEqual(names(upTo(20)))
       expect(run.problems).toEqual([[22, 'TOO_MANY_PHOTOS']])
       expect(run.job?.problemsCsv).toContain('the first 20 that download')
+    })
+
+    it('takes only as many as the plan’s Photos per product, and lists the first one left out (#1961)', async () => {
+      const setLimit = (amount: number) => db.sql`update plan_entitlement set amount = ${amount} where key = 'photos_per_product' and plan_id = (select plan_id from store where id = ${t.storeA1})`
+      await setLimit(3)
+      try {
+        const run = await photoRun('plan-three', 5, [])
+        expect(run.alts).toEqual(names(upTo(3)))
+        expect(run.problems).toEqual([[5, 'PHOTO_LIMIT']])
+        expect(run.job?.problemsCsv).toContain('This store takes fewer photos per product')
+        const spare = await photoRun('plan-three-spare', 5, [1])
+        expect(spare.alts).toEqual(names([0, 3, 2]))
+        expect(spare.problems).toEqual([[3, 'PHOTO_UNAVAILABLE'], [6, 'PHOTO_LIMIT']])
+      } finally {
+        await setLimit(2147483647)
+      }
     })
 
     it('replaces several failures with the spares in the file’s order, never going past 20', async () => {

@@ -369,6 +369,7 @@ type CatalogueSettings {
   badges: [Badge!]
   features: [CatalogueFeature!]
   mainLanguage: String
+  photosPerProduct: Int
   pricingCurrency: String
   translationLanguages: [String!]
   unitSystem: String

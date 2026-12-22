@@ -33,6 +33,7 @@ const keys = ['sizeCharts', 'specs', 'highlights', 'faqs', 'badges', 'related', 
 const basics = (on: string[], notInPlan: string[] = []): ProductBasics => ({
   pricingCurrency: 'INR',
   unitSystem: 'metric',
+  photosPerProduct: 20,
   mainLanguage: 'en-IN',
   translationLanguages: [],
   features: keys.map((key) => ({ key, enabled: on.includes(key), inPlan: !notInPlan.includes(key) })),

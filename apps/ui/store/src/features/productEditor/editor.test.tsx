@@ -91,7 +91,7 @@ const field = (label: string) => screen.getByLabelText(label) as HTMLInputElemen
 
 beforeEach(() => {
   api.loadProduct.mockResolvedValue(cushion())
-  api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: ['specs', 'highlights', 'faqs', 'badges'].map((key) => ({ key, enabled: true, inPlan: true })), badges: [{ id: 'b1', label: 'Handmade', rule: 'manual' }] })
+  api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: ['specs', 'highlights', 'faqs', 'badges'].map((key) => ({ key, enabled: true, inPlan: true })), badges: [{ id: 'b1', label: 'Handmade', rule: 'manual' }] })
   api.loadFacets.mockResolvedValue([{ id: 'f1', name: 'Fabric', shopperVisible: true, values: [{ id: 'fv1', name: 'Linen' }] }])
   api.loadSizeCharts.mockResolvedValue([])
   api.loadStoreCurrencies.mockResolvedValue([])
@@ -491,7 +491,7 @@ describe('the product editor', () => {
   })
 
   it('leaves out a section the plan doesn’t include, though the store has it switched on', async () => {
-    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [{ key: 'faqs', enabled: true, inPlan: false }, { key: 'related', enabled: true, inPlan: false }, { key: 'sizeCharts', enabled: true, inPlan: false }, { key: 'specs', enabled: true, inPlan: true }, { key: 'highlights', enabled: true, inPlan: true }], badges: [] })
+    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: [{ key: 'faqs', enabled: true, inPlan: false }, { key: 'related', enabled: true, inPlan: false }, { key: 'sizeCharts', enabled: true, inPlan: false }, { key: 'specs', enabled: true, inPlan: true }, { key: 'highlights', enabled: true, inPlan: true }], badges: [] })
     await show(owner)
     expect(screen.queryByRole('button', { name: new RegExp(words.sections.faqs) })).toBeNull()
     expect(screen.queryByRole('button', { name: new RegExp(words.sections.related) })).toBeNull()
@@ -809,7 +809,7 @@ describe('the product editor', () => {
   })
 
   it('says when the hand-picked collections, filters or size charts didn’t load, rather than that there are none', async () => {
-    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [{ key: 'sizeCharts', enabled: true }], badges: [] })
+    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: [{ key: 'sizeCharts', enabled: true }], badges: [] })
     listApi.loadHandPicked.mockRejectedValue(new ApiError('NOT_CONNECTED', 'offline'))
     api.loadFacets.mockRejectedValue(new ApiError('NOT_CONNECTED', 'offline'))
     api.loadSizeCharts.mockRejectedValue(new ApiError('NOT_CONNECTED', 'offline'))
@@ -917,7 +917,7 @@ describe('the product editor', () => {
 
   it('finds related products by name, saying when nothing matches or the search fails', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [{ key: 'related', enabled: true, inPlan: true }], badges: [] })
+    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: [{ key: 'related', enabled: true, inPlan: true }], badges: [] })
     api.saveProduct.mockResolvedValue({ id: 'p1', revision: 3, approval: null })
     listApi.loadProducts.mockResolvedValueOnce({ rows: [], next: null, previous: null }).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ rows: [{ id: 'p2', name: 'Kurta' }], next: null, previous: null })
     await show(owner)
@@ -939,7 +939,7 @@ describe('the product editor', () => {
   })
 
   it('opens A+ content for a saved product, asks a new one to save first, and hides it when the plan lacks it', async () => {
-    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [{ key: 'aplus', enabled: true, inPlan: true }], badges: [] })
+    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: [{ key: 'aplus', enabled: true, inPlan: true }], badges: [] })
     const router = await show(owner)
     fireEvent.click(screen.getByRole('button', { name: (n) => n.startsWith(words.sections.aplus) }))
     fireEvent.click(screen.getByRole('link', { name: words.sections.aplusOpen }))
@@ -950,13 +950,13 @@ describe('the product editor', () => {
     fireEvent.click(screen.getByRole('button', { name: (n) => n.startsWith(words.sections.aplus) }))
     expect(screen.getByText(words.sections.aplusSaveFirst)).toBeTruthy()
     cleanup()
-    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [{ key: 'aplus', enabled: true, inPlan: false }], badges: [] })
+    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: [{ key: 'aplus', enabled: true, inPlan: false }], badges: [] })
     await show(owner)
     expect(screen.queryByRole('button', { name: (n) => n.startsWith(words.sections.aplus) })).toBeNull()
   })
 
   it('translates the product into the store’s other languages, saving only what changed', async () => {
-    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [], badges: [], mainLanguage: 'en-IN', translationLanguages: ['hi-IN'] })
+    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: [], badges: [], mainLanguage: 'en-IN', translationLanguages: ['hi-IN'] })
     const missing = [
       { entity: 'product', entityId: 'p1', field: 'name', main: 'Block-print Cushion', text: null, status: 'missing' },
       { entity: 'product', entityId: 'p1', field: 'description', main: '', text: null, status: 'missing' },
@@ -978,7 +978,7 @@ describe('the product editor', () => {
   })
 
   it('moves between the language tabs with the arrow keys, one tab stop, labelling the panel it shows', async () => {
-    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [], badges: [], mainLanguage: 'en-IN', translationLanguages: ['hi-IN'] })
+    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: [], badges: [], mainLanguage: 'en-IN', translationLanguages: ['hi-IN'] })
     translationApi.loadProductTranslation.mockResolvedValue([])
     await show(owner)
     const list = screen.getByRole('tablist', { name: words.translate.tabs })
@@ -1033,7 +1033,7 @@ describe('the product editor', () => {
 
   it('leaves the product unchanged when a related product is picked and then removed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [{ key: 'related', enabled: true, inPlan: true }], badges: [] })
+    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: [{ key: 'related', enabled: true, inPlan: true }], badges: [] })
     listApi.loadProducts.mockResolvedValue({ rows: [{ id: 'p2', name: 'Kurta' }], next: null, previous: null })
     await show(owner)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(words.sections.related) }))
@@ -2055,7 +2055,7 @@ describe('the description (#1216)', () => {
   })
 
   it('is the same editor for a translation, and saves its formatting', async () => {
-    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: [], badges: [], mainLanguage: 'en-IN', translationLanguages: ['hi-IN'] })
+    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: [], badges: [], mainLanguage: 'en-IN', translationLanguages: ['hi-IN'] })
     const rows = [{ entity: 'product', entityId: 'p1', field: 'description', main: '<p>Soft <strong>cotton</strong></p>', text: null, status: 'missing' }]
     translationApi.loadProductTranslation.mockResolvedValue(rows)
     translationApi.saveProductTranslation.mockResolvedValue([{ ...rows[0], text: '<p>Mulayam</p>', status: 'translated' }])
@@ -2075,7 +2075,7 @@ describe('the description (#1216)', () => {
 // A product's one video (#1401): Add more takes an MP4 or WebM of at most 30 seconds and 4 MB, counted apart from the 20 photos.
 describe('a product video', () => {
   const withVideo = (extra: Partial<{ enabled: boolean; inPlan: boolean }> = {}) =>
-    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', unitSystem: 'metric', features: ['specs', 'highlights', 'faqs', 'badges', 'video'].map((key) => ({ key, enabled: true, inPlan: true, ...(key === 'video' ? extra : {}) })), badges: [] })
+    api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: 20, unitSystem: 'metric', features: ['specs', 'highlights', 'faqs', 'badges', 'video'].map((key) => ({ key, enabled: true, inPlan: true, ...(key === 'video' ? extra : {}) })), badges: [] })
   const film = (name = 'clip.mp4', type = 'video/mp4', bytes = 3 * 1024 * 1024) => new File([new Uint8Array(bytes)], name, { type })
   const choose = (...files: File[]) => fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files } })
   const meter = () => document.querySelector('.df-editor-meter')?.textContent
@@ -2208,7 +2208,7 @@ describe('a product video', () => {
     choose(film())
     await settle()
     expect(meter()).toBe('20 of 20 photos · 1 of 1 video')
-    expect(screen.queryByRole('button', { name: words.photos.addMore })).toBeNull()
+    expect((screen.getByRole('button', { name: words.photos.addMore }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('never makes the video the main photo: it has Remove and no star, and the first photo stays the main one', async () => {
@@ -2308,8 +2308,12 @@ describe('the photo count', () => {
     await settle()
     expect(api.uploadPhoto).toHaveBeenCalledTimes(2)
     expect(meter()).toBe('18 of 20 photos')
-    expect(screen.queryByRole('button', { name: words.photos.addMore })).toBeNull()
+    expect((screen.getByRole('button', { name: words.photos.addMore }) as HTMLButtonElement).disabled).toBe(false)
     expect(screen.queryByText(words.photos.limit)).toBeNull()
+    choose('e.png')
+    await settle()
+    expect(api.uploadPhoto).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('1 photo wasn’t added: there’s no room for more on this product.')).toBeTruthy()
   })
 
   it('says “the most photos” only once 20 have uploaded, and won’t try a failed photo again past 20', async () => {
@@ -2326,5 +2330,99 @@ describe('the photo count', () => {
     await settle()
     expect(api.uploadPhoto).toHaveBeenCalledTimes(2)
     expect(meter()).toBe('20 of 20 photos')
+  })
+  // The plan's Photos per product (CATALOG P6, #1961); Unlimited arrives as DripFunnel's own 20.
+  describe('on a plan with 5 photos per product', () => {
+    const billingOwner: Acting = { ...owner, permissions: [...owner.permissions, 'billing'] }
+    const onPlan = (limit: number) => api.loadProductBasics.mockResolvedValue({ pricingCurrency: 'INR', photosPerProduct: limit, unitSystem: 'metric', features: [], badges: [] })
+    const addMore = () => screen.getByRole('button', { name: words.photos.addMore }) as HTMLButtonElement
+    const planFull = 'Your plan includes 5 photos per product. Remove one or change plans to add more.'
+
+    it('meters from the plan and warns at 4 of 5', async () => {
+      onPlan(5)
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(4) }))
+      await show(billingOwner)
+      expect(meter()).toBe('4 of 5 photos')
+      expect(screen.getByText('1 photo left on your plan.')).toBeTruthy()
+      expect(addMore().disabled).toBe(false)
+    })
+
+    it('keeps Add more at 5 but disables it, says why and links Billing for whoever has it', async () => {
+      onPlan(5)
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(5) }))
+      await show(billingOwner)
+      expect(meter()).toBe('5 of 5 photos')
+      expect(addMore().disabled).toBe(true)
+      expect(addMore().getAttribute('aria-describedby')).toBeTruthy()
+      expect(document.getElementById(addMore().getAttribute('aria-describedby') ?? '')?.textContent).toBe(`${planFull} ${words.photos.billing}`)
+      expect(screen.getByRole('link', { name: words.photos.billing }).getAttribute('href')).toBe('/billing')
+      expect(screen.queryByText('0 photos left on your plan.')).toBeNull()
+      cleanup()
+      await show(owner)
+      expect(screen.getByText(planFull)).toBeTruthy()
+      expect(screen.queryByRole('link', { name: words.photos.billing })).toBeNull()
+    })
+
+    it('tells a supplier the store’s number, never the plan', async () => {
+      onPlan(5)
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(5) }))
+      await show(supplier)
+      expect(screen.getByText('This store takes up to 5 photos per product.')).toBeTruthy()
+      expect(screen.queryByText(planFull)).toBeNull()
+      cleanup()
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(4) }))
+      await show(supplier)
+      expect(screen.getByText('1 photo left for this product.')).toBeTruthy()
+      expect(screen.queryByText('1 photo left on your plan.')).toBeNull()
+      cleanup()
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(9) }))
+      await show(supplier)
+      expect(meter()).toBe('9 of 5 photos · over the store’s limit')
+    })
+
+    it('adds only the photos that fit and says how many were left out', async () => {
+      onPlan(5)
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(3) }))
+      api.uploadPhoto.mockResolvedValueOnce({ ok: true, assetId: 'n1' }).mockResolvedValueOnce({ ok: true, assetId: 'n2' })
+      await show(owner)
+      choose('a.png', 'b.png', 'c.png', 'd.png')
+      await settle()
+      expect(api.uploadPhoto).toHaveBeenCalledTimes(2)
+      expect(meter()).toBe('5 of 5 photos')
+      expect(screen.getByText('2 photos weren’t added: there’s no room for more on this product.')).toBeTruthy()
+    })
+
+    it('keeps a product’s 9 photos after the plan is lowered, and still removes one and saves', async () => {
+      onPlan(5)
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(9) }))
+      await show(owner)
+      expect(meter()).toBe('9 of 5 photos · over your plan')
+      expect(addMore().disabled).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: fill(words.photos.remove, { name: '9' }) }))
+      expect(meter()).toBe('8 of 5 photos · over your plan')
+      fireEvent.change(field(words.name.label), { target: { value: 'Renamed cushion' } })
+      fireEvent.click(screen.getAllByRole('button', { name: words.save })[0] as HTMLElement)
+      await settle()
+      expect(api.saveProduct).toHaveBeenCalledWith('p1', expect.anything(), expect.objectContaining({ photos: photosOf(8).map((p) => expect.objectContaining({ assetId: p.assetId })) }), expect.anything())
+    })
+
+    it('words the server’s photo refusal with the plan’s number', async () => {
+      onPlan(5)
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(2) }))
+      api.saveProduct.mockRejectedValueOnce(new ApiError('PLAN_LIMIT', 'Your plan includes 5 photos per product.', { key: 'photos_per_product', limit: 5, unlockedBy: null }))
+      await show(owner)
+      fireEvent.change(field(words.name.label), { target: { value: 'Renamed cushion' } })
+      fireEvent.click(screen.getAllByRole('button', { name: words.save })[0] as HTMLElement)
+      await settle()
+      expect(within(screen.getByRole('region', { name: words.bar.failed })).getByText(planFull)).toBeTruthy()
+    })
+
+    it('reads Unlimited as 20, with no plan warning near it', async () => {
+      onPlan(20)
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(17) }))
+      await show(owner)
+      expect(meter()).toBe('17 of 20 photos')
+      expect(screen.queryByText('3 photos left on your plan.')).toBeNull()
+    })
   })
 })

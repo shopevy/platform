@@ -130,8 +130,9 @@ export const saveImportProgress = async (
 }
 
 /** Where the next spare photo of the plan's `index`th product is, so two photos failing together never try the same one (#1348). */
-export const saveImportSpare = async (tx: ScopedSql, id: string, index: number, spare: number): Promise<void> => {
-  await tx`update catalog_import set plan = jsonb_set(plan, ${`{products,${index},spare}`}::text[], ${String(spare)}::text::jsonb) where id = ${id} and state = 'running'`
+export const saveImportSpare = async (tx: ScopedSql, id: string, index: number, spare: number, leftBy?: 'plan'): Promise<void> => {
+  const product = leftBy ? { spare, leftBy } : { spare }
+  await tx`update catalog_import set plan = jsonb_set(plan, ${`{products,${index}}`}::text[], (plan #> ${`{products,${index}}`}::text[]) || ${JSON.stringify(product)}::text::jsonb) where id = ${id} and state = 'running'`
 }
 
 /** The row as the count left it, held until the transaction ends; null when the run is no longer running. `replaced` photos were queued in place of this one. */

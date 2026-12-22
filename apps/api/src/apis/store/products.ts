@@ -2,7 +2,7 @@ import { GraphQLError } from 'graphql'
 import type { CurrencyPrice, MarketReadiness } from '#engine/modules/markets/index'
 import { approvalAudit, catalogAudit, createAssetService, createCatalogService, sortValueFits, sortValueOf, type ProductSort, type ProductFilter, type ProductInput, type ProductListRow, type ProductRow, type SaveResult } from '#engine/modules/catalog/index'
 import type { AmountRow, ChoiceRow, PriceRow, QuestionRow } from '#db/scoped/questions'
-import { allowanceFor, planLimitFor } from '#saas/entitlements/index'
+import { allowanceFor, photosPerProductFor, planLimitFor } from '#saas/entitlements/index'
 import { forbidden } from '../graphql/scope'
 import { marketsService } from './markets'
 import { translationService } from './translations'
@@ -38,6 +38,7 @@ const words: Record<Exclude<SaveResult, { ok: true }>['reason'], string> = {
   NOT_SHOWABLE: 'This product is paused by your plan or waiting for approval, so it can’t be shown yet.',
   STALE_REVISION: 'Someone else saved this product. Reload to see their changes.',
   PLAN_LIMIT: 'Your plan has no room for more products.',
+  PHOTO_LIMIT: 'Your plan has no room for more photos on this product.',
   TOO_MANY_PHOTOS: 'A product can have up to 20 photos.',
   INVALID_PHOTO: 'A photo isn’t valid.',
   INVALID_VIDEO: 'Use an uploaded video or an https link, not both.',
@@ -577,6 +578,7 @@ export const registerProducts = (builder: StoreBuilder) => {
       facts: ctx.facts,
       now: ctx.now,
       productAllowance: () => allowanceFor(sql, caller.context, 'products', ctx.now()),
+      photoAllowance: () => photosPerProductFor(sql, caller.context, ctx.now()),
       recompute: recomputeFor(caller),
     })
   }
@@ -589,6 +591,12 @@ export const registerProducts = (builder: StoreBuilder) => {
     if (result.reason === 'PLAN_LIMIT' && ctx.sql) {
       const limit = await planLimitFor(ctx.sql, actingCaller(ctx).context, { key: 'products', total: result.wanted }, ctx.now())
       throw new GraphQLError(words.PLAN_LIMIT, { extensions: { code: 'PLAN_LIMIT', key: 'products', limit: limit?.limit ?? 0, unlockedBy: limit?.unlockedBy ?? null } })
+    }
+    if (result.reason === 'PHOTO_LIMIT') {
+      const photos = result.limit === 1 ? '1 photo' : `${result.limit} photos`
+      if (actingCaller(ctx).seller !== null) throw new GraphQLError(`This store takes up to ${photos} per product.`, { extensions: { code: 'PLAN_LIMIT', key: 'photos_per_product', limit: result.limit } })
+      const limit = ctx.sql ? await planLimitFor(ctx.sql, actingCaller(ctx).context, { key: 'photos_per_product', total: result.limit + 1 }, ctx.now()) : null
+      throw new GraphQLError(`Your plan includes ${photos} per product. Remove one or change plans to add more.`, { extensions: { code: 'PLAN_LIMIT', key: 'photos_per_product', limit: result.limit, unlockedBy: limit?.unlockedBy ?? null } })
     }
     const facts =
       result.reason === 'STALE_REVISION'

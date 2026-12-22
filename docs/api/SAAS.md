@@ -447,7 +447,9 @@ and the console offers **Retry** or **Undo and clean up** (CONSOLE-DESIGN K2).
   (2147483647). A row is **enforced** when the server checks it where the write happens, or
   **Planned** when its feature isn't built: the value is stored and the console tags the row,
   and nothing checks it until the feature ships. Enforced today: the original 13 and badges,
-  FAQs and related products, product video, spreadsheet import and Shopify import, and since #320 `live_offers`, `group_offers` (customer-group and chosen-customer offers,
+  FAQs and related products, product video, spreadsheet import and Shopify import; since #1961 `photos_per_product`
+  (a product's save and an import, within DripFunnel's own 20, so Unlimited is 20; a product already over a lowered
+  limit keeps its photos and saves, and can't gain one; an import takes the first that download, up to the limit); and since #320 `live_offers`, `group_offers` (customer-group and chosen-customer offers,
   tiers, single-use codes) and `offer_results`; since #321 `cart_reminders` (decided there: `youSend` sends by hand only,
   one a cart; `onePerCart` sends the first reminder automatically; `automatic` sends all three, with codes and WhatsApp); since #338 `blog` (writing a post; without it the Shop API shows no posts, paused and never deleted, and a post kept through a downgrade can still be deleted, and plan versions 0070 wrote keep its stored off until the partner turns it on); a version
   written before the five catalogue rows existed starts with them on, and one written before `live_offers` with it

@@ -126,12 +126,13 @@ const basicsSchema = z.object({
   badges: z.array(z.object({ id: z.string(), label: z.string(), rule: z.string(), tone: z.string().catch('neutral'), position: z.number().int().catch(0) })),
   mainLanguage: z.string().nullable(),
   translationLanguages: z.array(z.string()),
+  photosPerProduct: z.number().int().min(0),
 })
 export type ProductBasics = z.infer<typeof basicsSchema>
 
 /** What a product is typed in and which sections it has: the store's currency, units, catalogue switches and badges. */
 export const loadProductBasics = async (): Promise<ProductBasics> =>
-  (await query('{ catalogueSettings { pricingCurrency unitSystem features { key enabled inPlan } badges { id label rule tone position } mainLanguage translationLanguages } }', z.object({ catalogueSettings: basicsSchema }))).catalogueSettings
+  (await query('{ catalogueSettings { pricingCurrency unitSystem features { key enabled inPlan } badges { id label rule tone position } mainLanguage translationLanguages photosPerProduct } }', z.object({ catalogueSettings: basicsSchema }))).catalogueSettings
 
 const pageInfoSchema = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() })
 
