@@ -110,7 +110,7 @@ export const problemWords: Record<ProblemCode, string> = {
   INVALID_BARCODE: 'This barcode isn’t a valid EAN, UPC or GTIN.',
   DUPLICATE_SKU: 'This SKU is already used by another of your products.',
   TOO_MANY_PHOTOS: 'A product can have up to 20 photos; the first 20 that download are imported and the rest left out.',
-  PHOTO_LIMIT: 'Your plan includes fewer photos per product; the first that download, up to its limit, are imported and the rest left out.',
+  PHOTO_LIMIT: 'This store takes fewer photos per product; the first that download, up to its limit, are imported and the rest left out.',
   INVALID_PHOTO: 'A photo isn’t usable.',
   INVALID_VIDEO: 'The video isn’t usable.',
   INVALID_FILTER: 'A filter value isn’t one of your store’s.',

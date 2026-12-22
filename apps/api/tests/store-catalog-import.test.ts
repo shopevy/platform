@@ -654,7 +654,7 @@ describe('a supplier’s import', () => {
         const run = await photoRun('plan-three', 5, [])
         expect(run.alts).toEqual(names(upTo(3)))
         expect(run.problems).toEqual([[5, 'PHOTO_LIMIT']])
-        expect(run.job?.problemsCsv).toContain('Your plan includes fewer photos per product')
+        expect(run.job?.problemsCsv).toContain('This store takes fewer photos per product')
         const spare = await photoRun('plan-three-spare', 5, [1])
         expect(spare.alts).toEqual(names([0, 3, 2]))
         expect(spare.problems).toEqual([[3, 'PHOTO_UNAVAILABLE'], [6, 'PHOTO_LIMIT']])
