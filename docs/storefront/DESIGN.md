@@ -9,7 +9,7 @@ shoppers (theme code written by the AI, fenced by walls, rendered with core); th
 same theme with different colours. The AI has full freedom over the look and the front-end
 behaviour; the core package and the engine guarantee the commerce.
 
-Last updated: 2026-12-17 (#1990: the stock line of a product the market doesn't sell, §6). Before: 2026-11-27 (#1769: the gallery without Classic, Market and "Start from scratch"; out-of-stock choices disabled in every starting theme, §2, §6). Before: 2026-11-13 (#1278: the product page's stock line, §6). Before: 2026-11-11 (#1360: Classic disables out-of-stock choices, §6). Before: 2026-11-09 (#1367: the customisation modal among the sealed components, *proposed*). Before: 2026-11-05 (#1239: a store's tokens are Tailwind `@theme` values, §5). Before: 2026-11-04 (#1212: Classic first, five templates deleted, §2 step 2). Before: 2026-11-03 (the Classic template, §2 step 2). Before: 2026-11-01 (the brand colours are no longer asked; the look is changed in the studio). Before: 2026-10-08 (#470: the AI writes theme code behind strict walls, "Plan A").
+Last updated: 2026-12-22 (#2131: Your brand isn't asked for once Home's logo step is skipped). Before: 2026-12-17 (#1990: the stock line of a product the market doesn't sell, §6). Before: 2026-11-27 (#1769: the gallery without Classic, Market and "Start from scratch"; out-of-stock choices disabled in every starting theme, §2, §6). Before: 2026-11-13 (#1278: the product page's stock line, §6). Before: 2026-11-11 (#1360: Classic disables out-of-stock choices, §6). Before: 2026-11-09 (#1367: the customisation modal among the sealed components, *proposed*). Before: 2026-11-05 (#1239: a store's tokens are Tailwind `@theme` values, §5). Before: 2026-11-04 (#1212: Classic first, five templates deleted, §2 step 2). Before: 2026-11-03 (the Classic template, §2 step 2). Before: 2026-11-01 (the brand colours are no longer asked; the look is changed in the studio). Before: 2026-10-08 (#470: the AI writes theme code behind strict walls, "Plan A").
 
 ---
 
@@ -89,7 +89,7 @@ can't, and offers what it can (for example, showing real stock when the store tr
 
 Decided 2026-10-08 on #470, as `designs/PortalStorefront` draws it:
 
-1. **Your brand** (first time only, required before anything else): the shop name and logo
+1. **Your brand** (first time only, required before anything else unless Home's logo step was skipped, #2131): the shop name and logo
    (required), favicon, the home page's title and description,
    a tagline and short description, social links, the public email, phone and address, and a
    tone of voice. The same fields are later in Storefront › Site settings › Brand.
