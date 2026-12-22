@@ -126,8 +126,8 @@ jobs:
       # behind the same guard, pinned to the disposable test branch rather than the dev one.
       - name: Gates
         if: vars.GATES_CHECK != '0'
-        # Themes changed since the last successful run, so a theme from a failed push is gated again;
-        # or since the last green themes.yml run on dev, when that is newer (WORKFLOW.md §2.2).
+        # Themes changed since the last successful run, so a theme from a failed push is gated again; or since the last
+        # green themes.yml run on dev, when newer. Its schedule runs on dev, the default branch (WORKFLOW.md §2.2).
         run: |
           passed="$(gh run list --workflow dev.yml --branch dev --status success --limit 1 --json headSha --jq '.[0].headSha // ""')" || passed=""
           nightly="$(gh run list --workflow themes.yml --branch dev --status success --limit 1 --json headSha --jq '.[0].headSha // ""')" || nightly=""

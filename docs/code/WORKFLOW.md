@@ -87,7 +87,8 @@ folder changed, plus `baseline` when `storefront-core`, `apps/sandbox`, the rest
 `templates/storefront`, the root package files or `.github/` changed. A pull request counts from its base; `dev.yml` and
 `prod.yml` from their last successful run, so a theme from a push whose gates failed is gated again (a run with
 `GATES_CHECK=0` counts as passed). `dev.yml` counts from the last green `themes.yml` run on `dev` instead when that is
-newer, since it passed every theme. With no such commit every theme runs. [`themes.yml`](../../.github/workflows/themes.yml) runs every
+newer, since it passed every theme. The nightly run is listed under `dev` because `dev` is the default branch; if that
+changed, no nightly run would match and `dev.yml` would count from its own last successful run. With no such commit every theme runs. [`themes.yml`](../../.github/workflows/themes.yml) runs every
 theme against `dev` each night (and by hand), so a core change that breaks only a category theme shows there within a day.
 A red run on `dev` opens (or adds to) the issue "The nightly themes run failed on dev", and `prod.yml` refuses to deploy
 until a later run on `dev` passes. A core change shipped to prod before that night's run is the one gap (decided on #1824).
