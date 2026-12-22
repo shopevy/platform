@@ -587,8 +587,7 @@ const finishIfDone = async (tx: ScopedSql, d: FinishDeps, jobId: string, held?: 
   // Spares no failed photo needed: the product already has all it may hold, and these are the ones left out (#1348).
   const leftOut: ImportProblem[] = plan.products.flatMap((p) => {
     const extra = p.spare === undefined ? undefined : p.photos[p.spare]
-    // Spares start after the plan's limit: one below DripFunnel's own maximum means the plan left them out (#1961).
-    return extra && p.spare !== undefined ? [{ line: extra.line, column: 'image', code: p.spare < maxPhotos ? ('PHOTO_LIMIT' as const) : ('TOO_MANY_PHOTOS' as const) }] : []
+    return extra ? [{ line: extra.line, column: 'image', code: p.leftBy === 'plan' ? ('PHOTO_LIMIT' as const) : ('TOO_MANY_PHOTOS' as const) }] : []
   })
   await addImportProblems(tx, jobId, leftOut)
   await finishImport(tx, jobId, { problemsCsv: problemsCsv(job.file, plan, [...problemsOf(job.problems), ...leftOut]), at, expiresAt: new Date(at.getTime() + catalogImportLifetimeMs) })
@@ -674,7 +673,7 @@ export const runImportChunk = async (d: ImportJobDeps, jobId: string, budgetMs: 
       // Photos for a product the import made; one that was there keeps its own (and its approval, ACCESS §7.2).
       const photos = kind === 'created' ? p.photos.slice(0, photoLimit) : []
       if (payload) await d.queueMany(tx, importPhotosKind, photos.map((photo, position) => ({ key: `${jobId}:photo:${productId}:${position}`, payload: { ...payload, productId, plan: done - 1, position, ...photo, ...(job.sample_category_id ? { sampleCategoryId: job.sample_category_id } : {}) } })))
-      if (payload && kind === 'created' && p.photos.length > photos.length) await saveImportSpare(tx, jobId, done - 1, photoLimit)
+      if (payload && kind === 'created' && p.photos.length > photos.length) await saveImportSpare(tx, jobId, done - 1, photoLimit, photoLimit < maxPhotos ? 'plan' : undefined)
       await saveImportProgress(tx, jobId, { ...none, [kind]: 1, done, photos: photos.length, problems })
     }
     const outcome = await importOne(d, job, p, owners, alongside)

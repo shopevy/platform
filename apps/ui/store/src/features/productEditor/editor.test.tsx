@@ -2308,8 +2308,12 @@ describe('the photo count', () => {
     await settle()
     expect(api.uploadPhoto).toHaveBeenCalledTimes(2)
     expect(meter()).toBe('18 of 20 photos')
-    expect((screen.getByRole('button', { name: words.photos.addMore }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: words.photos.addMore }) as HTMLButtonElement).disabled).toBe(false)
     expect(screen.queryByText(words.photos.limit)).toBeNull()
+    choose('e.png')
+    await settle()
+    expect(api.uploadPhoto).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('1 photo wasn’t added: there’s no room for more on this product.')).toBeTruthy()
   })
 
   it('says “the most photos” only once 20 have uploaded, and won’t try a failed photo again past 20', async () => {

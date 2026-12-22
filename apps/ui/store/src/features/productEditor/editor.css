@@ -404,8 +404,10 @@
 }
 
 .df-editor-photo-add:disabled {
+  border-color: var(--df-color-field-border);
+  background: var(--df-color-surface);
+  color: var(--df-color-muted);
   cursor: default;
-  opacity: 0.6;
 }
 
 .df-editor-price,

@@ -108,7 +108,8 @@ export const PhotosCard = ({
   // Warned at about 80% of the plan's limit (CATALOG P6); DripFunnel's own maximum has no plan to change.
   const near = planned && !noRoom && taken >= limit * 0.8
   const videoShown = videoOn
-  const canAdd = !noRoom || (videoOn && draft.video === null)
+  // Disabled only once the photos are in, so the reason below always shows with it; a pick while uploads run adds what fits.
+  const canAdd = !full || (videoOn && draft.video === null)
   // A supplier is told the store's limit, never the plan behind it (P11).
   const overWords = room.supplier ? { meter: words.photos.meterOverStore, video: words.photos.meterVideoOverStore } : { meter: words.photos.meterOver, video: words.photos.meterVideoOver }
   const meter = fill(videoShown ? (over ? overWords.video : words.photos.meterVideo) : over ? overWords.meter : words.photos.meter, { count: String(count), limit: String(limit), videos: draft.video ? '1' : '0' })

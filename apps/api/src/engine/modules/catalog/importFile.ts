@@ -76,6 +76,8 @@ export interface PlannedProduct {
   photos: { url: string; alt: string | null; line: number }[]
   /** The run's, once it queued the product's first 20: the next spare in `photos` not yet tried. */
   spare?: number
+  /** Set when the plan's photos per product, not DripFunnel's 20, left the spares out (#1961). */
+  leftBy?: 'plan'
   translations: Record<string, { name?: string; description?: string }>
 }
 
