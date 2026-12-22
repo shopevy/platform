@@ -617,7 +617,7 @@ describe('the Home screen', () => {
       expect(brandApi.chooseTemplate).toHaveBeenCalledWith('fashion', true)
     })
 
-    it('builds once the logo step was skipped', async () => {
+    it('builds without a logo once the logo step was skipped (#2131)', async () => {
       api.loadHome.mockResolvedValue({ ...ready, setup: { ...ready.setup, brand: false, brandSkipped: true } })
       brandApi.loadOverview.mockResolvedValue(overview('not_started'))
       brandApi.loadTemplates.mockResolvedValue([fashion])
@@ -625,16 +625,8 @@ describe('the Home screen', () => {
       await show(siteOwner)
       await settle()
       expect(brandApi.chooseTemplate).toHaveBeenCalledWith('fashion', true)
-    })
-
-    it('says in place that the storefront needs a logo when the logo step was skipped', async () => {
-      api.loadHome.mockResolvedValue({ ...ready, setup: { ...ready.setup, brand: false, brandSkipped: true } })
-      brandApi.loadOverview.mockResolvedValue(overview('not_started'))
-      brandApi.loadTemplates.mockResolvedValue([fashion])
-      brandApi.chooseTemplate.mockRejectedValue(new ApiError('BRAND_NOT_READY', 'x'))
-      await show(siteOwner)
-      await settle()
-      expect(setupRegion().getByRole('alert').textContent).toBe(messages.storefront.gallery.refused.BRAND_NOT_READY)
+      expect(setupRegion().getByText(sf.building)).toBeTruthy()
+      expect(setupRegion().queryByRole('alert')).toBeNull()
     })
 
     it('never builds for a read-only session', async () => {

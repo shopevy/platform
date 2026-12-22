@@ -212,6 +212,15 @@ describe('choosing a template', () => {
     expect((await choose('owner', 'baseline', false)).code).toBe('INVALID_TEMPLATE')
   })
 
+  it('passes the brand check without a logo once the Owner has skipped Home’s logo step (#2131)', async () => {
+    const skip = (skipped: boolean) => w.gql('a2Owner', 'mutation K($s: Boolean!) { skipSetupStep(step: brand, skipped: $s) }', { s: skipped })
+    await skip(true)
+    // An unknown key is checked after the brand, so the choice starts nothing.
+    expect((await choose('a2Owner', 'nope', false)).code).toBe('INVALID_TEMPLATE')
+    await skip(false)
+    expect((await choose('a2Owner', 'nope', false)).code).toBe('BRAND_NOT_READY')
+  })
+
   it('is refused to a store with its own storefront, which never gets a repo (PLATFORM-PROMPT §5.6)', async () => {
     await db.sql`update store set storefront_kind = 'own' where id = ${t.storeA1}`
     expect((await choose('owner', 'jewelry', false)).code).toBe('OWN_FRONTEND')

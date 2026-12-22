@@ -69,6 +69,19 @@ describe('the brand', () => {
     })
   })
 
+  it('is ready without a logo while the Owner has skipped Home’s logo step, and only for that store (#2131)', async () => {
+    const ready = async (who: Who) => (await w.gql(who, '{ storefrontBrand { brandReady } }')).data?.['storefrontBrand']
+    const skip = async (who: Who, skipped: boolean) =>
+      expect((await w.gql(who, 'mutation K($s: Boolean!) { skipSetupStep(step: brand, skipped: $s) }', { s: skipped })).code).toBeUndefined()
+    await skip('bOwner', true)
+    expect(await ready('owner')).toEqual({ brandReady: false })
+    await skip('owner', true)
+    expect(await ready('owner')).toEqual({ brandReady: true })
+    await skip('owner', false)
+    expect(await ready('owner')).toEqual({ brandReady: false })
+    await skip('bOwner', false)
+  })
+
   it('the Owner saves it; the Manager reads it; Staff, a supplier and the Manager writing are refused', async () => {
     const saved = await saveBrand('owner', {
       shopName: 'Juniper Linen',
