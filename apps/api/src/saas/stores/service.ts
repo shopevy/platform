@@ -27,6 +27,7 @@ import {
   selectStoreNotes,
   selectStorePeople,
   selectStores,
+  selectUserPhone,
   type StoreListRow,
   type StorePerson,
 } from '#db/scoped/stores'
@@ -135,6 +136,8 @@ export interface StoreDnsRecord {
 
 export interface StoreDto extends StoreRowDto {
   country: string | null
+  /** The Owner's number and the channel that proved it, `verifiedBy` null with no proof on record (migration 0459). */
+  ownerPhone: { number: string; verifiedBy: 'whatsapp' | 'sms' | null } | null
   history: { at: Date; action: string; by: string | null; note: string | null }[]
   counts: { owners: number; managers: number; staff: number; suppliers: number }
   site: { version: string | null; repo: string | null; lastBuildAt: Date | null; lastPublishAt: Date | null; liveHost: string }
@@ -355,7 +358,7 @@ export const createStoresService = (deps: StoresServiceDeps) => {
     return withScope(sql, context, async (tx) => {
       const row = await selectStoreListRow(tx, id, now())
       if (!row) return null
-      const [people, domains, notes, counts, history, detail, repo, subscriptionLapsed] = await Promise.all([
+      const [people, domains, notes, counts, history, detail, repo, subscriptionLapsed, phone] = await Promise.all([
         selectStorePeople(tx, id),
         selectCustomDomains(tx, id),
         selectStoreNotes(tx, id),
@@ -364,6 +367,7 @@ export const createStoresService = (deps: StoresServiceDeps) => {
         row.job_id ? selectJobDetail(tx, row.job_id) : Promise.resolve(null),
         selectStaffStoreRepo(tx, id),
         trialLapsed(row) ? selectTrialLapsed(tx, id) : Promise.resolve(false),
+        row.owner_id ? selectUserPhone(tx, row.owner_id) : Promise.resolve(null),
       ])
       const base = rowOf(row)
       const domain = domains[0] ?? null
@@ -371,6 +375,7 @@ export const createStoresService = (deps: StoresServiceDeps) => {
       return {
         ...base,
         country: row.country,
+        ownerPhone: phone?.phone ? { number: phone.phone, verifiedBy: phone.phone_verified_channel } : null,
         history: history.reverse().map((h) => ({ at: h.occurred_at, action: h.action, by: h.actor_label, note: h.reason })),
         counts,
         site: {

@@ -310,8 +310,9 @@ describe('the number step by WhatsApp first, only while the partner’s WhatsApp
     expect(made.body).toMatchObject({ ok: true, step: 'done' })
     expect(made.cookies['__Host-portal_signup']).toBe('')
     expect(made.cookies['__Host-portal_session']).not.toBe('')
-    const [owner] = await db.sql<{ phone: string | null; status: string }[]>`select u.phone, s.status from "user" u join membership m on m.user_id = u.id join store s on s.id = m.store_id where u.email = 'no.number@a.example'`
-    expect(owner).toEqual({ phone: null, status: 'trial' })
+    const [owner] = await db.sql<{ phone: string | null; verified_at: Date | null; status: string }[]>`
+      select u.phone, u.phone_verified_at as verified_at, s.status from "user" u join membership m on m.user_id = u.id join store s on s.id = m.store_id where u.email = 'no.number@a.example'`
+    expect(owner).toEqual({ phone: null, verified_at: null, status: 'trial' })
     expect(await db.sql`select 1 from signup where email = 'no.number@a.example'`).toHaveLength(0)
   })
 
@@ -330,6 +331,8 @@ describe('the number step by WhatsApp first, only while the partner’s WhatsApp
     expect(byText).toMatchObject({ kind: 'sms', message: 'code.verify_phone' })
     if (byWhatsApp.code !== byText.code) expect((await post('/api/auth/sign-up/verify-phone', { code: byWhatsApp.code }, signup)).body).toMatchObject({ ok: false, code: 'WRONG_CODE' })
     expect((await post('/api/auth/sign-up/verify-phone', { code: byText.code }, signup)).body['step']).toBe('done')
+    // The newest code proved the number, so its channel is the one on record (migration 0459).
+    expect((await db.sql<{ channel: string }[]>`select phone_verified_channel as channel from "user" where email = 'wa.signup@a.example'`)[0]?.channel).toBe('sms')
   })
 
   it('waits 30 s, then 60 s, between SMS codes where they go through AWS Notify', async () => {
@@ -346,7 +349,9 @@ describe('the number step by WhatsApp first, only while the partner’s WhatsApp
     const signup = await throughStore('wa.verified@a.example', 'wa-verified')
     await post('/api/auth/sign-up/send-phone', { phone: '+919845000202' }, signup)
     expect((await post('/api/auth/sign-up/verify-phone', { code: (await sentCode('+919845000202')).code }, signup)).body['step']).toBe('done')
-    expect((await db.sql<{ phone: string }[]>`select phone from "user" where email = 'wa.verified@a.example'`)[0]?.phone).toBe('+919845000202')
+    const [owner] = await db.sql<{ phone: string; verified: boolean; channel: string }[]>`
+      select phone, phone_verified_at is not null as verified, phone_verified_channel as channel from "user" where email = 'wa.verified@a.example'`
+    expect(owner).toEqual({ phone: '+919845000202', verified: true, channel: 'whatsapp' })
   })
 
   it('counts WhatsApp and SMS sends together under the sign-up’s limits', async () => {
