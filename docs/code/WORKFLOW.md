@@ -4,7 +4,7 @@ How work moves from a task card to `main`. It applies to every person and every 
 working in this repo. The coding rules themselves are in [../../AGENTS.md](../../AGENTS.md)
 and [DESIGN.md](DESIGN.md); this document is about the process around them.
 
-Last updated: 2026-12-06 (pull requests from forks: no Claude review, `naming` checks the title only, §2.3). Before: 2026-12-01 (the gates run the themes test only for the themes a change touches; `themes.yml` runs every theme nightly, §2.2). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`). Before: 2026-10-26 (#921: the review reads the diff as per-file pieces from `.review/`, §7). Before: 2026-10-26 (`templates.yml` uploads prod's templates, §2.2). Before: 2026-10-17 (`templates.yml`, §2.2). Before: 2026-10-09 (#522: `@claude` in issues and pull request comments, §7).
+Last updated: 2026-12-22 (#2129: `dev.yml` counts the themes to gate from the last green nightly run when that is newer, §2.2). Before: 2026-12-06 (pull requests from forks: no Claude review, `naming` checks the title only, §2.3). Before: 2026-12-01 (the gates run the themes test only for the themes a change touches; `themes.yml` runs every theme nightly, §2.2). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`). Before: 2026-10-26 (#921: the review reads the diff as per-file pieces from `.review/`, §7). Before: 2026-10-26 (`templates.yml` uploads prod's templates, §2.2). Before: 2026-10-17 (`templates.yml`, §2.2). Before: 2026-10-09 (#522: `@claude` in issues and pull request comments, §7).
 
 ---
 
@@ -86,7 +86,8 @@ and `dev.yml`'s own gates still stop a broken deploy. A push to `main` runs `gat
 folder changed, plus `baseline` when `storefront-core`, `apps/sandbox`, the rest of
 `templates/storefront`, the root package files or `.github/` changed. A pull request counts from its base; `dev.yml` and
 `prod.yml` from their last successful run, so a theme from a push whose gates failed is gated again (a run with
-`GATES_CHECK=0` counts as passed). With no such commit every theme runs. [`themes.yml`](../../.github/workflows/themes.yml) runs every
+`GATES_CHECK=0` counts as passed). `dev.yml` counts from the last green `themes.yml` run on `dev` instead when that is
+newer, since it passed every theme. With no such commit every theme runs. [`themes.yml`](../../.github/workflows/themes.yml) runs every
 theme against `dev` each night (and by hand), so a core change that breaks only a category theme shows there within a day.
 A red run on `dev` opens (or adds to) the issue "The nightly themes run failed on dev", and `prod.yml` refuses to deploy
 until a later run on `dev` passes. A core change shipped to prod before that night's run is the one gap (decided on #1824).
