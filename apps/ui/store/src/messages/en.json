@@ -1512,9 +1512,15 @@
       "meterVideo": "{count} of {limit} photos · {videos} of 1 video",
       "meterOver": "{count} of {limit} photos · over your plan",
       "meterVideoOver": "{count} of {limit} photos · over your plan · {videos} of 1 video",
+      "meterOverStore": "{count} of {limit} photos · over the store’s limit",
+      "meterVideoOverStore": "{count} of {limit} photos · over the store’s limit · {videos} of 1 video",
       "left": {
         "one": "1 photo left on your plan.",
         "other": "{count} photos left on your plan."
+      },
+      "leftStore": {
+        "one": "1 photo left for this product.",
+        "other": "{count} photos left for this product."
       },
       "planFull": {
         "one": "Your plan includes 1 photo per product. Remove one or change plans to add more.",

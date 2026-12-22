@@ -2365,6 +2365,15 @@ describe('the photo count', () => {
       await show(supplier)
       expect(screen.getByText('This store takes up to 5 photos per product.')).toBeTruthy()
       expect(screen.queryByText(planFull)).toBeNull()
+      cleanup()
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(4) }))
+      await show(supplier)
+      expect(screen.getByText('1 photo left for this product.')).toBeTruthy()
+      expect(screen.queryByText('1 photo left on your plan.')).toBeNull()
+      cleanup()
+      api.loadProduct.mockResolvedValue(cushion({ photos: photosOf(9) }))
+      await show(supplier)
+      expect(meter()).toBe('9 of 5 photos · over the store’s limit')
     })
 
     it('adds only the photos that fit and says how many were left out', async () => {

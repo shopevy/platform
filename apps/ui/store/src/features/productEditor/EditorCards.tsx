@@ -109,7 +109,9 @@ export const PhotosCard = ({
   const near = planned && !noRoom && taken >= limit * 0.8
   const videoShown = videoOn
   const canAdd = !noRoom || (videoOn && draft.video === null)
-  const meter = fill(videoShown ? (over ? words.photos.meterVideoOver : words.photos.meterVideo) : over ? words.photos.meterOver : words.photos.meter, { count: String(count), limit: String(limit), videos: draft.video ? '1' : '0' })
+  // A supplier is told the store's limit, never the plan behind it (P11).
+  const overWords = room.supplier ? { meter: words.photos.meterOverStore, video: words.photos.meterVideoOverStore } : { meter: words.photos.meterOver, video: words.photos.meterVideoOver }
+  const meter = fill(videoShown ? (over ? overWords.video : words.photos.meterVideo) : over ? overWords.meter : words.photos.meter, { count: String(count), limit: String(limit), videos: draft.video ? '1' : '0' })
   const move = (assetId: string) => update((d) => ({ ...d, photos: [...d.photos.filter((p) => p.assetId === assetId), ...d.photos.filter((p) => p.assetId !== assetId)] }))
   const drop = (assetId: string) => update((d) => ({ ...d, photos: d.photos.filter((p) => p.assetId !== assetId), versions: d.versions.map((v) => (v.photoAssetId === assetId ? { ...v, photoAssetId: null } : v)) }))
   const remove = (assetId: string, name: string) => {
@@ -223,7 +225,7 @@ export const PhotosCard = ({
           {fill(plural(words.photos.leftOut, leftOut), { count: formatCount(leftOut) })}
         </p>
       )}
-      {near && <p className="df-editor-hint df-editor-hint--warn">{fill(plural(words.photos.left, limit - taken), { count: formatCount(limit - taken) })}</p>}
+      {near && <p className="df-editor-hint df-editor-hint--warn">{fill(plural(room.supplier ? words.photos.leftStore : words.photos.left, limit - taken), { count: formatCount(limit - taken) })}</p>}
       {full && (
         <p id={fullId} className="df-editor-hint">
           {photosFullText(limit, room.supplier)}
