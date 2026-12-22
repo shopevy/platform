@@ -254,6 +254,7 @@ export const en = {
     // The enforced plan settings (planKeys.ts), as the portal's Billing names them.
     settings: {
       products: 'Products',
+      photos_per_product: 'Photos per product',
       size_charts: 'Size charts',
       badges: 'Badges',
       faqs_related: 'FAQs and related products',

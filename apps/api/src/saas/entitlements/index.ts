@@ -3,6 +3,7 @@ import type { TenantContext } from '#core/tenancy'
 import { amountKeys, choiceKeys, selectStoreEntitlement, selectUnlockingPlan, type AmountKey, type ChoiceKey, type EntitlementKey, type SwitchKey, type UnlockingPlan } from '#db/scoped/entitlements'
 import { isDemoStore } from '#db/scoped/demoStores'
 import { withScope, withSystemScope } from '#db/scoped/index'
+import { maxPhotos } from '#engine/modules/catalog/index'
 import { maxSampleProducts } from '#saas/storeCategories/sample'
 
 export type { EntitlementKey, UnlockingPlan } from '#db/scoped/entitlements'
@@ -47,6 +48,15 @@ export const allowanceFor = async (sql: postgres.Sql, context: TenantContext, ke
     return current.amount ?? 0
   })
 }
+
+/** Photos a product may have: the plan's `photos_per_product` within DripFunnel's own maximum, so Unlimited reads as that (#1961). */
+export const photosPerProductFor = async (sql: postgres.Sql, context: TenantContext, now: Date): Promise<number> =>
+  withScope(sql, { ...context, sellerScope: { kind: 'all' } }, async (tx) => {
+    const current = await selectStoreEntitlement(tx, context.storeId, 'photos_per_product', now)
+    // A template's demo has no plan, as for products above.
+    if (current.amount === null && (await isDemoStore(tx, context.storeId))) return maxPhotos
+    return Math.min(current.amount ?? 0, maxPhotos)
+  })
 
 /** The plan switch behind each product page section, where one gates it (SAAS §6.1). */
 export const featurePlanKey: Partial<Record<string, 'size_charts' | 'aplus' | 'badges' | 'faqs_related' | 'product_video'>> = { sizeCharts: 'size_charts', aplus: 'aplus', badges: 'badges', faqs: 'faqs_related', related: 'faqs_related', video: 'product_video' }

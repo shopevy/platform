@@ -1510,6 +1510,25 @@
       "helpNone": "Products with a photo sell far better.",
       "limit": "That’s the most photos a product can have.",
       "meterVideo": "{count} of {limit} photos · {videos} of 1 video",
+      "meterOver": "{count} of {limit} photos · over your plan",
+      "meterVideoOver": "{count} of {limit} photos · over your plan · {videos} of 1 video",
+      "left": {
+        "one": "1 photo left on your plan.",
+        "other": "{count} photos left on your plan."
+      },
+      "planFull": {
+        "one": "Your plan includes 1 photo per product. Remove one or change plans to add more.",
+        "other": "Your plan includes {count} photos per product. Remove one or change plans to add more."
+      },
+      "storeFull": {
+        "one": "This store takes up to 1 photo per product.",
+        "other": "This store takes up to {count} photos per product."
+      },
+      "leftOut": {
+        "one": "1 photo wasn’t added: there’s no room for more on this product.",
+        "other": "{count} photos weren’t added: there’s no room for more on this product."
+      },
+      "billing": "Billing",
       "videoHint": "You can add photos and one MP4 or WebM video together. A video can be up to 30 seconds and 4 MB.",
       "video": "Product video",
       "removeVideo": "Remove the video",

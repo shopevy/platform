@@ -179,7 +179,7 @@ describe('the plan editor', () => {
       <PlanEditor me={owner} editor={fresh} draft={{ ...blank, name: 'Scale' }} original={blank} quoted={[]} forced={null} busy={false} onDraft={noop} onSave={noop} onDiscard={noop} onMakeLive={noop} onRetire={noop} onReload={noop} />,
       '/plans/new',
     )
-    expect(textOf(html)).toContain('Enter a value for Products, Live offers at once, Staff seats, Suppliers allowed, Currencies, Languages, Riders, “Publish now” presses.')
+    expect(textOf(html)).toContain('Enter a value for Products, Photos per product, Live offers at once, Staff seats, Suppliers allowed, Currencies, Languages, Riders, “Publish now” presses.')
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save changes<\/button>/)
     expect(inputOf({ ...blank, name: 'Scale' }, fresh.ceilings)).toBeNull()
   })

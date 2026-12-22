@@ -29,7 +29,7 @@ import { withScope } from '#db/scoped/index'
 import { insertOutboxMany } from '#db/scoped/outbox'
 import { selectSamplePhotoKey } from '#db/scoped/storeCategories'
 import { activityLog } from '#saas/activity/index'
-import { allowanceFor } from '#saas/entitlements/index'
+import { allowanceFor, photosPerProductFor } from '#saas/entitlements/index'
 import { queueSideEffect } from '#saas/outbox/index'
 import { defaultRelayOptions, type Deliverer, type Effect } from '../outbox-relay'
 
@@ -52,6 +52,7 @@ export const catalogImportDeps = (sql: postgres.Sql, p: CatalogJobPayload, effec
   const context = jobContextOf(p)
   // Read once for the delivery: its chunk's products are all held to the plan as it was when the chunk began.
   let allowance: Promise<number> | undefined
+  let photoAllowance: Promise<number> | undefined
   const actor = { id: p.caller.kind === 'support' ? p.caller.partnerUserId : p.caller.userId, partnerId: p.partnerId }
   const facts = { requestId: effect.id, ip: null, userAgent: null }
   const catalog = createCatalogService({
@@ -62,6 +63,7 @@ export const catalogImportDeps = (sql: postgres.Sql, p: CatalogJobPayload, effec
     facts,
     now,
     productAllowance: () => (allowance ??= allowanceFor(sql, context, 'products', now())),
+    photoAllowance: () => (photoAllowance ??= photosPerProductFor(sql, context, now())),
     // The run asks once at the end of each chunk (runImportChunk), not once a product.
     recompute: async () => {},
   })
@@ -77,6 +79,7 @@ export const catalogImportDeps = (sql: postgres.Sql, p: CatalogJobPayload, effec
     saveTranslationIn: translations.saveProductTranslationIn,
     queue: (tx, kind, key, payload) => queueSideEffect(tx, { kind, idempotencyKey: key, payload, partnerId: p.partnerId, storeId: p.storeId }),
     queueMany: (tx, kind, effects) => insertOutboxMany(tx, effects.map((e) => ({ kind, idempotencyKey: e.key, payload: e.payload, partnerId: p.partnerId, storeId: p.storeId }))),
+    photoAllowance: () => (photoAllowance ??= photosPerProductFor(sql, context, now())),
   }
 }
 

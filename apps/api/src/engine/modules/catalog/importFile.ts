@@ -43,6 +43,7 @@ export type ProblemCode =
   | 'NOT_SHOWABLE'
   | 'STALE_REVISION'
   | 'PLAN_LIMIT'
+  | 'PHOTO_LIMIT'
   | 'MATCHES_MANY'
   | 'STOCK_REFUSED'
   | 'TRANSLATION_REFUSED'
