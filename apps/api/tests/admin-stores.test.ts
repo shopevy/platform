@@ -234,6 +234,22 @@ describe('store(id) (§5.2, §5.3)', () => {
     expect(((await run<Detail>(detail, as('staff-read-only'), { id: peak })).data?.store['provisioning'] as { details: string | null }).details).toBeNull()
   })
 
+  it('the Overview reads the Owner’s number and the channel that proved it, for every staff role (migration 0459)', async () => {
+    const mehta = await storeIdOf('Mehta Textiles')
+    const [priya] = await db.sql<{ id: string }[]>`select u.id from membership m join "user" u on u.id = m.user_id where u.name = 'Priya Mehta' and m.store_id = ${mehta}`
+    const phoneOf = async (role: StaffRole = 'staff-super-admin') => (await run<Detail>(`query($id: ID!) { store(id: $id) { ownerPhone { number verifiedBy } } }`, as(role), { id: mehta })).data?.store['ownerPhone']
+    try {
+      await db.sql`update "user" set phone = null, phone_verified_at = null, phone_verified_channel = null where id = ${priya?.id ?? ''}`
+      expect(await phoneOf()).toBeNull()
+      await db.sql`update "user" set phone = '+919845000150' where id = ${priya?.id ?? ''}`
+      expect(await phoneOf()).toEqual({ number: '+919845000150', verifiedBy: null })
+      await db.sql`update "user" set phone_verified_at = now(), phone_verified_channel = 'whatsapp' where id = ${priya?.id ?? ''}`
+      expect(await phoneOf('staff-read-only')).toEqual({ number: '+919845000150', verifiedBy: 'whatsapp' })
+    } finally {
+      await db.sql`update "user" set phone = null, phone_verified_at = null, phone_verified_channel = null where id = ${priya?.id ?? ''}`
+    }
+  })
+
   it('the Storefront tab reads the store\'s repo, null before it has one', async () => {
     const mehta = await storeIdOf('Mehta Textiles')
     const repoOf = async () => ((await run<Detail>(detail, as('staff-super-admin'), { id: mehta })).data?.store['site'] as { repo: string | null }).repo

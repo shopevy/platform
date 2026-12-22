@@ -239,6 +239,7 @@ export interface StoreListRow extends StoreRow {
   plan_name: string | null
   /** The store category's English name; null until the Owner picks. */
   category_name: string | null
+  owner_id: string | null
   owner_name: string | null
   owner_email: string | null
   owner_status: UserRow['status'] | null
@@ -261,7 +262,7 @@ export interface StoreListRow extends StoreRow {
 // The list's projection, shared with the single-row read so the two can never disagree.
 const storeProjection = (tx: ScopedSql, now: Date) => tx`
   select s.*, p.name as partner_name, p.state as partner_state, pl.name as plan_name, sc.names ->> 'en' as category_name,
-    o.name as owner_name, o.email as owner_email, o.status as owner_status,
+    o.id as owner_id, o.name as owner_name, o.email as owner_email, o.status as owner_status,
     exists (
       select 1 from invitation i where i.store_id = s.id and i.seller_id is null and i.role_key = 'owner' and i.accepted_at is null and i.revoked_at is null
     ) as owner_invitation_open,
@@ -274,7 +275,7 @@ const storeProjection = (tx: ScopedSql, now: Date) => tx`
   left join plan pl on pl.id = s.plan_id
   left join store_category sc on sc.id = s.category_id
   left join lateral (
-    select u.name, u.email, u.status from membership m join "user" u on u.id = m.user_id
+    select u.id, u.name, u.email, u.status from membership m join "user" u on u.id = m.user_id
     where m.store_id = s.id and m.seller_id is null and m.role_key = 'owner' and m.status <> 'removed' order by m.created_at limit 1
   ) o on true
   left join lateral (select host, status from custom_domain where store_id = s.id order by created_at desc limit 1) cd on true
@@ -400,6 +401,15 @@ export const selectActiveStoreOwnerEmails = async (tx: ScopedSql, storeId: strin
       order by m.created_at limit ${limit}
     `
   ).map((r) => r.email)
+
+export interface UserPhoneRow {
+  phone: string | null
+  phone_verified_channel: 'whatsapp' | 'sms' | null
+}
+
+/** A merchant's number and how it was proven; staff only, the one role granted these columns (migration 0459). */
+export const selectUserPhone = async (tx: ScopedSql, userId: string): Promise<UserPhoneRow | null> =>
+  (await tx<UserPhoneRow[]>`select phone, phone_verified_channel from "user" where id = ${userId}`)[0] ?? null
 
 export const selectStore = async (tx: ScopedSql, id: string): Promise<StoreRow | null> =>
   (await tx<StoreRow[]>`select * from store where id = ${id}`)[0] ?? null

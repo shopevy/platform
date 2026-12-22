@@ -114,6 +114,19 @@ describe('Store detail', () => {
     15_000,
   )
 
+  it('shows the Owner’s mobile with the channel that verified it, or that none is on record', async () => {
+    const store = storeOf('s13')
+    const viaWhatsApp = await render({ store: { ...store, ownerPhone: { number: '+15555550123', verifiedBy: 'whatsapp' } } })
+    expect(viaWhatsApp).toContain(words.overview.mobile)
+    expect(viaWhatsApp).toContain('+15555550123')
+    expect(viaWhatsApp).toContain(words.overview.verifiedBy.whatsapp)
+    expect(await render({ store: { ...store, ownerPhone: { number: '+15555550123', verifiedBy: 'sms' } } })).toContain(words.overview.verifiedBy.sms)
+    const unproven = await render({ store: { ...store, ownerPhone: { number: '+15555550123', verifiedBy: null } } })
+    expect(unproven).toContain(words.overview.noVerification)
+    expect(unproven).not.toContain('Verified by')
+    expect(await render({ store: { ...store, ownerPhone: null } })).toContain(`${words.overview.mobile}${words.overview.noMobile}`)
+  })
+
   it('writes each history entry in the prototype words, by the activity code', async () => {
     const text = await render({ store: storeOf('s3') })
     expect(text).toContain('Past due after 3 failed payments')

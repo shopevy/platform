@@ -26,6 +26,10 @@ const StoreOwner = builder.objectRef<StoreRowDto['owner']>('StoreOwner').impleme
   fields: (t) => ({ name: t.exposeString('name', { nullable: true }), email: t.exposeString('email', { nullable: true }) }),
 })
 
+const OwnerPhone = builder.objectRef<NonNullable<StoreDto['ownerPhone']>>('StoreOwnerPhone').implement({
+  fields: (t) => ({ number: t.exposeString('number'), verifiedBy: t.exposeString('verifiedBy', { nullable: true }) }),
+})
+
 const StorePlan = builder.objectRef<StoreRowDto['plan']>('StorePlan').implement({
   fields: (t) => ({ name: t.exposeString('name', { nullable: true }) }),
 })
@@ -174,6 +178,7 @@ const StoreType = builder.objectRef<StoreDto>('Store').implement({
     setup: t.field({ type: StoreSetup, resolve: (s) => s.setup }),
     createdAt: t.string({ resolve: (s) => s.createdAt.toISOString() }),
     country: t.exposeString('country', { nullable: true }),
+    ownerPhone: t.field({ type: OwnerPhone, nullable: true, resolve: (s) => s.ownerPhone }),
     history: t.field({ type: [HistoryEntryType], resolve: (s) => s.history }),
     counts: t.field({ type: Counts, resolve: (s) => s.counts }),
     site: t.field({ type: Site, resolve: (s) => s.site }),

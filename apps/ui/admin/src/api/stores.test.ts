@@ -21,6 +21,7 @@ const row = {
 const store = {
   ...row,
   country: 'AE',
+  ownerPhone: { number: '+971501234567', verifiedBy: 'whatsapp' },
   history: [{ at: '2026-09-23T00:00:00.000Z', action: 'store.past_due', by: null, note: '3 failed payments' }],
   counts: { owners: 1, managers: 1, staff: 3, suppliers: 0 },
   site: { version: 'v21', repo: null, lastBuildAt: null, lastPublishAt: null },
@@ -57,6 +58,7 @@ describe('loadStore', () => {
     expect(loaded?.impersonate).toEqual({ u1: { allowed: true }, u2: { allowed: false, reason: 'TARGET_NOT_ACTIVE' } })
     expect(loaded?.actions).toEqual({ suspend: { allowed: true }, archive: { allowed: false, reason: 'NOT_ARCHIVABLE' }, resendInvite: { allowed: false, reason: 'INVITERS_ONLY' }, addNote: { allowed: true } })
     expect(loaded?.history[0]?.action).toBe('store.past_due')
+    expect(loaded?.ownerPhone).toEqual({ number: '+971501234567', verifiedBy: 'whatsapp' })
   })
 
   it('reads an archived store as Archived, with who archived it', async () => {

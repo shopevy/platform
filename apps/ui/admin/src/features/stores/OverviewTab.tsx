@@ -1,6 +1,6 @@
 import type { Store, StoreHistoryEntry } from '../../api/stores'
 import { fill, formatCount, formatCountry, formatDate, messages } from '../../messages'
-import { InfoNote } from '@dripfunnel/shared/ui'
+import { InfoNote, StatusPill } from '@dripfunnel/shared/ui'
 import { StatusSub, StoreStatusPill } from './storeLook'
 import './stores.css'
 import '../common/records.css'
@@ -19,6 +19,18 @@ const eventText = ({ action, by, note }: StoreHistoryEntry) => {
   return fill(isWorded(action) ? events[action] : events.other, values)
 }
 
+// The number as the API sent it, and whether a code proved it and by which channel (ACCESS.md §4).
+const OwnerPhone = ({ phone }: { phone: Store['ownerPhone'] }) => {
+  if (!phone) return <>{words.noMobile}</>
+  const { verifiedBy } = phone
+  return (
+    <>
+      {phone.number}{' '}
+      {verifiedBy ? <StatusPill tone="success" icon="ok" label={words.verifiedBy[verifiedBy]} /> : <StatusPill tone="neutral" icon="alert" label={words.noVerification} />}
+    </>
+  )
+}
+
 // The prototype's Overview: Details, Plan and status with its history, and who is in the store.
 export const OverviewTab = ({ store }: { store: Store }) => {
   const details = [
@@ -26,6 +38,7 @@ export const OverviewTab = ({ store }: { store: Store }) => {
     [words.code, store.code],
     [words.partner, store.partner.name],
     [words.owner, [store.owner.name, store.owner.email].filter(Boolean).join(' · ') || messages.stores.noOwner],
+    [words.mobile, <OwnerPhone phone={store.ownerPhone} />],
     [words.country, store.country ? formatCountry(store.country) : ''],
     [words.created, formatDate(store.createdAt)],
   ] as const
