@@ -21,6 +21,8 @@ export interface BrandRow {
   contact_address: Partial<StoreAddress>
   voice: string | null
   saved: boolean
+  /** The Owner skipped Home's logo step (store.setup_skipped, #2131). */
+  logo_skipped: boolean
 }
 
 export const selectBrand = async (tx: ScopedSql, storeId: string): Promise<BrandRow | null> =>
@@ -30,7 +32,7 @@ export const selectBrand = async (tx: ScopedSql, storeId: string): Promise<Brand
         coalesce(b.social, '{}') as social, case when b.store_id is null then s.contact_email else b.contact_email end as contact_email,
         case when b.store_id is null then s.contact_phone else b.contact_phone end as contact_phone,
         case when b.store_id is null then s.address else coalesce(b.contact_address, '{}') end as contact_address,
-        b.voice, b.store_id is not null as saved
+        b.voice, b.store_id is not null as saved, 'brand' = any(s.setup_skipped) as logo_skipped
       from store s left join storefront_brand b on b.store_id = s.id
       where s.id = ${storeId}`
   )[0] ?? null
