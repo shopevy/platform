@@ -57,8 +57,8 @@ export const loadHome = async (): Promise<StoreHome | null> =>
     )
   ).home
 
-/** The Owner puts the favicon off for later (FIRST-RELEASE §5): the logo step then counts as done. */
-export const skipFavicon = async (skipped: boolean): Promise<void> => {
+/** The Owner puts the logo off for later (FIRST-RELEASE §5): the logo step then counts as done. */
+export const skipBrand = async (skipped: boolean): Promise<void> => {
   await query('mutation S($skipped: Boolean!) { skipSetupStep(step: brand, skipped: $skipped) }', z.object({ skipSetupStep: z.boolean().nullable() }), { skipped })
 }
 

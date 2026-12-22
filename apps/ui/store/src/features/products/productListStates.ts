@@ -13,7 +13,7 @@ export interface ProductListSample {
 }
 
 const inr = (amount: string) => ({ amount, currency: 'INR' })
-const ready = (missing: string[] = []) => [{ marketName: 'India', ready: missing.length === 0, missing }]
+const ready = (missing: string[] = []) => [{ marketName: 'India', currency: 'INR', ready: missing.length === 0, missing }]
 const row = (r: Partial<ProductRow> & Pick<ProductRow, 'id' | 'name'>): ProductRow => ({
   visible: true,
   approval: null,

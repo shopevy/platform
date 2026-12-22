@@ -1,5 +1,6 @@
 import type { ScopedSql } from './index'
 import type { BillingProvider } from './razorpayBilling'
+import { forgetTrialPick } from './storeBilling'
 
 // Which provider takes a partner's merchants' plans in each currency (SAAS §7.6; DATA-MODEL partner.plan_providers).
 
@@ -42,12 +43,12 @@ export const forgetProviderSubscription = async (tx: ScopedSql, storeId: string,
   if (provider === 'razorpay') {
     await tx`
       update store_subscription set razorpay_subscription_id = null, razorpay_customer_id = null, razorpay_mode = null, payment_method_label = null,
-        payment_method_brand = null, payment_method_last4 = null, payment_method_expires = null, billing_revision = billing_revision + 1
+        payment_method_brand = null, payment_method_last4 = null, payment_method_expires = null, ${forgetTrialPick(tx)}, billing_revision = billing_revision + 1
       where store_id = ${storeId}`
     return
   }
   await tx`
     update store_subscription set stripe_customer_id = null, stripe_subscription_id = null, stripe_mode = null, payment_method_label = null,
-      payment_method_brand = null, payment_method_last4 = null, payment_method_expires = null, billing_revision = billing_revision + 1
+      payment_method_brand = null, payment_method_last4 = null, payment_method_expires = null, ${forgetTrialPick(tx)}, billing_revision = billing_revision + 1
     where store_id = ${storeId}`
 }

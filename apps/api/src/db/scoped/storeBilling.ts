@@ -108,6 +108,11 @@ export interface PlanMove {
   amount: number
 }
 
+/** The store on its plan, keeping when its trial ended: at its end, or at `at` when it left sooner. The subscription's own end is cleared once paid. */
+export const endStoreTrial = async (tx: ScopedSql, storeId: string, planId: string, at: Date): Promise<void> => {
+  await tx`update store set plan_id = ${planId}, trial_ends_at = case when trial_ends_at > ${at} then ${at} else trial_ends_at end where id = ${storeId}`
+}
+
 /**
  * The store is on the plan from now, its period Stripe's; any scheduled change is gone. store.plan_id mirrors it (§7.9).
  * `activate`: the first plan paid for (or a free one) out of the trial, which makes the subscription active.
@@ -120,7 +125,7 @@ export const applyPlan = async (tx: ScopedSql, storeId: string, move: PlanMove &
       next_plan_id = null, next_plan_version = null, next_interval = null, change_at = null, move_failed_at = null, billing_revision = billing_revision + 1
     where store_id = ${storeId}
   `
-  await tx`update store set plan_id = ${move.planId}, trial_ends_at = null where id = ${storeId}`
+  await endStoreTrial(tx, storeId, move.planId, move.periodStart)
 }
 
 export const scheduleChange = async (tx: ScopedSql, storeId: string, move: PlanMove & { at: Date }): Promise<void> => {
@@ -129,6 +134,33 @@ export const scheduleChange = async (tx: ScopedSql, storeId: string, move: PlanM
       billing_revision = billing_revision + 1
     where store_id = ${storeId}
   `
+}
+
+/** Paid for in the trial: the plan waits for the trial's end, when its subscription first charges (SAAS §7.4). */
+export const bookAfterTrial = async (tx: ScopedSql, storeId: string, move: PlanMove & { at: Date; stripeSubscriptionId: string | null }): Promise<void> => {
+  await tx`
+    update store_subscription set status = 'trial', trial_ends_at = ${move.at}, period_end = ${move.at}, trial_end_failed_at = null, move_failed_at = null,
+      next_plan_id = ${move.planId}, next_plan_version = ${move.planVersion}, next_interval = ${move.interval}, change_at = ${move.at},
+      stripe_subscription_id = coalesce(${move.stripeSubscriptionId}, stripe_subscription_id), billing_revision = billing_revision + 1
+    where store_id = ${storeId}
+  `
+  await tx`update store set trial_ends_at = ${move.at} where id = ${storeId}`
+}
+
+/** The trial goes on with no plan paid for: its subscription ended before it ever charged. */
+export const dropTrialBooking = async (tx: ScopedSql, storeId: string): Promise<void> => {
+  await tx`
+    update store_subscription set razorpay_subscription_id = null, stripe_subscription_id = null, next_plan_id = null, next_plan_version = null, next_interval = null,
+      change_at = null, payment_method_brand = null, payment_method_last4 = null, payment_method_label = null, payment_method_expires = null, billing_revision = billing_revision + 1
+    where store_id = ${storeId} and status = 'trial'
+  `
+}
+
+/** Set beside forgetting a store's subscription: a trial's pick goes with the subscription that was to charge for it. */
+export const forgetTrialPick = (tx: ScopedSql) => {
+  const booked = tx`status = 'trial' and paid_by_subscription`
+  return tx`next_plan_id = case when ${booked} then null else next_plan_id end, next_plan_version = case when ${booked} then null else next_plan_version end,
+    next_interval = case when ${booked} then null else next_interval end, change_at = case when ${booked} then null else change_at end`
 }
 
 export const clearScheduledChange = async (tx: ScopedSql, storeId: string): Promise<void> => {
@@ -406,11 +438,11 @@ export const setCancelAt = async (tx: ScopedSql, storeId: string, at: Date): Pro
 const moveDueBy = (tx: ScopedSql, at: postgres.PendingQuery<postgres.Row[]>) =>
   tx`sub.next_plan_id is not null and sub.change_at <= ${at} and not sub.paid_by_subscription`
 
-/** Trials past their end with no plan chosen, oldest first and any that failed to end last; each is locked and checked again as it ends. */
+/** Trials past their end with no plan chosen (one paid for is its provider's to end), oldest first and any that failed to end last; each is locked and checked again as it ends. */
 export const selectEndedTrials = (tx: ScopedSql, now: Date, limit: number): Promise<{ store_id: string }[]> =>
   tx<{ store_id: string }[]>`
     select sub.store_id from store_subscription sub join store s on s.id = sub.store_id
-    where sub.status = 'trial' and sub.trial_ends_at <= ${now} and s.status = 'trial' and not (${moveDueBy(tx, tx`sub.trial_ends_at`)} and sub.move_failed_at is null)
+    where sub.status = 'trial' and sub.trial_ends_at <= ${now} and s.status = 'trial' and not sub.paid_by_subscription and not (${moveDueBy(tx, tx`sub.trial_ends_at`)} and sub.move_failed_at is null)
     order by sub.trial_end_failed_at nulls first, sub.trial_ends_at, sub.store_id limit ${limit}
   `
 

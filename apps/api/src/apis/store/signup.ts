@@ -25,6 +25,7 @@ import {
   selectSignupCurrencies,
   setSignupPhoneCode,
   subdomainTaken,
+  type ProvenPhone,
   type SignupRow,
 } from '#db/scoped/signup'
 import { selectSignInCandidate } from '#db/scoped/userSignIn'
@@ -208,7 +209,7 @@ interface Provisioned {
  * The store is made in the sign-up's transaction (SAAS.md §5, steps 1–3), with the proven number or none, and the Owner's
  * session opens as sign-in would: 2-factor is optional (ACCESS.md §4, #1008).
  */
-const provisionSignup = async (tx: ScopedSql, deps: StoreAuthDeps, facts: RequestFacts, s: SignupRow, store: StoreStep, phone: string | null, now: Date, failAt?: FailAt): Promise<SignupRefusal | Provisioned> => {
+const provisionSignup = async (tx: ScopedSql, deps: StoreAuthDeps, facts: RequestFacts, s: SignupRow, store: StoreStep, phone: ProvenPhone | null, now: Date, failAt?: FailAt): Promise<SignupRefusal | Provisioned> => {
   const country = countryOf(store.country)
   if (!country) return { code: 'SIGNUP_EXPIRED' }
   // The address was proven by email; an account made since then keeps it, and this sign-up stops here.
@@ -315,8 +316,10 @@ export const verifySignupPhone = async (request: Request, deps: StoreAuthDeps, f
     if (!(await numberStepOpen(tx, deps))) return { code: 'STEP_SKIPPED' }
     const wrong = input ? await checkCode(tx, s, 'phone', input.code, now, deps.codeCheck) : { code: 'WRONG_CODE' as const }
     if (wrong) return wrong
-    if (!s.phone || !s.store_name || !s.subdomain || !s.country) return { code: 'SIGNUP_EXPIRED' }
-    return provisionSignup(tx, deps, facts, s, { storeName: s.store_name, subdomain: s.subdomain, country: s.country }, s.phone, now, failAt)
+    // The code just proven is the newest one sent, so its channel is the one that proved the number.
+    const sent = await selectLastSignupText(tx, s.id)
+    if (!s.phone || !sent || !s.store_name || !s.subdomain || !s.country) return { code: 'SIGNUP_EXPIRED' }
+    return provisionSignup(tx, deps, facts, s, { storeName: s.store_name, subdomain: s.subdomain, country: s.country }, { number: s.phone, channel: sent.channel }, now, failAt)
   })
   return provisioned(request, outcome)
 }

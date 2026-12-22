@@ -123,7 +123,7 @@ export const razorpayBilling = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetc
       ).id,
 
     /** The store's subscription; Checkout opens on it, and its first payment both pays the plan and sets up the mandate. */
-    createSubscription: async (keys: RazorpayKeys, s: { razorpayPlanId: string; interval: 'month' | 'year'; storeId: string; startAt?: Date | null; addon?: { name: string; amount: number; currency: string } | null }) =>
+    createSubscription: async (keys: RazorpayKeys, s: { razorpayPlanId: string; interval: 'month' | 'year'; storeId: string; startAt?: Date | null; addon?: { name: string; amount: number; currency: string } | null; purpose?: 'card' | null }) =>
       call(keys, 'POST', '/subscriptions', subscriptionSchema, {
         plan_id: s.razorpayPlanId,
         // A plan change starts when the current period ends; anything due today is a one-time add-on paid at approval.
@@ -133,7 +133,8 @@ export const razorpayBilling = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetc
         total_count: s.interval === 'year' ? 10 : 120,
         quantity: 1,
         customer_notify: 0,
-        notes: { df_store_id: s.storeId },
+        // `df_purpose` says what the Owner asked for, read back when Checkout's answer is confirmed (#1949).
+        notes: { df_store_id: s.storeId, ...(s.purpose ? { df_purpose: s.purpose } : {}) },
       }),
 
     subscription: (keys: RazorpayKeys, id: string) => call(keys, 'GET', subscriptionPath(id), subscriptionSchema),

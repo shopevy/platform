@@ -1,6 +1,6 @@
 {
   "name": "@shopevy/storefront-core",
-  "version": "4.1.2",
+  "version": "5.0.1",
   "description": "The locked commerce core every Shopevy storefront runs on.",
   "license": "MIT",
   "type": "module",

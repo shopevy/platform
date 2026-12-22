@@ -1,4 +1,5 @@
 import type { ScopedSql } from './index'
+import { endStoreTrial, forgetTrialPick } from './storeBilling'
 
 // Plan billing through Razorpay Subscriptions on the partner's own account (#1744; SAAS §7.4, DATA-MODEL §7.9).
 
@@ -129,7 +130,7 @@ export const selectAnyRazorpaySubscription = async (tx: ScopedSql, partnerId: st
 export const forgetRazorpaySubscriptions = async (tx: ScopedSql, partnerId: string, mode: GatewayMode): Promise<void> => {
   await tx`
     update store_subscription set razorpay_subscription_id = null, razorpay_customer_id = null, razorpay_mode = null, payment_method_label = null, payment_method_brand = null, payment_method_last4 = null,
-      billing_revision = billing_revision + 1
+      ${forgetTrialPick(tx)}, billing_revision = billing_revision + 1
     where partner_id = ${partnerId} and razorpay_mode = ${mode}`
 }
 
@@ -197,14 +198,14 @@ export const insertRenewal = async (
 export const advancePeriod = async (tx: ScopedSql, storeId: string, p: { periodStart: Date; periodEnd: Date; planId: string; planVersion: number; interval: 'month' | 'year'; amount: number }): Promise<void> => {
   await tx`
     update store_subscription set period_start = ${p.periodStart}, period_end = ${p.periodEnd}, plan_id = ${p.planId}, plan_version = ${p.planVersion},
-      interval = ${p.interval}, amount = ${p.amount}, status = 'active',
+      interval = ${p.interval}, amount = ${p.amount}, status = 'active', trial_ends_at = null,
       next_plan_id = case when next_plan_id = ${p.planId} then null else next_plan_id end,
       next_plan_version = case when next_plan_id = ${p.planId} then null else next_plan_version end,
       next_interval = case when next_plan_id = ${p.planId} then null else next_interval end,
       change_at = case when next_plan_id = ${p.planId} then null else change_at end,
       billing_revision = billing_revision + 1
     where store_id = ${storeId}`
-  await tx`update store set plan_id = ${p.planId} where id = ${storeId}`
+  await endStoreTrial(tx, storeId, p.planId, p.periodStart)
 }
 
 /** A plan change approved in Checkout in the last day whose confirmation hasn't landed: the old subscription ends first. */
@@ -212,7 +213,8 @@ export const hasChangeUnderway = async (tx: ScopedSql, storeId: string, at: Date
   (await tx`select 1 from store_plan_charge where store_id = ${storeId} and kind = 'subscribe' and status = 'pending' and change_when is not null and created_at > ${new Date(at.getTime() - 86_400_000)} limit 1`).length > 0
 
 export const markSubscriptionPastDue = async (tx: ScopedSql, storeId: string): Promise<void> => {
-  await tx`update store_subscription set status = 'past_due' where store_id = ${storeId} and status in ('active', 'trial')`
+  // A first charge that failed ends the trial: it is an unpaid subscription, not a lapsed trial to pay for again.
+  await tx`update store_subscription set status = 'past_due', trial_ends_at = null where store_id = ${storeId} and status in ('active', 'trial')`
 }
 
 const scheduledAtEnd = 'sub.next_plan_id is not null and sub.change_at <= sub.period_end'
@@ -230,6 +232,8 @@ export interface RazorpayStoreEnding {
   payment_method_brand: string | null
   payment_method_last4: string | null
   payment_method_label: string | null
+  /** A trial's first charge, not a renewal. */
+  in_trial: boolean
 }
 
 /** Stores on a Razorpay subscription whose period ends in (from, until], a page at a time after `after`. */
@@ -239,14 +243,14 @@ export const selectRazorpayStoresEnding = (tx: ScopedSql, from: Date, until: Dat
       case when ${tx.unsafe(scheduledAtEnd)} then (case when coalesce(sub.next_interval, sub.interval) = 'year' then pp.yearly_amount else pp.monthly_amount end)
         else sub.amount end::int as renewal_amount,
       case when ${tx.unsafe(scheduledAtEnd)} then np.name else p.name end as renewal_plan_name,
-      sub.payment_method_brand, sub.payment_method_last4, sub.payment_method_label
+      sub.payment_method_brand, sub.payment_method_last4, sub.payment_method_label, sub.status = 'trial' as in_trial
     from store_subscription sub
     join store s on s.id = sub.store_id
     join plan p on p.id = sub.plan_id
     left join plan np on np.id = sub.next_plan_id
     left join plan_price pp on pp.plan_id = sub.next_plan_id and pp.version = sub.next_plan_version and pp.currency = sub.currency
-    where sub.razorpay_subscription_id is not null and sub.status in ('active', 'past_due') and sub.cancel_at is null and sub.amount > 0
-      and sub.period_end > ${from} and sub.period_end <= ${until} and s.status in ('active', 'past_due', 'suspended')
+    where sub.razorpay_subscription_id is not null and sub.status in ('trial', 'active', 'past_due') and sub.cancel_at is null and (sub.amount > 0 or sub.status = 'trial')
+      and sub.period_end > ${from} and sub.period_end <= ${until} and s.status in ('trial', 'active', 'past_due', 'suspended')
       ${after ? tx`and (sub.period_end, sub.store_id) > (${after.periodEnd}, ${after.storeId})` : tx``}
     order by sub.period_end, sub.store_id limit ${limit}`
 

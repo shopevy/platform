@@ -27,6 +27,7 @@ import {
 } from '#db/scoped/markets'
 import { hasPlacedOrder, retireAddedCurrency, selectHeldPrices, setPricingCurrency, writeConvertedPrices } from '#db/scoped/mainCurrency'
 import { selectAllRates, selectRates, type RateRow } from '#db/scoped/rates'
+import { pathHolder, type PathHolder } from '#engine/modules/content/index'
 import { converterFor, convertHeldPrices, roundingFor } from './mainCurrency'
 import { conversionExamples, priceInMarket, pricesByCurrency, type ConversionExample, type CurrencyPrice, type StorePricing, type TypedPrice } from './pricing'
 import { missingFor, type ReadinessNeed } from './readiness'
@@ -36,11 +37,11 @@ export { offeredLanguages, type CurrencyInput, type MarketInput } from './rules'
 export type { ConversionExample, CurrencyPrice, StorePricing, TypedPrice } from './pricing'
 export { moneyIn, priceInCurrency, priceInMarket } from './pricing'
 export type { ReadinessNeed } from './readiness'
-export { missingFor } from './readiness'
 
 export interface MarketReadiness {
   marketId: string
   marketName: string
+  currency: string
   missing: ReadinessNeed[]
 }
 export type { RateRow } from '#db/scoped/rates'
@@ -63,6 +64,7 @@ export type MarketsResult<T> =
   | { ok: true; value: T }
   | { ok: false; reason: MarketsRefusal | 'NOT_FOUND' | 'STALE_REVISION' | 'CURRENCY_REQUIRED' | 'NOT_OFFERED' | 'PRIMARY_MARKET' | 'COUNTRY_TAKEN' | 'NOT_PARENTS_COUNTRIES' | 'BAD_PARENT' | 'DUPLICATE_NAME' | 'DUPLICATE_PATH' | 'MAIN_CURRENCY_LOCKED' | 'NO_RATE' }
   | { ok: false; reason: 'PLAN_LIMIT'; key: 'languages' | 'currencies'; wanted: number }
+  | { ok: false; reason: 'PATH_TAKEN'; path: string; heldBy: PathHolder }
 
 type Refusal = Exclude<MarketsResult<unknown>, { ok: true }>
 
@@ -194,6 +196,13 @@ export const createMarketsService = ({ sql, context, actor, activity, facts, now
   const markets = (window: PageWindow) => inScope((tx) => selectMarkets(tx, storeId, window))
   const market = (id: string) => (isUuid(id) ? inScope((tx) => selectMarket(tx, storeId, id)) : Promise.resolve(null))
 
+  /** A path the edge leaves to core or a language would never open the market (storefront ARCHITECTURE §3.1). */
+  const checkPath = (prefix: string, store: LocaleRow) => {
+    const languages = [store.main_language, ...store.languages.filter((l) => l.status === 'active' && !l.paused_by_plan).map((l) => l.language)]
+    const heldBy = pathHolder('page', prefix, { customPaths: [], languages, marketPrefixes: [] })
+    if (heldBy) throw new Refused({ ok: false, reason: 'PATH_TAKEN', path: `/${prefix}`, heldBy })
+  }
+
   /** SetMarkets' save; the answer is the market's id and revision. */
   const saveMarket = async (id: string | null, revision: number | null, input: MarketInput): Promise<MarketsResult<{ id: string; revision: number }>> => {
     const cleaned = cleanMarket(input)
@@ -203,6 +212,7 @@ export const createMarketsService = ({ sql, context, actor, activity, facts, now
       const offersCurrency = cleaned.currency === store.pricing_currency || store.currencies.some((c) => c.currency === cleaned.currency && c.status === 'active')
       const offersLanguage = store.languages.some((l) => l.language === cleaned.language && l.status === 'active')
       if (!offersCurrency || !offersLanguage) throw new Refused({ ok: false, reason: 'NOT_OFFERED' })
+      if (cleaned.active && cleaned.pathPrefix !== null) checkPath(cleaned.pathPrefix, store)
       if (cleaned.excludedProductIds.length > 0 && (await countStoreProducts(tx, storeId, cleaned.excludedProductIds)) !== cleaned.excludedProductIds.length) throw new Refused({ ok: false, reason: 'NOT_FOUND' })
       const at = now()
       let saved: { id: string; revision: number }
@@ -307,6 +317,7 @@ export const createMarketsService = ({ sql, context, actor, activity, facts, now
           markets.filter((m) => !excluded.get(m.id)?.has(row.id)).map((m) => ({
             marketId: m.id,
             marketName: m.name,
+            currency: m.currency,
             missing: missingFor({ productType: row.product_type, priced: row.versions.some((v) => priceInMarket(v.prices, m, setting).amount !== null), hasCompareAt, compliance }, m.countries),
           })),
         )

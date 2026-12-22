@@ -1,4 +1,4 @@
-import { minorOf } from '@dripfunnel/shared/format'
+import { minorOf, moneyDigits } from '@dripfunnel/shared/format'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { CollectionSummary } from '../../api/collections'
@@ -10,6 +10,8 @@ import { fill, formatCount, formatList, messages } from '../../messages'
 import '../common/chips.css'
 import { RadioCards } from '../common/RadioCards'
 import { languageName } from '../common/languageName'
+import { amountLabel } from '../productEditor/KindCards'
+import { DeliveryFreeNote } from './deliveryFree'
 import { convertedText, generateCode, localOf, newTier, offerLimits, tierProblemsOf, type Amounts, type Field, type Minimum, type OfferDraft, type StoreFacts, type Target, type Tier, type Who } from './offerDraft'
 import { countryName, repeatText, weekdayName, type RegionWords } from './offerView'
 import { moneyText, zoneName } from '../orders/orderView'
@@ -42,6 +44,8 @@ export interface FormProps {
   liveCode: string | null
   isNew: boolean
   disabled: boolean
+  /** Every delivery rate is zero, so a delivery offer changes nothing (#1957). */
+  deliveryFree: boolean
 }
 
 /** A typed amount as money, formatted with Intl like every other figure (zero while nothing valid is typed). */
@@ -154,8 +158,8 @@ const CustomerSearch = ({ chosen, onPick }: { chosen: readonly string[]; onPick:
   )
 }
 
-export const OfferForm = ({ draft: d, set, errors: e, facts, region, lists, productNames, customerNames, onCustomerName, onPick, onCreateGroup, liveCode, isNew, disabled }: FormProps) => {
-  const ids = { kind: useId(), target: useId(), how: useId(), minimum: useId(), who: useId() }
+export const OfferForm = ({ draft: d, set, errors: e, facts, region, lists, productNames, customerNames, onCustomerName, onPick, onCreateGroup, liveCode, isNew, disabled, deliveryFree }: FormProps) => {
+  const ids = { kind: useId(), target: useId(), how: useId(), minimum: useId(), who: useId(), combines: useId() }
   const [newGroup, setNewGroup] = useState('')
   const [groupNote, setGroupNote] = useState<string | null>(null)
   const [groupProblem, setGroupProblem] = useState<string | undefined>()
@@ -462,6 +466,7 @@ export const OfferForm = ({ draft: d, set, errors: e, facts, region, lists, prod
             {d.shipMode === 'off' && <AmountBoxes label={fill(words.shipOffLabel, { ship })} value={d.amounts} onChange={(amounts) => set({ amounts })} facts={facts} invalid={Boolean(e.value)} disabled={disabled} />}
             <Problem text={e.value} />
             <span className="df-offers-sub">{fill(words.shipNote, { ship })}</span>
+            {deliveryFree && <DeliveryFreeNote ship={ship} />}
           </>
         )}
       </Section>
@@ -664,10 +669,15 @@ export const OfferForm = ({ draft: d, set, errors: e, facts, region, lists, prod
           <legend className="df-offer-label">{words.combinesTitle}</legend>
           <span className="df-offers-sub">{words.combinesHelp}</span>
           {(['product', 'order', 'shipping'] as const).map((k) => (
-            <label key={k}>
-              <input type="checkbox" checked={d.combines[k]} disabled={disabled} onChange={() => set({ combines: { ...d.combines, [k]: !d.combines[k] } })} />
-              {fill(words.combines[k], { ship })}
-            </label>
+            <span key={k} className="df-offer-check">
+              <label>
+                <input type="checkbox" checked={d.combines[k]} disabled={disabled} aria-describedby={`${ids.combines}-${k}`} onChange={() => set({ combines: { ...d.combines, [k]: !d.combines[k] } })} />
+                {fill(words.combines[k], { ship })}
+              </label>
+              <span id={`${ids.combines}-${k}`} className="df-offers-sub">
+                {fill(words.combinesHints[k], { ship, amount: exampleAmount(100, facts.main), minimum: exampleAmount(999, facts.main) })}
+              </span>
+            </span>
           ))}
         </fieldset>
       </Section>
@@ -676,6 +686,8 @@ export const OfferForm = ({ draft: d, set, errors: e, facts, region, lists, prod
 }
 
 const day = 86_400_000
+
+const exampleAmount = (major: number, currency: string) => amountLabel(major * 10 ** moneyDigits(currency), currency)
 
 /** "When and how often?" (K, L): dates in the store's time zone, quick picks, a weekly repeat and the limits. */
 const When = ({ draft: d, set, errors: e, facts, disabled }: { draft: OfferDraft; set: FormProps['set']; errors: FormProps['errors']; facts: StoreFacts; disabled: boolean }) => {

@@ -1,6 +1,7 @@
 import { toMajor } from '#core/money'
 import type { CartAddress } from '#db/scoped/cart'
 import type { InvoiceSourceRow } from '#db/scoped/invoices'
+import { isManual } from '#engine/modules/checkout/index'
 import { taxComponents, type TaxComponent } from '#engine/modules/tax/index'
 import type { InvoiceWords } from './words'
 
@@ -59,6 +60,8 @@ export const buildInvoice = (o: InvoiceSourceRow, invoice: { number: string; iss
   const money = (minor: bigint) => new Intl.NumberFormat(o.locale, { style: 'currency', currency: o.currency }).format(toMajor({ amount: minor, currency: o.currency }) as `${number}`)
   const date = (d: Date) => new Intl.DateTimeFormat(o.locale, { dateStyle: 'medium', timeZone: o.time_zone }).format(d)
   const rate = (bps: number | null) => (bps === null ? null : `${new Intl.NumberFormat(o.locale, { maximumFractionDigits: 2 }).format(bps / 100)}%`)
+  // Paid at the time of ordering: cash on delivery and transfers are paid later, and show the method only.
+  const paidOnline = o.paid_at && o.paid_provider && !isManual(o.paid_provider) ? { at: o.paid_at, id: o.transaction_id } : null
   const shipTo = o.shipping_address ?? o.billing_address
   const place = shipTo ? { country: shipTo.country, region: shipTo.region } : { country: o.store_country ?? '', region: null }
   const store = { country: o.store_country, region: o.store_address.region ?? null }
@@ -107,6 +110,9 @@ export const buildInvoice = (o: InvoiceSourceRow, invoice: { number: string; iss
     { label: w.orderDate, value: date(o.placed_at) },
     ...(shipTo ? [{ label: w.placeOfSupply, value: [shipTo.region, shipTo.country].filter(Boolean).join(', ') }] : []),
     ...(o.payment_method ? [{ label: w.payment, value: w.methods[o.payment_method] ?? o.payment_method }] : []),
+    // Tiles of their own: one tile's value is a single line (pdf.ts), too narrow for the method, date and id together.
+    ...(paidOnline ? [{ label: w.paid, value: date(paidOnline.at) }] : []),
+    ...(paidOnline?.id ? [{ label: w.transactionId, value: paidOnline.id }] : []),
   ]
 
   return {

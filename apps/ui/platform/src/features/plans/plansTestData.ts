@@ -1504,7 +1504,9 @@ export const growthEditors: Record<PartnerRole, PlanEditor> = {
       "2026-11-01T00:00:00Z",
       "2026-12-01T00:00:00Z",
       "2027-01-01T00:00:00Z"
-    ]
+    ],
+
+    "pendingMove": null
   },
   "partner-admin": {
     "plan": {
@@ -1632,7 +1634,9 @@ export const growthEditors: Record<PartnerRole, PlanEditor> = {
       "2026-11-01T00:00:00Z",
       "2026-12-01T00:00:00Z",
       "2027-01-01T00:00:00Z"
-    ]
+    ],
+
+    "pendingMove": null
   },
   "partner-finance": {
     "plan": {
@@ -1761,7 +1765,9 @@ export const growthEditors: Record<PartnerRole, PlanEditor> = {
       "2026-11-01T00:00:00Z",
       "2026-12-01T00:00:00Z",
       "2027-01-01T00:00:00Z"
-    ]
+    ],
+
+    "pendingMove": null
   },
   "partner-support": {
     "plan": {
@@ -1891,7 +1897,9 @@ export const growthEditors: Record<PartnerRole, PlanEditor> = {
       "2026-11-01T00:00:00Z",
       "2026-12-01T00:00:00Z",
       "2027-01-01T00:00:00Z"
-    ]
+    ],
+
+    "pendingMove": null
   },
   "partner-read-only": {
     "plan": {
@@ -2021,7 +2029,9 @@ export const growthEditors: Record<PartnerRole, PlanEditor> = {
       "2026-11-01T00:00:00Z",
       "2026-12-01T00:00:00Z",
       "2027-01-01T00:00:00Z"
-    ]
+    ],
+
+    "pendingMove": null
   }
 }
 
@@ -2076,5 +2086,7 @@ export const newPlanEditor: PlanEditor = {
     "2026-11-01T00:00:00Z",
     "2026-12-01T00:00:00Z",
     "2027-01-01T00:00:00Z"
-  ]
+  ],
+
+  "pendingMove": null
 }

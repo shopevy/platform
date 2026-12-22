@@ -9,7 +9,7 @@ This lists what the DF Store prototype starts but doesn't finish:
 
 Features with no design at all are in [MISSING-FEATURES.md](MISSING-FEATURES.md).
 
-Last updated: 2026-12-07 (partner sign-up and Go live are not in the DF Platform prototype, §6). Before: 2026-12-03 (#1880: the DF Platform prototype draws Plans as one list, §6). Before: 2026-11-16 (#1507: the portal builds the WhatsApp and SMS code states, PortalAuth, PortalProfile). Before: 2026-11-16 (PortalAuth: sign-up's number step and codes by WhatsApp first). Before: 2026-11-12 (#1404: Change mobile number is built, the prototype only toasts). Before: 2026-11-09 (#1367: a supplier sees its own lines' answers, the vendors note). Before: 2026-11-02 (#1008: 2-factor optional for everyone, Owners included, Sign-in). Before: 2026-11-01 (#1147, §1 #14: a country code beside every mobile number). Before: 2026-11-01 (#1117: per-version compare price and cost). Before: 2026-10-05. ~~Struck-through~~ items are now designed in the prototype. Line numbers refer to the files in this folder. "Toast only"
+Last updated: 2026-12-18 (#1949: PortalBilling's add and change card are built). Before: 2026-12-07 (partner sign-up and Go live are not in the DF Platform prototype, §6). Before: 2026-12-03 (#1880: the DF Platform prototype draws Plans as one list, §6). Before: 2026-11-16 (#1507: the portal builds the WhatsApp and SMS code states, PortalAuth, PortalProfile). Before: 2026-11-16 (PortalAuth: sign-up's number step and codes by WhatsApp first). Before: 2026-11-12 (#1404: Change mobile number is built, the prototype only toasts). Before: 2026-11-09 (#1367: a supplier sees its own lines' answers, the vendors note). Before: 2026-11-02 (#1008: 2-factor optional for everyone, Owners included, Sign-in). Before: 2026-11-01 (#1147, §1 #14: a country code beside every mobile number). Before: 2026-11-01 (#1117: per-version compare price and cost). Before: 2026-10-05. ~~Struck-through~~ items are now designed in the prototype. Line numbers refer to the files in this folder. "Toast only"
 means the button shows a message and nothing else happens.
 
 Everything in the prototype is dummy data. This list covers **design** gaps, meaning things
@@ -209,7 +209,7 @@ the missing backend.
   - ~~There are no read-only checks.~~
 - **Markets (SetMarkets):**
   - ~~"Its own domain (Business)" has no domain field (:41).~~
-  - ~~The duties toggle has no settings behind it.~~
+  - ~~The duties toggle has no settings behind it.~~ Both apps hide it until checkout charges duties (docs/ui/store/FIRST-RELEASE.md §15).
   - ~~The country list is hard-coded to 13 countries.~~
 
 ### Billing and plan changes (PortalBilling, PortalKeep)
@@ -219,8 +219,8 @@ the missing backend.
 - ~~There is no billing address or GST/VAT number for Shopevy's invoice. It exists only in the unmounted PortalPayouts.~~
 - ~~A plan change shows no proration.~~
 - ~~PortalKeep asks the merchant to keep one courier, but never applies that choice. Only payment gateways get switched off (:66).~~
-- **Razorpay plan billing (#1744):** "Change card or UPI" / "Add card or UPI AutoPay" (`canAddCard`) and the "Approve your renewal" banner (`approveDue`) are not built. Razorpay renews the subscription itself, and changing the method of a running one isn't offered yet (SAAS §7.4).
-- **Stripe plan billing (#1943):** changing the card of a running subscription on the partner's Stripe isn't built; the Owner's first payment is Stripe Checkout, and the card it saves pays every renewal (SAAS §7.5).
+- **Razorpay plan billing (#1744):** the "Approve your renewal" banner (`approveDue`) is not built; Razorpay renews the subscription itself. ~~"Change card or UPI" / "Add card or UPI AutoPay" (`canAddCard`)~~: built on #1949 as **Update card** and **Add card** (the card's words), Add only in the trial, in Razorpay's own form rather than the prototype's inline fields (SAAS §7.4).
+- ~~**Stripe plan billing (#1943):** changing the card of a running subscription on the partner's Stripe isn't built.~~ Built on #1949: Update card is Stripe Checkout in setup mode (SAAS §7.5).
 
 ### Shell
 - ~~"My profile" is toast only (shell:635). There is no screen for name, email, password or two-step sign-in.~~

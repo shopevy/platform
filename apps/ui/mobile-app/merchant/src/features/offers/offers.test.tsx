@@ -445,6 +445,42 @@ describe('the offer editor', () => {
     expect(['Step 1: name shoppers see', 'Step 2: name shoppers see', 'Step 1: name shoppers see in Hindi (India)'].every((label) => hasField(shown, label))).toBe(true)
   })
 
+  it('changes the name shoppers see with the discount, keeping its last value while the percentage is empty (#2058)', async () => {
+    const { renderer: shown } = await editor(null, {}, {}, 'order')
+    const name = () => input(shown, 'Name shoppers see').props.value
+
+    await type(shown, 'Percentage (%)', '')
+    expect(name()).toBe('10% off your order')
+    await type(shown, 'Percentage (%)', '25')
+    expect(name()).toBe('25% off your order')
+    await click(shown, 'Fixed amount')
+    expect(name()).toBe('Money off your order')
+  })
+
+  it('keeps a name the merchant typed, and a saved offer’s name, when the discount changes (#2058)', async () => {
+    const { renderer: fresh } = await editor(null, {}, {}, 'order')
+    await type(fresh, 'Name shoppers see', 'Spring sale')
+    await type(fresh, 'Percentage (%)', '25')
+    expect(input(fresh, 'Name shoppers see').props.value).toBe('Spring sale')
+
+    const { renderer: saved } = await editor('o-1', { 'query Offer(': () => ({ offer: { ...apiOffer(), name: '10% off your order' } }) })
+    await type(saved, 'Percentage (%)', '25')
+    await click(saved, 'Fixed amount')
+    expect(input(saved, 'Name shoppers see').props.value).toBe('10% off your order')
+  })
+
+  it('warns about a fixed amount with no minimum only once the amount is above zero (#2063)', async () => {
+    const { renderer: shown } = await editor(null, {}, {}, 'order')
+
+    await click(shown, 'Show details')
+    await click(shown, 'Fixed amount')
+    expect(hasText(shown, 'off with no minimum means')).toBe(false)
+    await type(shown, 'Amount (INR)', '0')
+    expect(hasText(shown, 'off with no minimum means')).toBe(false)
+    await type(shown, 'Amount (INR)', '500')
+    expect(hasText(shown, '₹500.00 off with no minimum means a ₹500.00 product is free. Add a minimum order total.')).toBe(true)
+  })
+
   it('sends a new offer as the form says, started now, after saying what it will do', async () => {
     const { renderer: shown, calls } = await editor(null, { 'mutation SaveOffer(': () => ({ saveOffer: { id: 'o-new', revision: 1 } }) }, {}, 'order')
 

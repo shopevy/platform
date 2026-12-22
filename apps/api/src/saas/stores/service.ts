@@ -13,7 +13,7 @@ import type { StaffContext } from '#core/tenancy'
 import type { BuildState, CustomDomainRow, HostStatus, StoreRow, StoreStatus } from '#db/schema/saas'
 import { selectActivity } from '#db/scoped/activity'
 import { withScope, type ScopedSql } from '#db/scoped/index'
-import { extendSubscriptionTrial, reopenSubscriptionTrial, selectTrialLapsed } from '#db/scoped/storeAccount'
+import { extendSubscriptionTrial, reopenSubscriptionTrial, selectTrialLapsed, selectTrialPaid } from '#db/scoped/storeAccount'
 import { endSubscriptionNow } from '#db/scoped/storeBilling'
 import {
   insertStoreNote,
@@ -27,6 +27,7 @@ import {
   selectStoreNotes,
   selectStorePeople,
   selectStores,
+  selectUserPhone,
   type StoreListRow,
   type StorePerson,
 } from '#db/scoped/stores'
@@ -75,6 +76,8 @@ export type RefusalCode =
   | 'INVALID_HOSTNAME'
   | 'NOT_FOUND'
   | 'NOT_ON_TRIAL'
+  // Its plan is paid for and charged when the trial ends (SAAS §7.4), so the end can't move.
+  | 'PLAN_PAID_IN_TRIAL'
   | 'NO_PENDING_INVITATION'
   | 'TARGET_NOT_ACTIVE'
   | 'PARTNER_CLOSED'
@@ -133,6 +136,8 @@ export interface StoreDnsRecord {
 
 export interface StoreDto extends StoreRowDto {
   country: string | null
+  /** The Owner's number and the channel that proved it, `verifiedBy` null with no proof on record (migration 0459). */
+  ownerPhone: { number: string; verifiedBy: 'whatsapp' | 'sms' | null } | null
   history: { at: Date; action: string; by: string | null; note: string | null }[]
   counts: { owners: number; managers: number; staff: number; suppliers: number }
   site: { version: string | null; repo: string | null; lastBuildAt: Date | null; lastPublishAt: Date | null; liveHost: string }
@@ -353,7 +358,7 @@ export const createStoresService = (deps: StoresServiceDeps) => {
     return withScope(sql, context, async (tx) => {
       const row = await selectStoreListRow(tx, id, now())
       if (!row) return null
-      const [people, domains, notes, counts, history, detail, repo, subscriptionLapsed] = await Promise.all([
+      const [people, domains, notes, counts, history, detail, repo, subscriptionLapsed, phone] = await Promise.all([
         selectStorePeople(tx, id),
         selectCustomDomains(tx, id),
         selectStoreNotes(tx, id),
@@ -362,6 +367,7 @@ export const createStoresService = (deps: StoresServiceDeps) => {
         row.job_id ? selectJobDetail(tx, row.job_id) : Promise.resolve(null),
         selectStaffStoreRepo(tx, id),
         trialLapsed(row) ? selectTrialLapsed(tx, id) : Promise.resolve(false),
+        row.owner_id ? selectUserPhone(tx, row.owner_id) : Promise.resolve(null),
       ])
       const base = rowOf(row)
       const domain = domains[0] ?? null
@@ -369,6 +375,7 @@ export const createStoresService = (deps: StoresServiceDeps) => {
       return {
         ...base,
         country: row.country,
+        ownerPhone: phone?.phone ? { number: phone.phone, verifiedBy: phone.phone_verified_channel } : null,
         history: history.reverse().map((h) => ({ at: h.occurred_at, action: h.action, by: h.actor_label, note: h.reason })),
         counts,
         site: {
@@ -495,6 +502,7 @@ export const createStoresService = (deps: StoresServiceDeps) => {
       const lapsed = trialLapsed(store)
       if (store.status !== 'trial' && !lapsed) return { ok: false, code: 'NOT_ON_TRIAL' }
       if (end <= now()) return { ok: false, code: 'INVALID_INPUT' }
+      if (await selectTrialPaid(tx, store.id)) return { ok: false, code: 'PLAN_PAID_IN_TRIAL' }
       if (lapsed) {
         // The subscription first: one a payment provider holds stays past due, and nothing is written.
         if (!(await reopenSubscriptionTrial(tx, store.id, end)) || !(await reopenTrial(tx, store, end)).ok) return { ok: false, code: 'NOT_ON_TRIAL' }

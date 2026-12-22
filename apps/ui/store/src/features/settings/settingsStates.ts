@@ -4,6 +4,7 @@ import type { MobileApps } from '../../api/mobileApps'
 import type { Rider, RiderPlan } from '../../api/riders'
 import type { InstalledApp } from '../../api/apps'
 import type { CustomerAccounts } from '../../api/customerAccounts'
+import type { Usage } from '../../api/billing'
 import type { ApiKey, ApiKeyChoices, WebhookDelivery, WebhookEndpoint } from '../../api/developers'
 import type { FastrrConnection, Gateway } from '../../api/payments'
 import type { ShippingSettings } from '../../api/shipping'
@@ -94,6 +95,7 @@ export interface SettingsReads {
   storeInfo: () => Promise<StoreInfo | null>
   locale: () => Promise<StoreLocale | null>
   people: () => Promise<Person[]>
+  staffSeats: () => Promise<Usage | null>
   suppliers: () => Promise<Supplier[]>
   approval: () => Promise<boolean>
   tax: () => Promise<TaxSetupFull | null>
@@ -268,6 +270,7 @@ export const sampleReads: SettingsReads = {
   storeInfo: async () => sampleInfo,
   locale: async () => sampleLocale,
   people: async () => samplePeople,
+  staffSeats: async () => (harness ? { key: 'staff', used: 1, limit: 5, unlimited: false, monthly: false } : null),
   suppliers: async () => sampleSuppliers,
   approval: async () => true,
   tax: async () => sampleTax,

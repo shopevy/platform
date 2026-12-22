@@ -36,7 +36,7 @@ const subscribe = async (storeId: string, partnerId: string, planId: string, o: 
     values (${storeId}, ${partnerId}, ${planId}, 1, ${status}, 'month', 'INR', ${o.amount ?? 0}, ${later(-20)}, ${ends}, ${status === 'trial' ? ends : null}, ${o.razorpay ?? null}, ${o.stripe ?? null})
     on conflict (store_id) do update set plan_id = excluded.plan_id, plan_version = 1, status = excluded.status, amount = excluded.amount, period_start = excluded.period_start,
       period_end = excluded.period_end, trial_ends_at = excluded.trial_ends_at, razorpay_subscription_id = excluded.razorpay_subscription_id,
-      stripe_subscription_id = excluded.stripe_subscription_id, next_plan_id = null, next_plan_version = null, change_at = null, move_failed_at = null
+      stripe_subscription_id = excluded.stripe_subscription_id, next_plan_id = null, next_plan_version = null, next_interval = null, change_at = null, move_failed_at = null
   `
 }
 const products = async (storeId: string, count: number) => {
@@ -113,6 +113,19 @@ describe('a partner’s Next billing date on a store no subscription pays for', 
     expect(await subOf(t.storeA1)).toMatchObject({ plan_id: plans.paid, status: 'past_due', amount: 50_000 })
     expect(await storeOf(t.storeA1)).toEqual({ plan_id: plans.paid, status: 'past_due' })
     expect(await paused(t.storeA1)).toBe(1)
+  })
+})
+
+describe('a partner’s change made now on a store with a change scheduled', () => {
+  it('takes the new plan and calls the Owner’s scheduled change off, its billing period too', async () => {
+    await subscribe(t.storeA1, t.partnerA, plans.big)
+    await products(t.storeA1, 1)
+    await db.sql`update store_subscription set next_plan_id = ${plans.paid}, next_plan_version = 1, next_interval = 'year', change_at = ${later(5)} where store_id = ${t.storeA1}`
+    expect(await actions().changeStorePlan(t.storeA1, { planId: plans.small, when: 'now', reason: 'Plan review' })).toMatchObject({ ok: true })
+    expect(await db.sql`select plan_id, next_plan_id, next_plan_version, next_interval, change_at from store_subscription where store_id = ${t.storeA1}`).toEqual([
+      { plan_id: plans.small, next_plan_id: null, next_plan_version: null, next_interval: null, change_at: null },
+    ])
+    expect(await storeOf(t.storeA1)).toMatchObject({ plan_id: plans.small })
   })
 })
 

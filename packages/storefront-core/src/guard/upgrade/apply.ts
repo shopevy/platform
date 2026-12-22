@@ -30,6 +30,7 @@ export const applyCodemods = (theme: ThemeFiles, codemods: readonly Codemod[]): 
       }
       continue
     }
+    if (mod.onlyIf && !files.get(mod.onlyIf.path)?.includes(mod.onlyIf.holds)) continue
     const patterns = mod.paths.map(globPattern)
     for (const [path, text] of files) {
       if (mod.unless !== undefined && text.includes(mod.unless)) continue

@@ -68,6 +68,8 @@ const snapshot: CatalogueSnapshot = catalogueSnapshotSchema.parse({
   posts: [{ path: '/blog/why-linen', title: 'Why we work in linen', seoTitle: null, seoDescription: null, author: null, publishedAt: '2026-10-01T10:00:00.000Z', image: null }],
   assetBase: null,
 })
+// As a deployed store publishes: a picture the gate can't resize falls back to its original on the asset host (#2041).
+const hosted: CatalogueSnapshot = { ...snapshot, csp: { ...snapshot.csp, assetOrigin: 'https://sf-assets.example.com' }, assetBase: 'https://sf-assets.example.com/stores/s1/builds/b1/assets/' }
 
 /** One address for each route and custom page, as a shopper would open it on the preview host. */
 const addresses = (routesJson: string) => {
@@ -86,7 +88,7 @@ let runtime: string
 let browser: Browser | null = null
 
 /** A page on the preview host whose shop answers `product` and whose files are the built `out` and the runtime. */
-const openProduct = async (b: Browser, out: string, product: { slug: string }, width = 1440): Promise<Page> => {
+const openProduct = async (b: Browser, out: string, product: { slug: string; [field: string]: unknown }, width = 1440): Promise<Page> => {
   const origin = 'https://k7f3q9f2xa.webpreview.store'
   const context = await b.newContext({ viewport: { width, height: 900 } })
   await context.route('**/*', async (route) => {
@@ -321,6 +323,31 @@ describe.each(gated(keys))('the %s theme', (key) => {
     } finally {
       await page.context().close()
     }
+    // One the shopper's market doesn't sell says so, before a size is chosen and after, tracked or not (#1990).
+    const away = await openProduct(browser, out, { ...kit, soldHere: false })
+    try {
+      for (const version of ['', 'v0/', 'v2/']) {
+        await away.goto(`https://k7f3q9f2xa.webpreview.store/products/kit/${version}`)
+        await away.getByText('Not available in your country', { exact: true }).waitFor()
+        expect(await lines(away)).toEqual([])
+        expect(await addable(away)).toEqual({ add: true, buy: true })
+      }
+    } finally {
+      await away.context().close()
+    }
+    // A version with no price in the shopper's currency says the same, and the others still sell (#2048).
+    const unpriced = await openProduct(browser, out, { ...kit, soldHere: true, versions: kit.versions.map((v) => (v.id === 'v0' ? { ...v, price: null } : v)) })
+    try {
+      await unpriced.goto('https://k7f3q9f2xa.webpreview.store/products/kit/v0/')
+      await unpriced.getByText('Not available in your country', { exact: true }).waitFor()
+      expect(await lines(unpriced)).toEqual([])
+      expect(await addable(unpriced)).toEqual({ add: true, buy: true })
+      await unpriced.goto('https://k7f3q9f2xa.webpreview.store/products/kit/v2/')
+      await unpriced.getByRole('button', { name: 'Add to cart' }).first().waitFor()
+      expect(await addable(unpriced)).toEqual({ add: false, buy: false })
+    } finally {
+      await unpriced.context().close()
+    }
     // A product with no options is one version: untracked, it says nothing; tracked, it says so.
     const single = (available: number | null) => productWith([], [{ values: [], inStock: available !== 0, available }])
     for (const [available, expected] of [[null, []], [4, ['In stock']], [0, ['Sold out']]] as const) {
@@ -484,11 +511,11 @@ describe.each(gated(keys))('the %s theme', (key) => {
     const theme = themeFiles(key)
     const repo = join(root, `${key}-repo`)
     cpSync(dir, repo, { recursive: true })
-    const built = await buildSite({ repo, theme, snapshot, runtimeDir: runtime, out, work: join(root, `${key}-work`) })
+    const built = await buildSite({ repo, theme, snapshot: hosted, runtimeDir: runtime, out, work: join(root, `${key}-work`) })
     if (!built.ok) throw new Error(JSON.stringify(built.report))
     // A shared runner's clock can't gate a page, so the timings are fixed as publish.test.ts fixes them.
     const metrics = async (page: Page): Promise<LoadMetrics> => ({ ...(await browserMetrics(page)), lcp: 500, tbt: 20 })
-    const { report } = await checkSite({ site: join(out, 'site'), out, live: null, snapshot, theme, strictLook: false, browser, metrics })
+    const { report } = await checkSite({ site: join(out, 'site'), out, live: null, snapshot: hosted, theme, strictLook: false, browser, metrics })
     expect(report.checks.filter((c) => !c.passed)).toEqual([])
     expect(report.passed).toBe(true)
   })

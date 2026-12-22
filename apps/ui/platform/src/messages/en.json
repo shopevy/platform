@@ -1719,6 +1719,7 @@
       "NOT_STUCK": "Nothing is stuck: the setup is running or finished.",
       "NO_BILLING_DATE": "{name} has no billing date yet, so the change can’t wait for one. Move it now instead.",
       "PAID_BY_SUBSCRIPTION": "{name} pays for its plan by subscription, so the change can’t wait for its billing date. Move it now instead.",
+      "PLAN_PAID_IN_TRIAL": "{name} has already paid for a plan that starts when its trial ends, so its plan and trial can’t be changed until then.",
       "SAME_PLAN": "{name} is already on that plan.",
       "PLAN_NOT_LIVE": "That plan isn’t live, so no store can move to it.",
       "UNPRICED_CURRENCY": "That plan has no price in {name}’s currency yet.",
@@ -2264,6 +2265,15 @@
         "title": "Save {plan}?",
         "consequence": "Nobody is on this plan yet. It shows at signup once it’s Live.",
         "confirm": "Save plan"
+      },
+      "makeLive": {
+        "title": "Make {plan} live again?",
+        "consequence": "{plan} shows at signup and in Compare plans again.",
+        "consequenceMove": {
+          "one": "{plan} shows at signup and in Compare plans again. {count} store was going to move to {to} on {date}. It’ll stay on {plan}.",
+          "other": "{plan} shows at signup and in Compare plans again. {count} stores were going to move to {to} on {date}. They’ll stay on {plan}."
+        },
+        "confirm": "Make live"
       },
       "retire": {
         "title": "Retire {plan}?",

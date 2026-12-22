@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import type { Market } from '../../api/markets'
 import type { StoreInfo, StoreLocale } from '../../api/settings'
 import type { Acting } from '../../api/shell'
 import { fill as fillWords, messages } from '../../messages'
@@ -16,6 +17,8 @@ const w = words.store
 
 const api = vi.hoisted(() => ({ loadStoreInfo: vi.fn(), saveStoreInfo: vi.fn(), loadLocale: vi.fn(), saveCurrencies: vi.fn(), saveLanguages: vi.fn(), loadTranslationProgress: vi.fn(), changeMainCurrency: vi.fn() }))
 vi.mock('../../api/settings', () => api)
+const marketsApi = vi.hoisted(() => ({ loadAllMarkets: vi.fn() }))
+vi.mock('../../api/markets', async (actual) => ({ ...(await actual<typeof import('../../api/markets')>()), ...marketsApi }))
 const editorApi = vi.hoisted(() => ({ uploadPhoto: vi.fn(), loadProductBasics: vi.fn() }))
 vi.mock('../../api/productEditor', () => editorApi)
 vi.mock('../../api/team', async (actual) => ({ ...(await actual<typeof import('../../api/team')>()), loadPeople: vi.fn(), loadSuppliers: vi.fn(), loadApproval: vi.fn() }))
@@ -68,6 +71,8 @@ const loc: StoreLocale = {
   ],
 }
 
+const market = (name: string, currency: string, active = true): Pick<Market, 'name' | 'currency' | 'active'> => ({ name, currency, active })
+
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
 const dialog = () => within(document.querySelector('dialog') as HTMLElement)
 
@@ -92,6 +97,7 @@ beforeEach(() => {
   api.saveStoreInfo.mockResolvedValue(undefined)
   api.saveCurrencies.mockResolvedValue(undefined)
   api.saveLanguages.mockResolvedValue(undefined)
+  marketsApi.loadAllMarkets.mockResolvedValue([market('India', 'INR')])
 })
 
 afterEach(() => {
@@ -292,6 +298,76 @@ describe('currencies', () => {
       { code: 'USD', mode: 'manual', rounding: 'ends-99' },
       { code: 'GBP', mode: 'convert', rounding: 'ends-99' },
     ])
+  })
+
+  it('keep the chosen rounding when converting is turned off and back on (#2046)', async () => {
+    await show()
+    const c = card(w.currencies)
+    fireEvent.change(c.getByRole('combobox', { name: w.addCurrency }), { target: { value: 'GBP' } })
+    const round = () => c.getAllByRole('combobox', { name: w.round }).at(-1) as HTMLSelectElement
+    expect(round().value).toBe('ends-99')
+    fireEvent.change(round(), { target: { value: 'nearest' } })
+    const gbp = () => c.getByRole('switch', { name: fillWords(w.convertNamed, { code: 'GBP' }) })
+    fireEvent.click(gbp())
+    fireEvent.click(dialog().getByRole('button', { name: w.stopConfirm }))
+    fireEvent.click(gbp())
+    expect(round().value).toBe('nearest')
+    expect(c.getByText(/₹100\.00 → £1\.00/)).toBeTruthy()
+    fireEvent.click(c.getByRole('button', { name: w.saveCurrencies }))
+    await settle()
+    expect(api.saveCurrencies).toHaveBeenCalledWith(expect.arrayContaining([{ code: 'GBP', mode: 'convert', rounding: 'nearest' }]))
+  })
+
+  const removeAndSave = async (...codes: string[]) => {
+    const c = card(w.currencies)
+    for (const code of codes) fireEvent.click(c.getByRole('button', { name: `Remove ${code}` }))
+    fireEvent.click(c.getByRole('button', { name: w.saveCurrencies }))
+    await settle()
+    return c
+  }
+
+  it('name the markets a removed currency switches before saving, and save nothing on Cancel (#2038)', async () => {
+    marketsApi.loadAllMarkets.mockResolvedValue([market('India', 'INR'), market('US', 'USD'), market('Gulf', 'AED'), market('Qatar', 'AED', false)])
+    await show()
+    const c = await removeAndSave('AED')
+    expect(api.saveCurrencies).not.toHaveBeenCalled()
+    expect(dialog().getByRole('heading', { name: 'Switch markets to INR?' })).toBeTruthy()
+    expect(dialog().getByText('Markets selling in AED will switch to INR: Gulf and Qatar.')).toBeTruthy()
+    fireEvent.click(dialog().getByRole('button', { name: w.cancel }))
+    await settle()
+    expect(api.saveCurrencies).not.toHaveBeenCalled()
+    expect(document.querySelector('dialog')).toBeNull()
+    expect(c.queryByRole('button', { name: 'Remove AED' })).toBeNull()
+    const save = c.getByRole('button', { name: w.saveCurrencies }) as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+    expect(document.activeElement).toBe(save)
+  })
+
+  it('save once the switch is agreed to, with every removed currency’s markets named (#2038)', async () => {
+    marketsApi.loadAllMarkets.mockResolvedValue([market('US', 'USD'), market('Gulf', 'AED')])
+    await show()
+    await removeAndSave('USD', 'AED')
+    expect(dialog().getByText('Markets selling in USD will switch to INR: US. Markets selling in AED will switch to INR: Gulf.')).toBeTruthy()
+    fireEvent.click(dialog().getByRole('button', { name: w.switchConfirm }))
+    await settle()
+    expect(api.saveCurrencies).toHaveBeenCalledExactlyOnceWith([])
+    expect(screen.getByText(w.savedCurrencies)).toBeTruthy()
+  })
+
+  it('save with no dialog when no market sells in the removed currency (#2038)', async () => {
+    marketsApi.loadAllMarkets.mockResolvedValue([market('India', 'INR'), market('US', 'USD')])
+    await show()
+    await removeAndSave('AED')
+    expect(document.querySelector('dialog')).toBeNull()
+    expect(api.saveCurrencies).toHaveBeenCalledExactlyOnceWith([{ code: 'USD', mode: 'convert', rounding: 'ends-99' }])
+  })
+
+  it('save nothing when the markets can’t be read, and say so (#2038)', async () => {
+    marketsApi.loadAllMarkets.mockRejectedValue(new Error('offline'))
+    await show()
+    const c = await removeAndSave('AED')
+    expect(api.saveCurrencies).not.toHaveBeenCalled()
+    expect(c.getByRole('alert').textContent).toBe(w.refused.other)
   })
 
   it('say what the plan allows when it refuses one more', async () => {

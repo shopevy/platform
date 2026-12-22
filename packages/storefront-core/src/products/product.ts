@@ -26,7 +26,7 @@ const list = <T extends z.ZodType>(item: T) => z.array(item).nullable().optional
 const money = moneySchema.nullable().optional().catch(null)
 const count = z.number().int().nonnegative().nullable().optional()
 
-const productFields = `id name slug productType giftCard { expiryMonths } download { days limit } service { duration location } description highlights inStock price { ${moneyFields} } compareAt { ${moneyFields} } maxPrice { ${moneyFields} } badges { label tone } photos { alt versionId versionIds image { url } } video { file { url } } options { id name values { id name } } versions { id name choices { optionId valueId } price { ${moneyFields} } compareAt { ${moneyFields} } inStock available } specs { name value versionId } faqs { question answer } sizeChart { name unit measurements rows { size values } } compliance { region field value } returns warranty seoTitle seoDescription related { ${summaryFields} } ${questionFields} customiseDisplay ${storyFields}`
+const productFields = `id name slug productType giftCard { expiryMonths } download { days limit } service { duration location } description highlights inStock soldHere price { ${moneyFields} } compareAt { ${moneyFields} } maxPrice { ${moneyFields} } badges { label tone } photos { alt versionId versionIds image { url } } video { file { url } } options { id name values { id name } } versions { id name choices { optionId valueId } price { ${moneyFields} } compareAt { ${moneyFields} } inStock available } specs { name value versionId } faqs { question answer } sizeChart { name unit measurements rows { size values } } compliance { region field value } returns warranty seoTitle seoDescription related { ${summaryFields} } ${questionFields} customiseDisplay ${storyFields}`
 export const productQuery = `query Product($slug: String!) { product(slug: $slug) { ${productFields} } store { marketId markets { id countries } } }`
 
 const answerSchema = z.object({
@@ -42,6 +42,7 @@ const answerSchema = z.object({
       description: text,
       highlights: list(z.string()),
       inStock: z.boolean().nullable().optional(),
+      soldHere: z.boolean().nullable().optional(),
       price: money,
       compareAt: money,
       maxPrice: money,
@@ -103,6 +104,8 @@ export type Product = {
   /** The dearest version's price, null unless it differs from `price`. */
   maxPrice: Money | null
   stock: Stock
+  /** Whether the shopper's market sells it, as the cart decides. */
+  soldHere: boolean
   specs: { name: string; value: string; versionId: string | null }[]
   faqs: { question: string; answer: string }[]
   /** Null when the product has none, or one with no sizes or no measurements to show. */
@@ -191,6 +194,7 @@ const decode = (answer: Answer, t: (key: MessageKey) => string): Shown | null =>
     from: rangeEnd(p.price, p.maxPrice) !== null,
     maxPrice: rangeEnd(p.price, p.maxPrice),
     stock: stockSchema.parse({ inStock: p.inStock ?? false, available: null }),
+    soldHere: p.soldHere ?? true,
     specs: (p.specs ?? []).flatMap((s) => (s.name && s.value ? [{ name: s.name, value: s.value, versionId: s.versionId ?? null }] : [])),
     faqs: (p.faqs ?? []).flatMap((f) => (f.question && f.answer ? [{ question: f.question, answer: f.answer }] : [])),
     sizeChart: sizeChartOf(p),
@@ -226,6 +230,8 @@ export type ProductPage = {
   choose: (optionId: string, valueId: string) => void
   /** The version every choice names, once each option is chosen. */
   version: Version | null
+  /** False when the shopper's market doesn't sell it, or the chosen version has no price there; `stock` and `version` then say it can't be bought. */
+  soldHere: boolean
   /** Options not chosen yet, which the buy button names ("Choose a size"). */
   missing: { id: string; name: string }[]
   price: Money | null
@@ -261,7 +267,12 @@ export const useProduct = (): ProductPage => {
     return picked && picked.productId === product.id && picked.versionId === versionId ? picked.chosen : chosenFrom(product, versionId)
   }, [product, versionId, picked])
 
-  const version = product && product.options.every((o) => chosen[o.id]) ? (product.versions.find((v) => matches(v, chosen)) ?? null) : null
+  const named = product && product.options.every((o) => chosen[o.id]) ? (product.versions.find((v) => matches(v, chosen)) ?? null) : null
+  // A version with no price in a currency the merchant prices by hand isn't buyable in it (CATALOG-DESIGN §3 fact 26).
+  const soldHere = (product?.soldHere ?? true) && named?.price !== null
+  // Here and not on `product`, so the options aren't drawn as sold out.
+  const buyable = (stock: Stock): Stock => (soldHere ? stock : stockSchema.parse({ ...stock, inStock: false }))
+  const version = named && !soldHere ? { ...named, stock: buyable(named.stock) } : named
   const status = slug === null || (loaded.status === 'ready' && !product) ? 'missing' : loaded.status === 'ready' ? 'ready' : loaded.status === 'error' ? 'error' : 'loading'
   const firstPhoto = product?.photos[0]
   useHead({ title: product ? (product.seoTitle ?? product.name) : null, description: product ? (product.seoDescription ?? (product.description === null ? null : textOfRichText(product.description))) : null, canonical: product?.href, image: firstPhoto?.url, hidden: status === 'missing' || undefined })
@@ -295,12 +306,13 @@ export const useProduct = (): ProductPage => {
     options,
     choose,
     version,
+    soldHere,
     missing: (product?.options ?? []).filter((o) => !chosen[o.id]).map((o) => ({ id: o.id, name: o.name })),
     price: version ? version.price : (product?.price ?? null),
     compareAt: version ? version.compareAt : (product?.compareAt ?? null),
     from: !version && (product?.from ?? false),
     maxPrice: version ? null : (product?.maxPrice ?? null),
-    stock: version ? version.stock : (product?.stock ?? null),
+    stock: version ? version.stock : product ? buyable(product.stock) : null,
     listing,
     photos: [...own, ...(product?.photos.filter((p) => !own.includes(p)) ?? [])].map((p, i) => ({ ...(i === 0 ? asMain(p) : photoOf(p.url, p.alt)), versionId: p.versionId })),
   }

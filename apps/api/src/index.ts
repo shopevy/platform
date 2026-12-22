@@ -777,6 +777,7 @@ const handleStore = async (request: Request, url: URL, config: Config, env: Env,
       allowCodeCheck: async (key: string) => (env.OFFER_CODE_RATE_LIMITER ? (await env.OFFER_CODE_RATE_LIMITER.limit({ key })).success : false),
       allowPublicRead: async (key: string) => (env.SHOP_RATE_LIMITER ? (await env.SHOP_RATE_LIMITER.limit({ key })).success : false),
       uploadLinks: await (uploadLinksFor(config) ?? null),
+      invoiceLinks: env.ASSETS ? await (downloadLinksFor(config) ?? null) : null,
       siteRepos: async () => { const app = await githubFor(config); return app ? storeRepos(app.session(), config.GITHUB_STORE_ORG) : null }, ...(await studioPiecesFor(config, env, sql, secrets)), now: () => new Date() }
     if (live) return handleStudioLive(request, context, { open: studioLiveFor(env) })
     if (isAssetsPath(url.pathname)) return handleAssets(request, context, env.ASSETS ?? null)

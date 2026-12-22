@@ -13,6 +13,7 @@ import { findGiftCard, giftCardById, type GiftCardView } from '#engine/modules/g
 import { selectTaxSetup, type TaxSetupRow } from '#db/scoped/tax'
 import { insertOutbox } from '#db/scoped/outbox'
 import { selectShopUploadQuestion } from '#db/scoped/questions'
+import { selectShopMarket } from '#db/scoped/shop'
 import { insertShopperUpload, releaseCartUploads, selectCartUploads, selectServableUpload, selectUploadCart, selectUploadFiles, uploadKey, type UploadMime } from '#db/scoped/uploads'
 import { availableOffersOf, deadCodeStates, loadCartOffers, normaliseCode, priceCartOffers, type AvailableOffer, type CartDiscount, type CartOffersInput, type CodeState } from '#engine/modules/promotions/index'
 import { createShippingService, type DeliveryOption } from '#engine/modules/shipping/index'
@@ -261,7 +262,12 @@ export const createCartService = (deps: CartDeps) => {
     const offersAt = now()
     const offerFacts = loadCartOffers(sql, { storeId, codes: row.promotion_codes, customerId: row.customer_id, now: offersAt, shared }, looked.then((found) => [...found.values()].map((i) => i.product.id)))
     offerFacts.catch(() => undefined)
-    const [items, setup, uploads] = await Promise.all([looked, selectTaxSetup(tx, storeId), withFiles ? selectCartUploads(tx, row.id) : []])
+    const [items, setup, uploads, market] = await Promise.all([
+      looked,
+      selectTaxSetup(tx, storeId),
+      withFiles ? selectCartUploads(tx, row.id) : [],
+      row.shipping_address ? null : selectShopMarket(tx, storeId, marketId),
+    ])
     const asks = (l: CartRow['lines'][number]) => l.answers !== null || (items.get(l.version_id)?.hasQuestions ?? false)
     const customised = [...new Set(row.lines.flatMap((l) => (asks(l) ? [items.get(l.version_id)?.product.id ?? ''] : [])).filter((x) => x !== ''))]
     // What priceView sends: a physical line priceLine prices (extras never decide that); the quote is given their value later.
@@ -278,7 +284,7 @@ export const createCartService = (deps: CartDeps) => {
       customised.length > 0 ? shop.questionsIn(tx, customised) : new Map<string, ShopQuestion[]>(),
       lines.length > 0 && shipTo ? shippingFor(context).quoteIn(tx, { lines, shipTo, subtotal: { amount: 0n, currency }, marketId }) : null,
     ])
-    return { items, setup, files: new Map(uploads.map((u) => [u.id, u.question_id])), questions, quoted, offerFacts, offersAt }
+    return { items, setup, files: new Map(uploads.map((u) => [u.id, u.question_id])), questions, quoted, offerFacts, offersAt, marketCountries: market?.countries ?? [] }
   }
   type Loaded = Awaited<ReturnType<typeof loadView>>
 
@@ -327,6 +333,8 @@ export const createCartService = (deps: CartDeps) => {
       codes: row.promotion_codes,
       customerId: row.customer_id,
       country: address?.country ?? null,
+      // Until there is an address, the shop's market (the primary one on the main address) says where it goes (#2099).
+      marketCountries: loaded.marketCountries,
       lines: priced.flatMap((l) =>
         l.item
           ? [{ key: l.lineId ?? l.versionId, versionId: l.versionId, productId: l.item.product.id, quantity: l.quantity, amount: l.lineTotal.amount, extras: l.unitExtras * BigInt(l.quantity) + l.lineExtras, giftCard: l.item.product.productType === 'gift_card', onSale: l.item.version.compareAt !== null }]

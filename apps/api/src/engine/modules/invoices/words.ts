@@ -20,6 +20,8 @@ export const invoiceWords = {
     orderDate: 'Order date',
     placeOfSupply: 'Place of supply',
     payment: 'Payment',
+    paid: 'Paid',
+    transactionId: 'Transaction ID',
     reverseCharge: 'Tax payable on reverse charge: No',
     columns: { item: 'Item', hsn: 'HSN/SAC', qty: 'Qty', unit: 'Unit price', taxable: 'Taxable value', rate: 'GST/VAT %', tax: 'GST/VAT', total: 'Amount' },
     sku: (sku: string) => `SKU ${sku}`,

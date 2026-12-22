@@ -190,22 +190,19 @@ describe('Markets', () => {
     expect(asked(calls, 'mutation SaveMarket')[0]?.variables).toMatchObject({ input: { priceAdjustmentBps: 750 } })
   })
 
-  it('keeps a comma in a flat duty rate too, and refuses one above 100%', async () => {
-    const flat = { duties: { mode: 'flat', rateBps: 1200, thresholdAmount: null } }
+  it('shows no duties for a market that has them saved, opens it unchanged, and clears them on its next save', async () => {
+    const saved = { duties: { mode: 'flat', rateBps: 1200, thresholdAmount: '80000' } }
     const { renderer, calls } = await editor('mk-us', {
-      'query Markets(': () => ({ markets: paged([markets[0], { ...markets[1], ...flat }, markets[2]]) }),
+      'query Markets(': () => ({ markets: paged([markets[0], { ...markets[1], ...saved }, markets[2]]) }),
       'mutation SaveMarket': () => ({ saveMarket: market({ id: 'mk-us', name: 'United States', revision: 5 }) }),
     })
 
-    await type(renderer, 'Percentage', '1000')
-    await click(renderer, 'Save market')
-    expect(hasText(renderer, 'Type the duty percentage')).toBe(true)
-    expect(asked(calls, 'mutation SaveMarket')).toHaveLength(0)
-    await type(renderer, 'Percentage', '7,5')
-    expect((input(renderer, 'Percentage').props as { value: string }).value).toBe('7,5')
+    expect(texts(renderer).filter((text) => /dut(y|ies)/i.test(text))).toEqual([])
+    expect(pressablesNamed(renderer, 'Save market')).toHaveLength(0)
+    await type(renderer, 'Price adjustment, %', '5')
     await click(renderer, 'Save market')
 
-    expect(asked(calls, 'mutation SaveMarket')[0]?.variables).toMatchObject({ input: { dutiesMode: 'flat', dutiesRateBps: 750 } })
+    expect(asked(calls, 'mutation SaveMarket')[0]?.variables).toMatchObject({ input: { priceAdjustmentBps: 500, dutiesMode: 'none', dutiesRateBps: null, dutiesThresholdAmount: null } })
   })
 
   it('creates a new market named from the list, with no countries until they are picked, and says what is missing', async () => {
@@ -217,10 +214,34 @@ describe('Markets', () => {
     expect(asked(calls, 'mutation SaveMarket')).toHaveLength(0)
     await click(renderer, 'Add a country')
     await click(renderer, 'United Kingdom')
+    expect(hasText(renderer, 'your shop’s main address')).toBe(false)
+    await click(renderer, 'Save market')
+    expect(hasText(renderer, 'Use a short path')).toBe(true)
+    expect(asked(calls, 'mutation SaveMarket')).toHaveLength(0)
+    await type(renderer, 'Path, e.g. uk', 'uk')
     await click(renderer, 'Save market')
 
-    expect(asked(calls, 'mutation SaveMarket')[0]?.variables).toMatchObject({ id: null, r: null, input: { name: 'United Kingdom', countries: ['GB'], currency: 'INR', language: 'en-IN', active: true } })
+    expect(asked(calls, 'mutation SaveMarket')[0]?.variables).toMatchObject({ id: null, r: null, input: { name: 'United Kingdom', countries: ['GB'], currency: 'INR', language: 'en-IN', active: true, webMode: 'path', pathPrefix: 'uk' } })
     expect(hasText(renderer, 'United Kingdom added')).toBe(true)
+  })
+
+  it.each([
+    ['de', new ApiError('PATH_TAKEN', 'x', { path: '/de', heldBy: 'language' }), '“de” is already used for German, one of your store’s languages. Choose another path.'],
+    ['products', new ApiError('PATH_TAKEN', 'x', { path: '/products', heldBy: 'core' }), '“products” is one of your shop’s own pages. Choose another path.'],
+    ['ae', new ApiError('DUPLICATE_PATH', 'x'), 'Another market already uses that web address.'],
+  ])('says why the path “%s” can’t be saved, keeps it, and stops once it changes', async (path, refusal, words) => {
+    const { renderer } = await editor('mk-us', {
+      'mutation SaveMarket': () => {
+        throw refusal
+      },
+    })
+
+    await type(renderer, 'Path, e.g. uk', path)
+    await click(renderer, 'Save market')
+    expect(hasText(renderer, words)).toBe(true)
+    expect((input(renderer, 'Path, e.g. uk').props as { value: string }).value).toBe(path)
+    await type(renderer, 'Path, e.g. uk', 'usa')
+    expect(hasText(renderer, words)).toBe(false)
   })
 
   it('offers a new market no country another market already holds', async () => {
@@ -291,6 +312,19 @@ describe('Markets', () => {
     expect(asked(calls, 'mutation DeleteMarket')[0]?.variables).toEqual({ id: 'mk-us' })
   })
 
+  it.each([
+    ['its parent’s settings when the parent is selling', {}, 'Shoppers in United States get America’s settings instead. Orders already placed aren’t affected.'],
+    ['“Everywhere else” when the parent isn’t selling', { active: false }, 'Shoppers in United States get your “Everywhere else” settings instead.'],
+    ['“Everywhere else” when the parent has no web address of its own', { webMode: 'main', pathPrefix: null }, 'Shoppers in United States get your “Everywhere else” settings instead.'],
+  ])('says deleting a sub-market leaves its shoppers with %s', async (_, over, body) => {
+    const parent = market({ id: 'mk-us', name: 'America', primary: false, countries: ['US'], currency: 'USD', language: 'en-US', webMode: 'path', pathPrefix: 'us', ...over })
+    const sub = market({ id: 'mk-ny', name: 'New York', primary: false, parentId: 'mk-us', countries: ['US'], currency: 'USD', language: 'en-US', webMode: 'path', pathPrefix: 'ny' })
+    const { renderer } = await editor('mk-ny', { 'query Markets(': () => ({ markets: paged([markets[0], parent, sub]) }) })
+
+    await click(renderer, 'Delete market')
+    expect(hasText(renderer, body)).toBe(true)
+  })
+
   it('says a market that is not here is a 404, and one in a read-only store can only be looked at', async () => {
     const missing = await editor('nope')
     expect(hasText(missing.renderer, 'This page isn’t here any more')).toBe(true)
@@ -299,6 +333,12 @@ describe('Markets', () => {
     expect(hasText(renderer, 'United States')).toBe(true)
     expect(pressablesNamed(renderer, 'Delete market')).toHaveLength(0)
     expect(pressablesNamed(renderer, 'Save market')).toHaveLength(0)
+  })
+
+  it('shows a read-only store the address a market is saved on', async () => {
+    const { renderer } = await editor('mk-ae', {}, '', { client: fakeClient({ state: readOnlyState }) })
+    expect(hasText(renderer, 'your shop’s main address')).toBe(true)
+    expect(hasText(renderer, 'A path on your shop’s address')).toBe(false)
   })
 
   it('is access denied to a Manager, who reads nothing', async () => {

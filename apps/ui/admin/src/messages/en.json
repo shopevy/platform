@@ -224,6 +224,7 @@
       "INVITATION_ACCEPTED": "The owner has already accepted the invitation.",
       "PARTNER_CLOSED": "This partner is closed. Nothing was changed.",
       "NOT_ON_TRIAL": "This store isn’t on a trial, so it has nothing to extend.",
+      "PLAN_PAID_IN_TRIAL": "This store has already paid for a plan that starts when its trial ends, so the trial can’t be extended.",
       "NO_PENDING_INVITATION": "There’s no open owner invitation to resend.",
       "BAD_RESPONSE": "The admin service answered in a shape this console doesn’t understand. Nothing was changed.",
       "FEE_CURRENCY_IN_USE": "Fees or charges are already stated in the current fee currency, so it can’t change. Nothing was changed.",
@@ -989,6 +990,13 @@
       "code": "Code",
       "partner": "Partner",
       "owner": "Owner",
+      "mobile": "Owner’s mobile",
+      "noMobile": "None",
+      "verifiedBy": {
+        "whatsapp": "Verified by WhatsApp",
+        "sms": "Verified by SMS"
+      },
+      "noVerification": "No verification on record",
       "country": "Country",
       "created": "Created",
       "planStatus": "Plan and status",

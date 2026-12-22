@@ -27,6 +27,7 @@ const words: Record<Exclude<MarketsResult<unknown>, { ok: true }>['reason'], str
   BAD_PARENT: 'A sub-market sits under a top-level market.',
   DUPLICATE_NAME: 'Another market already has that name.',
   DUPLICATE_PATH: 'Another market already uses that web address.',
+  PATH_TAKEN: 'Your shop or one of its languages already uses that web address.',
   PLAN_LIMIT: 'Your plan doesn’t include more.',
   MAIN_CURRENCY_LOCKED: 'Your main currency can’t change after the first order.',
   NO_RATE: 'There’s no reference rate for that currency yet.',
@@ -58,7 +59,8 @@ export const registerMarkets = (builder: StoreBuilder) => {
       const limit = await planLimitFor(ctx.sql, actingCaller(ctx).context, { key: result.key, total: result.wanted }, ctx.now())
       throw new GraphQLError(words.PLAN_LIMIT, { extensions: { code: 'PLAN_LIMIT', key: result.key, limit: limit?.limit ?? 0, unlockedBy: limit?.unlockedBy ?? null } })
     }
-    throw new GraphQLError(words[result.reason], { extensions: { code: result.reason } })
+    const facts = result.reason === 'PATH_TAKEN' ? { path: result.path, heldBy: result.heldBy } : {}
+    throw new GraphQLError(words[result.reason], { extensions: { code: result.reason, ...facts } })
   }
 
   const Language = builder.objectRef<LocaleRow['languages'][number]>('StoreLanguage').implement({

@@ -56,7 +56,7 @@ export interface HomeView {
     collections: boolean | null
     payments: boolean | null
     shipping: boolean | null
-    /** "Add your logo and favicon": the storefront brand's logo, the Owner's (`publish`). */
+    /** "Add your logo": the storefront brand's logo, the Owner's (`publish`). */
     brand: boolean | null
     /** Whether the Owner skipped the step (#719); null for a seat that can't, as its done flag is. */
     paymentsSkipped: boolean | null

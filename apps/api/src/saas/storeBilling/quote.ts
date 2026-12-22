@@ -1,6 +1,6 @@
 // What a plan change costs and when it happens (SAAS §7.2, PortalBilling): a paid-to-paid upgrade is prorated today
 // (the new plan for the days left, less what is unused of the old), a downgrade or a shorter period waits for the
-// period's end, and leaving the trial starts the first period now. Minor units, rounded half up as Stripe does.
+// period's end, and a plan paid for in the trial starts at its end. Minor units, rounded half up as Stripe does.
 
 export type Interval = 'month' | 'year'
 export type When = 'now' | 'period_end'
@@ -49,8 +49,9 @@ export const offeredWays = (current: CurrentPlan, target: TargetPlan): readonly 
   return down ? ['period_end'] : ['now', 'period_end']
 }
 
-export const quoteChange = (current: CurrentPlan, target: TargetPlan, when: When, now: Date): Quote => {
+export const quoteChange = (current: CurrentPlan, target: TargetPlan, when: When, now: Date, trialUntil: Date | null = null): Quote => {
   const offered = offeredWays(current, target)
+  if (!current.paid && trialUntil) return { offered, charge: 0, credit: 0, today: 0, from: trialUntil, nextAmount: target.amount }
   if (!current.paid) return { offered, charge: target.amount, credit: 0, today: target.amount, from: now, nextAmount: target.amount }
   if (when === 'period_end') return { offered, charge: 0, credit: 0, today: 0, from: current.periodEnd, nextAmount: target.amount }
   const total = BigInt(current.periodEnd.getTime() - current.periodStart.getTime())

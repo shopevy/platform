@@ -117,18 +117,14 @@
         "cta": "Create"
       },
       "brand": {
-        "label": "Add your logo and favicon",
+        "label": "Add your logo",
         "logo": "Upload logo",
         "changeLogo": "Change logo",
-        "favicon": "Upload favicon",
-        "changeFavicon": "Change favicon",
-        "skip": "Skip favicon for now",
+        "skip": "Skip",
         "uploading": "Uploading…",
         "logoAdded": "Logo added",
-        "faviconAdded": "Favicon added",
-        "faviconSkipped": "Favicon skipped — add it any time",
-        "faviconAfterLogo": "Add your logo first, then the favicon.",
-        "later": "You can change both later in Your shop › Storefront › Site settings.",
+        "skipped": "Logo skipped — add it any time in Your shop › Storefront › Site settings.",
+        "later": "You can change it later in Your shop › Storefront › Site settings.",
         "error": "Couldn’t upload that. Use a PNG, JPG, WebP or SVG image and try again.",
         "skipError": "Couldn’t skip that just now. Try again."
       },
@@ -519,12 +515,19 @@
       "pastDue": {
         "title": "Your store is view-only.",
         "body": "Your last payment didn’t go through. Everything is safe — pay to start editing again.",
+        "trialEnded": "Your free trial ended on {date}. Everything is safe — pay for a plan to start editing again.",
+        "trialEndedStaff": "The free trial ended on {date}. Everything is safe — editing starts again once the store’s owner pays for a plan.",
         "action": "Go to billing"
       },
       "trial": {
         "title": "Free trial · {days}.",
         "body": "You have everything in {plan}. No card needed.",
         "action": "Choose a plan"
+      },
+      "trialPaid": {
+        "title": "Your free trial runs until {date}.",
+        "body": "{plan} starts then, with its first payment. There’s nothing more to do.",
+        "action": "View billing"
       },
       "trialEnding": {
         "title": "Your trial ends tomorrow.",
@@ -1261,6 +1264,8 @@
         "other": "{count} details missing"
       },
       "someReady": "{ready} of {count} markets",
+      "noCurrencyPrice": "No {currency} price",
+      "noPriceMarkets": "No price in {count} markets",
       "review": "Review",
       "close": "Close",
       "open": "Open {name}"
@@ -1603,6 +1608,7 @@
       "colourPlaceholder": "Type a colour, press Enter",
       "removeValue": "Remove {name}",
       "duplicate": "“{name}” is already a choice",
+      "pickKind": "Pick a kind:",
       "addAnother": "Add another:",
       "suggest": [
         "Size",
@@ -1707,6 +1713,7 @@
       "codePlaceholder": "e.g. 610910",
       "hsCodeInvalid": "An HS code is 6 to 10 digits, like 610910",
       "weightInvalid": "Type the weight like {example}",
+      "weightPounds": "Pounds take up to 2 decimals, like {example}",
       "boxInvalid": "Type three sides, like {example}",
       "tax": "Tax category",
       "taxDefault": "{name} — your store’s usual",
@@ -1809,7 +1816,7 @@
       "legalTag": "never a paid feature",
       "legalSummaryOk": "Nothing missing",
       "legalSummaryMissing": "{markets} need more",
-      "legalHelp": "Only what the countries you sell in ask for. Missing details stop sales in that country only. Not legal advice.",
+      "legalHelp": "Only what the countries you sell in ask for. Missing details don’t stop sales. Not legal advice.",
       "legalFields": {
         "fibre": "Fibre content",
         "origin": "Country of origin",
@@ -1846,7 +1853,7 @@
       "ready": "Ready to sell in",
       "readyOk": "Ready",
       "readyAdd": "Add: {missing}",
-      "readyNote": "Missing details only stop sales in that country.",
+      "readyNote": "Only a missing price stops sales in that country. Add the other details each country asks for.",
       "readyAfterSave": "Shown once the product is saved.",
       "preview": "Shopper sees",
       "previewPhoto": "Your main photo",
@@ -3503,6 +3510,9 @@
       "addCurrency": "+ Add a currency",
       "saveCurrencies": "Save currencies",
       "savedCurrencies": "Currencies saved — product price boxes show them now",
+      "switchTitle": "Switch markets to {main}?",
+      "switchBody": "Markets selling in {code} will switch to {main}: {markets}.",
+      "switchConfirm": "Remove and switch",
       "mainFixed": "Your main currency ({code}) can’t change after the first order.",
       "changeMain": "Change",
       "changeMainNamed": "Change main currency, {code}",
@@ -3740,8 +3750,14 @@
       "inviteSent": "Invite sent to {email}",
       "filterPeople": "Show",
       "everyone": "Everyone",
-      "staff": "Staff",
       "waiting": "Waiting",
+      "seats": "Staff seats: {used} of {allowed} used. Owners don’t use a seat.",
+      "seatsUnlimited": "Unlimited staff seats. Owners don’t use a seat.",
+      "seatsFull": {
+        "one": "Your plan includes 1 staff seat, and it’s in use. Remove someone or change plans to invite another Manager or Staff.",
+        "other": "Your plan includes {count} staff seats, and they’re all in use. Remove someone or change plans to invite another Manager or Staff."
+      },
+      "seeBilling": "Go to Billing",
       "nobody": "Nobody here yet.",
       "you": "you",
       "invitedOn": "invited {when}",
@@ -3991,7 +4007,6 @@
       "preview": "A shopper in {country} sees {currency}, {language}, at {where}",
       "previewAdjust": ", prices {adjust}%",
       "previewExcluded": ", {count} products not sold",
-      "previewDuties": ", duties paid at checkout",
       "mainAddress": "your shop’s main address",
       "countries": "Countries",
       "inAnother": "in {name}",
@@ -4014,38 +4029,34 @@
       "webHelp": "Where shoppers in this market land. One domain per store.",
       "pathAddress": "A path on your shop’s address",
       "path": "Path, e.g. uk",
+      "pathHeld": {
+        "language": "“{path}” is already used for {language}, one of your store’s languages. Choose another path.",
+        "core": "“{path}” is one of your shop’s own pages. Choose another path."
+      },
       "productsTitle": "Products sold here",
       "allProducts": "All products",
       "allExcept": "All except some",
       "findProduct": "Find a product not to sell here",
       "sellAgain": "Sell {name} here again",
       "excludedHelp": "Crossed-out products show “Not available in your country” here.",
-      "duties": "Collect duties and import taxes at checkout",
-      "dutiesHelp": "Shoppers pay the full cost up front — no surprise bill at the door.",
-      "dutyMode": "How duties are worked out",
-      "byCode": "From each product’s customs code",
-      "flat": "A flat percentage of the basket",
-      "dutyRate": "Percentage",
-      "dutyMin": "Don’t charge below ({currency})",
-      "dutyMinHelp": "Many countries waive duty on small parcels",
       "save": "Save market",
       "saved": "{name} saved — shoppers there see it within a minute",
       "delete": "Delete market",
       "deleteTitle": "Delete {name}?",
       "deleteBody": "Shoppers in {countries} get your “Everywhere else” settings instead. Orders already placed aren’t affected.",
+      "deleteBodyParent": "Shoppers in {countries} get {parent}’s settings instead. Orders already placed aren’t affected.",
       "theseCountries": "these countries",
       "deleted": "{name} deleted",
       "leaveTitle": "Leave without saving?",
       "leaveBody": "Your changes to this market will be lost.",
+      "leave": "Leave without saving? Your changes to this market will be lost.",
       "discard": "Discard changes",
       "cancel": "Cancel",
       "problems": {
         "name": "Give the market a name",
         "countries": "Pick at least one country",
-        "adjust": "Type the adjustment as a percentage, e.g. 10 or -5",
-        "path": "Use a short path: lower-case letters, numbers and -, e.g. uk",
-        "dutyRate": "Type the duty percentage",
-        "dutyThreshold": "Type the amount below which no duty is charged",
+        "adjust": "Type the adjustment as a percentage from -90 to 1,000, e.g. 10 or -5",
+        "path": "Use a short path: lower-case letters, numbers and - (not at the start), e.g. uk or eu-west",
         "parentCountries": "A sub-market sells in its parent’s countries only. Take out the ones marked."
       },
       "refused": {
@@ -4072,9 +4083,7 @@
       "subMarket": "Sub-market",
       "placeholders": {
         "adjust": "0",
-        "path": "uk",
-        "dutyRate": "12",
-        "dutyThreshold": "0"
+        "path": "uk"
       },
       "percent": "%",
       "rowSub": "{countries} · {currency}",
@@ -5143,7 +5152,9 @@
         "markPaid": "Mark as paid",
         "cancel": "Cancel order",
         "return": "Start a return",
-        "refund": "Refund"
+        "refund": "Refund",
+        "invoice": "Invoice {number}",
+        "invoiceOpens": "Invoice {number}, opens the PDF in a new tab"
       },
       "groups": {
         "mine": "You pack these",
@@ -5759,16 +5770,20 @@
       "firstUses": "first {count} uses",
       "kinds": {
         "product": "product",
-        "order": "order"
+        "order": "order",
+        "shipping": "free {ship}"
       },
-      "combinesNothing": "doesn’t combine with other offers",
-      "combinesNot": "doesn’t combine with other {kinds} offers"
+      "combinesNothing": "can’t be used with other offers",
+      "combinesOnly": "can be used with {kind} offers only",
+      "combinesWith": "can be used with {kinds} offers"
     },
     "notes": {
       "readOnlyTitle": "Your store is view-only.",
       "readOnly": "Offers can’t be changed until billing is sorted.",
       "staffTitle": "View only.",
-      "staff": "You can see offers and check a code a customer gives you. Only the owner or a manager can change them."
+      "staff": "You can see offers and check a code a customer gives you. Only the owner or a manager can change them.",
+      "deliveryFree": "Your {ship} is already free for every order, so this offer changes nothing. Set a {ship} price in {settings} for it to matter.",
+      "deliveryFreeLink": "Settings › Shipping"
     },
     "firstTime": {
       "title": "No offers yet",
@@ -6031,18 +6046,22 @@
     },
     "editor": {
       "recipeNames": {
-        "welcome": "Welcome 10% off",
+        "welcome": "Welcome {percent}% off",
         "freeShipping": "Free {ship}",
-        "seasonal": "{season} 20% off",
-        "sale": "Sale 20% off",
+        "seasonal": "{season} {percent}% off",
+        "sale": "Sale {percent}% off",
         "buy2get1": "Buy 2, get 1 free",
-        "flash": "Flash sale 20% off",
-        "vip": "VIP 15% off",
-        "winBack": "We miss you: 15% off"
+        "flash": "Flash sale {percent}% off",
+        "vip": "VIP {percent}% off",
+        "winBack": "We miss you: {percent}% off"
+      },
+      "fixedNames": {
+        "products": "Money off",
+        "order": "Money off your order"
       },
       "defaultNames": {
-        "products": "20% off",
-        "order": "10% off your order",
+        "products": "{percent}% off",
+        "order": "{percent}% off your order",
         "bxgy": "Buy 2, get 1 free",
         "shipping": "Free {ship}"
       },
@@ -6355,11 +6374,16 @@
       "three": "3 times",
       "perCustomerHelp": "Shoppers sign in to use it, so we know who has used it.",
       "combinesTitle": "Combines with",
-      "combinesHelp": "Tick a kind to let this offer apply in the same cart as offers of that kind. Both offers must allow it. A new offer combines with nothing.",
+      "combinesHelp": "Lets a shopper use this offer together with another offer in the same order. Example: with Product discounts ticked, WELCOME10 and a 20% off dresses offer both apply. Both offers must allow it. A new offer combines with nothing.",
       "combines": {
         "product": "Product discounts",
         "order": "Order discounts",
         "shipping": "Free {ship}"
+      },
+      "combinesHints": {
+        "product": "e.g. 20% off dresses",
+        "order": "e.g. {amount} off orders over {minimum}",
+        "shipping": "free {ship} offers"
       },
       "summary": "Summary",
       "showDetails": "Show details",
@@ -7166,7 +7190,8 @@
     },
     "stripeReturn": {
       "confirming": "Checking your payment with Stripe…",
-      "done": "Payment received. You’re on {plan}."
+      "done": "Payment received. You’re on {plan}.",
+      "inTrial": "{plan} starts on {date}, when your free trial ends. Nothing was charged today."
     },
     "asOf": "Payment status as of {time}. It can be a few minutes behind.",
     "loading": "Loading your plan",
@@ -7190,6 +7215,11 @@
       "YEAR": "Yearly"
     },
     "banners": {
+      "trialEnded": {
+        "title": "Your free trial ended on {date}.",
+        "one": "Pay for {plan} to keep your shop selling.",
+        "many": "Choose a plan and pay to keep your shop selling."
+      },
       "ownDomain": {
         "until": "{host} works until {date}.",
         "paused": "{host} is paused.",
@@ -7225,7 +7255,9 @@
         "YEAR": "Not offered yearly"
       },
       "free": "Free",
-      "choose": "Choose {plan}",
+      "pay": "Pay for {plan}",
+      "starts": "Starts {date}",
+      "instead": "Choose {plan} instead",
       "upgrade": "Upgrade",
       "downgrade": "Downgrade",
       "switchTo": {
@@ -7368,7 +7400,14 @@
       "savedWithPlan": "Your card or UPI AutoPay is saved when you pay for your plan, and renewals are charged to it.",
       "paidToStripe": "Paid to {partner} through Stripe. Never used for your shoppers’ payments.",
       "savedWithPlanStripe": "Your card is saved when you pay for your plan on Stripe, and renewals are charged to it.",
-      "upi": "UPI AutoPay · {handle}"
+      "upi": "UPI AutoPay · {handle}",
+      "add": "Add card",
+      "update": "Update card",
+      "savedInTrial": "Saved for your plan. Nothing is charged until your trial ends on {date}.",
+      "updated": "Card updated.",
+      "refused": "That card couldn’t be saved. Try another.",
+      "checkoutLine": "The card for your {plan} plan",
+      "confirming": "Checking your card with Stripe…"
     },
     "details": {
       "title": "On your invoices",
@@ -7437,12 +7476,15 @@
     },
     "change": {
       "title": "Switch to {plan}",
+      "titlePay": "Pay for {plan}",
       "titleKeep": "Keep {plan}?",
       "target": "{plan} · {price}",
       "loading": "Working out what it costs…",
       "when": "When",
       "whenNow": "Now",
       "whenLater": "At the end of this period",
+      "payStart": "It starts today. You pay {today} today, then {price} {per}.",
+      "afterTrial": "Nothing is charged today. Your free trial runs until {date}. This plan starts then, at {price} {per}.",
       "start": "It starts today. Charged today: {today}, then {price} {per}.",
       "now": "Today: {today} — {charge} for the rest of this period on {plan}, less {credit} unused on {current}. From {from}, {price} {per}.",
       "later": "Nothing changes until {from}. Then you move to {plan} at {price} {per}, and anything over its limits is paused — never deleted.",
@@ -7454,14 +7496,19 @@
       "tax": "Tax is added where it applies.",
       "payNote": "Razorpay opens to take today’s payment and turn on AutoPay with your card or UPI. Razorpay then charges each renewal automatically, and you get an email the day before.",
       "payNoteStripe": "You go to Stripe to pay today and save your card, then come back here. Stripe charges each renewal to that card automatically.",
+      "trialNote": "Razorpay opens to turn on AutoPay with your card or UPI. It may take ₹5 to check it, and gives it back. Your plan is charged automatically when the trial ends, and you get an email the day before.",
+      "trialNoteStripe": "You go to Stripe to save your card, then come back here. Stripe charges it automatically when the trial ends, and each renewal after that.",
       "checkoutLine": "{plan} plan, with AutoPay for renewals",
       "changeNote": "Razorpay opens for you to approve AutoPay on the new plan, as it does for every plan change. It takes what is due today, or only checks your card or UPI when nothing is, and ends your current AutoPay.",
       "noCard": "You’ll need the card that pays for your plan first.",
       "confirm": "Switch to {plan}",
+      "confirmPay": "Pay {today}",
+      "confirmTrial": "Set up payment",
       "confirmKeep": "Keep {plan}",
       "cancel": "Cancel",
       "done": "You’re on {plan}.",
       "scheduled": "You’ll move to {plan} on {date}.",
+      "inTrial": "{plan} starts on {date}, when your free trial ends.",
       "kept": "You stay on {plan}."
     },
     "refused": {

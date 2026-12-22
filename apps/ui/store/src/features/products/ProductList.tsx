@@ -107,6 +107,8 @@ export const ProductList = () => {
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const latest = useRef(0)
+  const turned = useRef(false)
+  const heading = useRef<HTMLHeadingElement>(null)
   const navigate = useNavigate()
 
   const load = useCallback(() => {
@@ -133,6 +135,14 @@ export const ProductList = () => {
 
   useEffect(load, [load])
 
+  // Next and Previous open the new page at its top once it has loaded (#2088); the shell's main area scrolls, not the window.
+  useEffect(() => {
+    if (!turned.current || view.kind === 'loading') return
+    turned.current = false
+    heading.current?.scrollIntoView?.({ block: 'start' })
+    heading.current?.focus({ preventScroll: true })
+  }, [view])
+
   // A phone has no supplier filter (CatList), so one chosen on a wider screen is cleared rather than hidden.
   useEffect(() => {
     if (!phone || query.supplier === '') return
@@ -149,6 +159,7 @@ export const ProductList = () => {
   }, [sample, access.seeSuppliers])
 
   const change = (next: Partial<ProductQuery>) => {
+    turned.current = false
     setQuery((current) => ({ ...current, ...next }))
     setCursor({})
     setPageIndex(0)
@@ -233,6 +244,7 @@ export const ProductList = () => {
   const page = (next: Cursor, step: number) => {
     // A second click before the page arrives asks for the same cursor, so it must not count as another page (#1666).
     if (next.after === cursor.after && next.before === cursor.before) return
+    turned.current = true
     setCursor(next)
     setPageIndex((index) => Math.max(0, index + step))
     setSelected(new Set())
@@ -283,7 +295,9 @@ export const ProductList = () => {
     <div className="df-products">
       <div className="df-products-head">
         <div>
-          <h1 className="df-page-title">{title}</h1>
+          <h1 className="df-page-title" ref={heading} tabIndex={-1}>
+            {title}
+          </h1>
           {view.kind === 'ready' && <p className="df-page-lede">{summaryOf(view.counts, access.supplier)}</p>}
         </div>
         {(access.canImport || access.canExport || (access.canEdit && !phone)) && (

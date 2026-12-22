@@ -67,6 +67,8 @@ const stateSchema = z.object({
       readOnly: z.boolean(),
       status: z.string().nullable(),
       trialEndsAt: z.string().nullable(),
+      // The plan paid for in the trial, starting when it ends (#1862); the Owner's only.
+      trialPlan: z.string().nullish(),
       pastDueSince: z.string().nullable(),
       provisioning: z.object({ state: z.string(), step: z.string() }).nullable(),
       support: z
@@ -104,7 +106,7 @@ export const dismissPlanNotice = async (): Promise<boolean> =>
 
 const supportFields = 'partnerName agentFirstName endsAt sessionId access allowedBy writeRequest { note state } extendable'
 const planNoticeFields = 'plan { id name } changedAt included lowered paused { products staff suppliers riders }'
-const stateFields = `readOnly status trialEndsAt pastDueSince provisioning { state step } support { ${supportFields} } planNotice { ${planNoticeFields} }`
+const stateFields = `readOnly status trialEndsAt trialPlan pastDueSince provisioning { state step } support { ${supportFields} } planNotice { ${planNoticeFields} }`
 
 const badgesSchema = z.object({ navBadges: z.object({ products: z.number().int().nullable(), toShip: z.number().int().nullable() }).nullable() })
 

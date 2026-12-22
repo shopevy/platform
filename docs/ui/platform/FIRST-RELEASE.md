@@ -10,7 +10,7 @@ depend on Stripe Connect, the Store API and the support-session handoff, none of
 so their API cards come after the others' (§16). The screens are specified here so the
 fixtures they are built on are honest about the contract.
 
-Last updated: 2026-12-14 (Billing's How merchants pay, Razorpay or Stripe per currency, §11.4). Before: 2026-12-07 (sign-up asks for a mobile number and, while Shopevy's WhatsApp sends codes, its code, §3). Before: 2026-12-07 (partner sign-up at `/sign-up`, §3; Go live replaces Submit for approval, §2.3, §4, §17). Before: 2026-12-04 (#1902: AI design prompts only on a Monthly allowance, with no Unlimited; no Planned tag on AI for descriptions, §7.2). Before: 2026-12-03 (#1879: a plan name another Live plan holds is refused, `NAME_TAKEN`, §7.2). Before: 2026-12-03 (#1880: the Plans list in tabs Live · Draft · Retired, §7.1). Before: 2026-12-01 (#1837: the Plans list's **Default** tag and **Make default**, §7.1; retiring the default refused, §7.3; the default plan moves out of §7.5). Before: 2026-11-30 (the Look tab's colours are a choice of themes listed in `brandPresets.ts`, each tested against the contrast check; the contrast panel gone, §8.1). Before: 2026-11-30 (#1789: the SMS panel's AWS Notify account, codes only). Before: 2026-11-26 (#1744: Billing's Razorpay account, §11.4). Before: 2026-11-26 (#1743: Billing no longer offers "Who bills your merchants": every partner bills its own, §11.4). Before: 2026-11-24 (#1579: the Email sender's line says its emails reach shoppers too, and a live Email sender is the address every email for the partner's stores comes from, §9). Before: 2026-11-20 (#1657: a store's Domain cell shows its domain's own status, §6.1). Before: 2026-11-19 (#1614: the Google Maps panel built, §14.5). Before: 2026-11-19 (#1612: the API behind Integrations › Google Maps, a partner's own key and its choice of whose key its stores use, §14.5; the panel is #1614's). Before: 2026-11-17 (#1544: Shopevy's SMS per route and WhatsApp's whose-account choice where Admin enabled them, and what turning them off does, §14.5). Before: 2026-11-16 (#1018: the SMS panel built, with AWS SNS and the choice per route, §14.5). Before: 2026-11-16 (with Gaurav: the SMS panel's Turn off says people on phone codes sign in without 2-factor while WhatsApp is off too, in the WhatsApp panel's own sentence, §14.5). Before: 2026-11-16 (#1505: the WhatsApp panel built, §14.5). Before: 2026-11-16 (#1504: the WhatsApp panel's API built, §14.5). Before: 2026-11-16 (#1017: the SMS panel's API built, AWS SNS and the routes included, §14.5). Before: 2026-11-16 (with Gaurav, not built yet: the WhatsApp and SMS panels in Settings › Integrations). Before: 2026-11-16 (a partner's OpenAI key is tested on Add and Test, like the store's). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`). Before: 2026-11-08 (#1340: changes without asking until a store's own domain connects, shoppers' details hidden, §12). Before: 2026-11-06 (#1328: a support session lasts 90 minutes, extendable once by 30, §12). Before: 2026-11-05 (#1293: support on a new store's invited Owner, §12.1). Before: 2026-10-30 (#811: the help-centre link is what every Help link in the merchant portal opens; empty hides Help, §8.2). Before: 2026-10-23 (#890: the house partner may add a Shopevy domain, §9.2). Before: 2026-10-15 (with Gaurav: no shop address, stores on `my-store.one`; checklist item 4 retired, §4, §9, §19; built on #744, #745). Before: 2026-10-15 (#720: Remove address in a setup session, §9.1). Before: 2026-10-11 (#518: the preview address gone from Domains, the checklist and a store's Storefront tab). Before: 2026-10-09 (the preview wildcard retired).
+Last updated: 2026-12-18 (#1855: a retired plan can be edited and made live again, §7.2, §7.3). Before: 2026-12-14 (Billing's How merchants pay, Razorpay or Stripe per currency, §11.4). Before: 2026-12-07 (sign-up asks for a mobile number and, while Shopevy's WhatsApp sends codes, its code, §3). Before: 2026-12-07 (partner sign-up at `/sign-up`, §3; Go live replaces Submit for approval, §2.3, §4, §17). Before: 2026-12-04 (#1902: AI design prompts only on a Monthly allowance, with no Unlimited; no Planned tag on AI for descriptions, §7.2). Before: 2026-12-03 (#1879: a plan name another Live plan holds is refused, `NAME_TAKEN`, §7.2). Before: 2026-12-03 (#1880: the Plans list in tabs Live · Draft · Retired, §7.1). Before: 2026-12-01 (#1837: the Plans list's **Default** tag and **Make default**, §7.1; retiring the default refused, §7.3; the default plan moves out of §7.5). Before: 2026-11-30 (the Look tab's colours are a choice of themes listed in `brandPresets.ts`, each tested against the contrast check; the contrast panel gone, §8.1). Before: 2026-11-30 (#1789: the SMS panel's AWS Notify account, codes only). Before: 2026-11-26 (#1744: Billing's Razorpay account, §11.4). Before: 2026-11-26 (#1743: Billing no longer offers "Who bills your merchants": every partner bills its own, §11.4). Before: 2026-11-24 (#1579: the Email sender's line says its emails reach shoppers too, and a live Email sender is the address every email for the partner's stores comes from, §9). Before: 2026-11-20 (#1657: a store's Domain cell shows its domain's own status, §6.1). Before: 2026-11-19 (#1614: the Google Maps panel built, §14.5). Before: 2026-11-19 (#1612: the API behind Integrations › Google Maps, a partner's own key and its choice of whose key its stores use, §14.5; the panel is #1614's). Before: 2026-11-17 (#1544: Shopevy's SMS per route and WhatsApp's whose-account choice where Admin enabled them, and what turning them off does, §14.5). Before: 2026-11-16 (#1018: the SMS panel built, with AWS SNS and the choice per route, §14.5). Before: 2026-11-16 (with Gaurav: the SMS panel's Turn off says people on phone codes sign in without 2-factor while WhatsApp is off too, in the WhatsApp panel's own sentence, §14.5). Before: 2026-11-16 (#1505: the WhatsApp panel built, §14.5). Before: 2026-11-16 (#1504: the WhatsApp panel's API built, §14.5). Before: 2026-11-16 (#1017: the SMS panel's API built, AWS SNS and the routes included, §14.5). Before: 2026-11-16 (with Gaurav, not built yet: the WhatsApp and SMS panels in Settings › Integrations). Before: 2026-11-16 (a partner's OpenAI key is tested on Add and Test, like the store's). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`). Before: 2026-11-08 (#1340: changes without asking until a store's own domain connects, shoppers' details hidden, §12). Before: 2026-11-06 (#1328: a support session lasts 90 minutes, extendable once by 30, §12). Before: 2026-11-05 (#1293: support on a new store's invited Owner, §12.1). Before: 2026-10-30 (#811: the help-centre link is what every Help link in the merchant portal opens; empty hides Help, §8.2). Before: 2026-10-23 (#890: the house partner may add a Shopevy domain, §9.2). Before: 2026-10-15 (with Gaurav: no shop address, stores on `my-store.one`; checklist item 4 retired, §4, §9, §19; built on #744, #745). Before: 2026-10-15 (#720: Remove address in a setup session, §9.1). Before: 2026-10-11 (#518: the preview address gone from Domains, the checklist and a store's Storefront tab). Before: 2026-10-09 (the preview wildcard retired).
 
 Rules that still apply in full: [README.md](README.md) (what the console is, roles, never-do
 list), [../README.md](../README.md) (how every SPA is built),
@@ -307,7 +307,7 @@ disabled with the reason.
 | Action | Who | Offered when | Needs | Consequence stated before confirming |
 |---|---|---|---|---|
 | **Change plan** | Owner, Admin | Not cancelled | A Live plan; **from the next billing date** or **now with proration** ("$3.33 charged today" / "credit on the next invoice"); reason | "{store} moves from Growth ($49.00 / month) to Pro ($99.00 / month), charged by Shopevy for Northstar. Its limits change to Pro's." The merchant gets an email |
-| **Extend trial** | Owner, Admin, Finance | On trial | 3, 7 or 14 days; reason | "The trial ends 30 Sep. It will end 7 Oct instead. Nothing is charged until then." |
+| **Extend trial** | Owner, Admin, Finance | On trial, with no plan paid for yet (SAAS §7.4) | 3, 7 or 14 days; reason | "The trial ends 30 Sep. It will end 7 Oct instead. Nothing is charged until then." |
 | **Add a limit override** | Owner, Admin | Not cancelled | Limit, amount, **this month only** or **until removed**; reason | "{store} gets +10 'Publish now' presses this month only. Its plan and price stay the same." |
 | **Resend owner invitation** | Owner, Admin | Always | | "{owner} ({email}) gets a new invitation to set their password. The old link stops working." |
 | **Restore** | Owner, Admin | Suspended | Reason | "Its shop takes orders again and its team can sign in and make changes. Billing restarts from today." |
@@ -349,7 +349,7 @@ none, signup uses the cheapest Live plan. Audited as `plan.made_default`.
 
 ### 7.2 Plan editor
 
-Status pill, **Preview the plan picker** (→ §7.4), **Make live** (Draft only; refused until
+Status pill, **Preview the plan picker** (→ §7.4), **Make live** (Draft or Retired; refused until
 every currency has a price), **Retire plan** (Live only), **Save changes**.
 
 - **Name merchants see**, **description merchants see**, **trial** (No trial · 7 · 14 · 30).
@@ -393,6 +393,12 @@ can't edit plans. Owners and Admins can. You can change prices."); Support and R
   is** or **Move them to another plan on a date** (1 Nov · 1 Dec · 1 Jan). Retiring the last
   Live plan is refused (`LAST_LIVE_PLAN`), and so is retiring the default plan (`DEFAULT_PLAN`: "New
   stores start on this plan. Make another plan the default first.", #1837).
+- **A Retired plan** shows **Make live** straight away, and its fields can be edited and saved first (it
+  stays Retired, hidden from signup, until Make live; Make live is disabled while there are unsaved
+  changes, as for a draft). Make live asks "Make {plan} live again?" — "{plan} shows at signup and in
+  Compare plans again." If the plan was retired with its stores moving on a date still to come, the
+  move is cancelled and the confirm says so: "{n} stores were going to move to {plan} on {date}. They’ll
+  stay on {plan}." Moves already made stay made. Owners and Admins only (#1855).
 
 ### 7.4 Compare plans
 
@@ -997,11 +1003,15 @@ api/README.md §2.1); a partner id in a request is not authority.
 - `createPlan(input)`, `updatePlan(id, input, applyTo)` (`plans.price`, so Finance reaches it
   and is held to prices), `makePlanLive(id)` and `retirePlan(id, { keep } | { keep: false,
   moveTo, on })`. They refuse with the fixture's codes, plus `NOT_FOUND`, `INVALID_STATE` (not
-  Draft or not Live, or editing a retired plan), `INVALID_TARGET` (not another Live plan, or not
+  Draft or Retired for `makePlanLive`, not Live for `retirePlan`), `INVALID_TARGET` (not another Live plan, or not
   an offered date), `INVALID_CURRENCY` (an amount in another currency than its row, or a
   currency the contract doesn't name) and `INVALID_INPUT` (input that fails validation). Make live requires the contract's currencies. With
   no contract yet, it requires the plan's own. Retiring locks the Live plans, so two retirements
-  at once never leave none.
+  at once never leave none. `makePlanLive` also takes a Retired plan: in the same transaction it
+  cancels the stores' moves its retirement scheduled that are still to come (`store_subscription`
+  rows whose `change_at` is the plan's `retire_at`, in the future), and the Activity log entry says so.
+  `updatePlan` also takes a Retired plan, which stays Retired (#1855). `planEditor.pendingMove`
+  (`stores`, `to`, `on`) names the move a retired plan has waiting, for Make live's confirm.
 - A role without `plans.write` gets `FORBIDDEN` from the policy. The permission blocks carry
   `OWNERS_AND_ADMINS_ONLY`.
 - **Everyone at renewal** schedules each subscription on the plan for its first renewal at least
@@ -1112,7 +1122,8 @@ api/README.md §2.1); a partner id in a request is not authority.
 - `extendTrial(id, days, reason)`: 3, 7 or 14 days from the later of the trial's end and now.
   `store(id).trialOffers` sends those three with the end each would give, on the server's clock, so
   the dialog shows what the API will grant (decided on #166's review).
-  A plan change scheduled for the trial's end moves with it.
+  A plan change scheduled for the trial's end moves with it. A trial whose plan the Owner has paid for is refused
+  `PLAN_PAID_IN_TRIAL`, here and on `changeStorePlan`: its provider charges on the trial's end (SAAS §7.4, #1862).
 - `addLimitOverride` and `removeLimitOverride(id, overrideId, reason)`: `stores.plan`, since
   ACCESS §5.3 has no permission of its own for overrides. A month override is for the
   current UTC month.
@@ -1138,7 +1149,8 @@ api/README.md §2.1); a partner id in a request is not authority.
 - **Comparisons are English sentences composed by the API**, as §5 requires ("94% of August so
   far, with 2 days to go", "+4% vs July", "+15% vs the 90 days before"; "up from 29% last
   month"). Conversion is the share of trials that ended in the range and became paid, `null`
-  when none ended.
+  when none ended. The store keeps when its trial ended (`store.trial_ends_at`), and it became paid when its provider
+  charges it or it is active on a paid plan billed by hand: never one that ended unpaid or moved to a free plan.
 - Each store count matches the Stores list under the filter its link applies: status,
   `created=month` (also Signups started), and `near=yes`.
 - Needs attention lists past-due stores, stuck setup (the console's step names), a domain

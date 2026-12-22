@@ -13,7 +13,17 @@ export type BrandFile = (typeof brandFiles)[number] | (typeof appFiles)[number]
 
 const hexColour = /^#[0-9a-fA-F]{6}$/
 const hex = z.string().regex(hexColour)
-const url = z.string().trim().url().max(200).or(z.literal(''))
+// The same rule as the API's `httpsUrl` (apps/api partnerBranding).
+const httpsUrl = (value: string) => {
+  try {
+    const { protocol, hostname } = new URL(value)
+    const parts = hostname.split('.')
+    return protocol === 'https:' && parts.length > 1 && parts.every((part) => part !== '')
+  } catch {
+    return false
+  }
+}
+const url = z.string().trim().max(200).refine(httpsUrl).or(z.literal(''))
 
 export const brandingInput = z.object({
   look: z.object({

@@ -34,6 +34,7 @@ export { applyHead, mergedHead, storeHead, type Head } from './platform/seo/head
 export { hashSource, inlineHashes, pageHeaders, storeCsp, storeCspSchema, studioCsp, studioCspSchema, trustedTypesPolicies, type InlineHashes, type StoreCsp, type StudioCsp } from './platform/csp/csp'
 export { installTrustedTypes } from './platform/csp/trustedTypes'
 export { SectionBoundary } from './platform/render/boundary'
+export { preloadSignInOptions } from './account/account'
 export { PrefilledProvider, type PrefilledData } from './platform/render/data'
 export { answeredRender, type AnsweredPage } from './platform/render/answered'
 export { connectHotReload, studioBasePath, studioFramePage, studioPagePath, studioPortalOrigin, studioShopEndpoint, type BundleNotice, type HotReloadOptions } from './platform/render/studio'

@@ -34,6 +34,17 @@ describe('plan billing on the partner’s Stripe account', () => {
     expect(body.get('line_items[0][price_data][unit_amount]')).toBe('2900')
     expect(body.get('metadata[store_id]')).toBe('s1')
     expect(body.get('subscription_data[metadata][store_id]')).toBe('s1')
+    expect(body.has('subscription_data[trial_end]')).toBe(false)
+  })
+
+  it('opens Checkout with the first charge at the trial’s end (#1862)', async () => {
+    const seen: Request[] = []
+    const api = stripePlanBilling({ fetchImpl: recording([{ status: 200, json: session }], seen) })('sk_test_AbCdEf123456')
+    await api.createCheckout(
+      { customer: 'cus_1', price: { product: 'dfplan_1', currency: 'USD', amount: 2900, interval: 'month' }, metadata: {}, trialEnd: new Date('2026-11-15T00:00:00.500Z'), successUrl: 'https://s.example/billing?x', cancelUrl: 'https://s.example/billing' },
+      'plan-checkout:k2',
+    )
+    expect(new URLSearchParams(await seen[0]?.text()).get('subscription_data[trial_end]')).toBe(String(Date.UTC(2026, 10, 15) / 1000))
   })
 
   it('reads the subscription’s card, none when it has no default, and names a refused key', async () => {
@@ -43,6 +54,30 @@ describe('plan billing on the partner’s Stripe account', () => {
     expect(await stripePlanBilling({ fetchImpl: recording([{ status: 200, json: { default_payment_method: null } }], []) })('sk_test_AbCdEf123456').subscriptionCard('sub_1')).toBeNull()
     const refused = stripePlanBilling({ fetchImpl: recording([{ status: 401, json: { error: { code: 'api_key_expired', type: 'invalid_request_error' } } }], []) })('sk_test_AbCdEf123456')
     await expect(refused.verify()).rejects.toBeInstanceOf(StripeRefused)
+  })
+
+  it('opens Checkout in setup mode for a card alone, nothing to charge (#1949)', async () => {
+    const seen: Request[] = []
+    const api = stripePlanBilling({ fetchImpl: recording([{ status: 200, json: { ...session, mode: 'setup' } }], seen) })('sk_test_AbCdEf123456')
+    await api.createCardSetup({ customer: 'cus_1', metadata: { store_id: 's1' }, successUrl: 'https://s.example/billing?x', cancelUrl: 'https://s.example/billing' }, 'card-setup:k1')
+    const body = new URLSearchParams(await seen[0]?.text())
+    expect(seen[0]?.headers.get('idempotency-key')).toBe('card-setup:k1')
+    expect(body.get('mode')).toBe('setup')
+    expect(body.get('payment_method_types[0]')).toBe('card')
+    expect(body.has('line_items[0][price_data][unit_amount]')).toBe(false)
+    expect(body.get('metadata[store_id]')).toBe('s1')
+  })
+
+  it('makes the subscription renew on a card, and leaves it when it already does', async () => {
+    const card = { id: 'pm_2', card: { brand: 'visa', last4: '4444', exp_month: 8, exp_year: 2029 } }
+    const seen: Request[] = []
+    const changed = await stripePlanBilling({ fetchImpl: recording([{ status: 200, json: { default_payment_method: 'pm_1' } }, { status: 200, json: {} }, { status: 200, json: card }], seen) })('sk_test_AbCdEf123456').setSubscriptionCard('sub_1', 'pm_2')
+    expect(changed).toEqual({ card: card.card, changed: true })
+    expect(seen.map((r) => r.method)).toEqual(['GET', 'POST', 'GET'])
+    expect(new URLSearchParams(await seen[1]?.text()).get('default_payment_method')).toBe('pm_2')
+    const again: Request[] = []
+    expect((await stripePlanBilling({ fetchImpl: recording([{ status: 200, json: { default_payment_method: 'pm_2' } }, { status: 200, json: card }], again) })('sk_test_AbCdEf123456').setSubscriptionCard('sub_1', 'pm_2')).changed).toBe(false)
+    expect(again.map((r) => r.method)).toEqual(['GET', 'GET'])
   })
 
   it('trusts only Stripe’s own https pages', () => {

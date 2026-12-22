@@ -234,6 +234,22 @@ describe('store(id) (§5.2, §5.3)', () => {
     expect(((await run<Detail>(detail, as('staff-read-only'), { id: peak })).data?.store['provisioning'] as { details: string | null }).details).toBeNull()
   })
 
+  it('the Overview reads the Owner’s number and the channel that proved it, for every staff role (migration 0459)', async () => {
+    const mehta = await storeIdOf('Mehta Textiles')
+    const [priya] = await db.sql<{ id: string }[]>`select u.id from membership m join "user" u on u.id = m.user_id where u.name = 'Priya Mehta' and m.store_id = ${mehta}`
+    const phoneOf = async (role: StaffRole = 'staff-super-admin') => (await run<Detail>(`query($id: ID!) { store(id: $id) { ownerPhone { number verifiedBy } } }`, as(role), { id: mehta })).data?.store['ownerPhone']
+    try {
+      await db.sql`update "user" set phone = null, phone_verified_at = null, phone_verified_channel = null where id = ${priya?.id ?? ''}`
+      expect(await phoneOf()).toBeNull()
+      await db.sql`update "user" set phone = '+919845000150' where id = ${priya?.id ?? ''}`
+      expect(await phoneOf()).toEqual({ number: '+919845000150', verifiedBy: null })
+      await db.sql`update "user" set phone_verified_at = now(), phone_verified_channel = 'whatsapp' where id = ${priya?.id ?? ''}`
+      expect(await phoneOf('staff-read-only')).toEqual({ number: '+919845000150', verifiedBy: 'whatsapp' })
+    } finally {
+      await db.sql`update "user" set phone = null, phone_verified_at = null, phone_verified_channel = null where id = ${priya?.id ?? ''}`
+    }
+  })
+
   it('the Storefront tab reads the store\'s repo, null before it has one', async () => {
     const mehta = await storeIdOf('Mehta Textiles')
     const repoOf = async () => ((await run<Detail>(detail, as('staff-super-admin'), { id: mehta })).data?.store['site'] as { repo: string | null }).repo
@@ -334,6 +350,10 @@ describe('extend trial, resend the Owner invitation, notes, re-check (§5.3)', (
     expect((await run<Out>(extend, as('staff-super-admin'), { id: await storeIdOf('Mehta Textiles'), at: later })).data?.['extendTrial']).toMatchObject({ ok: false, code: 'NOT_ON_TRIAL' })
     expect((await run<Out>(extend, as('staff-super-admin'), { id: harbor, at: 'tomorrow' })).data?.['extendTrial']).toMatchObject({ ok: false, code: 'INVALID_INPUT' })
     expect((await run<Out>(extend, as('staff-super-admin'), { id: harbor, at: new Date(now.getTime() - 1000).toISOString() })).data?.['extendTrial']).toMatchObject({ ok: false, code: 'INVALID_INPUT' })
+    // A plan paid for in the trial is charged at its end, which then can't move (#1862).
+    await db.sql`update store_subscription set razorpay_subscription_id = 'sub_TestHeld' where store_id = ${harbor}`
+    expect((await run<Out>(extend, as('staff-super-admin'), { id: harbor, at: later })).data?.['extendTrial']).toMatchObject({ ok: false, code: 'PLAN_PAID_IN_TRIAL' })
+    await db.sql`update store_subscription set razorpay_subscription_id = null where store_id = ${harbor}`
     expect((await run<Out>(extend, as('staff-super-admin'), { id: harbor, at: later })).data?.['extendTrial']).toMatchObject({ ok: true, trialEndsAt: later })
     expect((await entriesFor(harbor, storeAudit.extendTrial))[0]?.visibility).toBe('partner')
     // The trial-end cron reads the subscription's end, so it moves with the store's.

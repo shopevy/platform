@@ -148,6 +148,17 @@ describe('changing my details', () => {
     expect((await gql('mutation { updateProfile(name: "T", phone: "+16145550121") { phone } }', cookie)).code).toBe('PHONE_IN_USE_FOR_SIGN_IN')
     expect((await gql('mutation { updateProfile(name: "T", phone: "+16145550120") { name } }', cookie)).data?.['updateProfile']).toEqual({ name: 'T' })
   })
+
+  it('keeps how the number was verified while it stays, and clears it once a number is typed without a code (migration 0459)', async () => {
+    const id = await person(t.partnerA, 'proven@a.example')
+    await db.sql`update "user" set phone = '+16145550122', phone_verified_at = now(), phone_verified_channel = 'whatsapp' where id = ${id}`
+    const cookie = await sessionFor(id)
+    const proof = async () => (await db.sql<{ channel: string | null; verified: boolean }[]>`select phone_verified_channel as channel, phone_verified_at is not null as verified from "user" where id = ${id}`)[0]
+    await gql('mutation { updateProfile(name: "Renamed", phone: "+16145550122") { name } }', cookie)
+    expect(await proof()).toEqual({ channel: 'whatsapp', verified: true })
+    await gql('mutation { updateProfile(name: "Renamed", phone: "+16145550123") { name } }', cookie)
+    expect(await proof()).toEqual({ channel: null, verified: false })
+  })
 })
 
 describe('changing my email', () => {
@@ -280,6 +291,7 @@ describe('two-step sign-in', () => {
     const done = await gql(`mutation { setSecondFactor(method: "sms", code: "${sent?.payload.vars.code ?? ''}") { done backupCodes } }`, cookie)
     expect(done.data?.['setSecondFactor']).toEqual({ done: true, backupCodes: null })
     expect(((await gql('{ profile { twoFactor { method backupCodesLeft } } }', cookie)).data?.['profile'])).toEqual({ twoFactor: { method: 'sms', backupCodesLeft: 10 } })
+    expect((await db.sql<{ channel: string }[]>`select phone_verified_channel as channel from "user" where id = ${id} and phone_verified_at is not null`)[0]?.channel).toBe('sms')
     expect(await actions(id)).toContain('two_factor.method_changed')
   })
 

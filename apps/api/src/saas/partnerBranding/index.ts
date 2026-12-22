@@ -24,9 +24,12 @@ export { uploadBrandFile, type BrandFileStore } from './upload'
 export const brandFonts = ['Nunito', 'Source Sans 3', 'Manrope', 'Lora', 'DM Sans'] as const
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 // Every merchant portal renders these as links, so https only: never javascript: or data:.
+// `new URL` accepts hosts that can't exist, such as `.example.com` (#2060).
 const httpsUrl = (value: string) => {
   try {
-    return new URL(value).protocol === 'https:'
+    const { protocol, hostname } = new URL(value)
+    const parts = hostname.split('.')
+    return protocol === 'https:' && parts.length > 1 && parts.every((part) => part !== '')
   } catch {
     return false
   }

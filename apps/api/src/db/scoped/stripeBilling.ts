@@ -1,5 +1,6 @@
 import type { ScopedSql } from './index'
 import type { GatewayMode } from './razorpayBilling'
+import { forgetTrialPick } from './storeBilling'
 
 // Plan billing through Stripe Billing on the partner's own account (#1943; SAAS §7.5, DATA-MODEL §7.9). The store's
 // customer and subscription there are stripe_customer_id and stripe_subscription_id, with stripe_mode set.
@@ -20,7 +21,7 @@ export const selectAnyStripeSubscription = async (tx: ScopedSql, partnerId: stri
 export const forgetStripeSubscriptions = async (tx: ScopedSql, partnerId: string, mode: GatewayMode): Promise<void> => {
   await tx`
     update store_subscription set stripe_customer_id = null, stripe_subscription_id = null, stripe_mode = null, payment_method_brand = null,
-      payment_method_last4 = null, payment_method_expires = null, billing_revision = billing_revision + 1
+      payment_method_last4 = null, payment_method_expires = null, ${forgetTrialPick(tx)}, billing_revision = billing_revision + 1
     where partner_id = ${partnerId} and stripe_mode = ${mode}`
 }
 
@@ -40,7 +41,7 @@ export const selectStripeStoresEnding = (tx: ScopedSql, from: Date, until: Date,
     select sub.store_id, sub.partner_id, sub.period_end
     from store_subscription sub
     join store s on s.id = sub.store_id
-    where sub.stripe_mode is not null and sub.stripe_subscription_id is not null and sub.status in ('active', 'past_due')
-      and sub.period_end > ${from} and sub.period_end <= ${until} and s.status in ('active', 'past_due', 'suspended', 'cancelled')
+    where sub.stripe_mode is not null and sub.stripe_subscription_id is not null and sub.status in ('trial', 'active', 'past_due')
+      and sub.period_end > ${from} and sub.period_end <= ${until} and s.status in ('trial', 'active', 'past_due', 'suspended', 'cancelled')
       ${after ? tx`and (sub.period_end, sub.store_id) > (${after.periodEnd}, ${after.storeId})` : tx``}
     order by sub.period_end, sub.store_id limit ${limit}`

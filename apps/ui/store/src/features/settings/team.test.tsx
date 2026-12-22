@@ -33,6 +33,8 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../../api/team', async (actual) => ({ ...(await actual<typeof import('../../api/team')>()), ...api }))
 vi.mock('../../api/settings', () => ({ loadStoreInfo: vi.fn(), loadLocale: vi.fn() }))
+const billing = vi.hoisted(() => ({ loadStaffSeats: vi.fn() }))
+vi.mock('../../api/billing', async (actual) => ({ ...(await actual<typeof import('../../api/billing')>()), ...billing }))
 
 const { SettingsPage } = await import('./SettingsPage')
 
@@ -68,6 +70,7 @@ const row = (name: string) => within(screen.getAllByRole('listitem').find((li) =
 
 beforeEach(() => {
   api.loadPeople.mockResolvedValue(people)
+  billing.loadStaffSeats.mockResolvedValue(null)
   api.loadSuppliers.mockResolvedValue(suppliers)
   api.loadApproval.mockResolvedValue(true)
   for (const fn of [api.inviteMember, api.resendInvitation, api.revokeInvitation, api.changeRole, api.removeMember, api.setApproval, api.setSupplierAccess, api.setShippingMode, api.addSupplierPerson]) fn.mockResolvedValue(undefined)
@@ -84,8 +87,39 @@ describe('people', () => {
     expect(screen.getByText('2 active · 1 waiting to accept. Removing someone removes them from this store, not their account.')).toBeTruthy()
     expect(row('Farhan Ali').getByText('Owner')).toBeTruthy()
     expect(row('asha@example.com').getByText(w.waitingStatus)).toBeTruthy()
+    expect(screen.getByRole('button', { name: `${w.everyone} · 3` })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: `${w.active} · 2` }))
+    expect(within(screen.getByRole('list', { name: w.peopleTitle })).getAllByRole('listitem').map((li) => li.querySelector('strong')?.textContent)).toEqual(['Farhan Ali', 'Meera Joshi'])
     fireEvent.click(screen.getByRole('button', { name: `${w.waiting} · 1` }))
     expect(within(screen.getByRole('list', { name: w.peopleTitle })).getAllByRole('listitem').map((li) => li.querySelector('strong')?.textContent)).toEqual(['asha@example.com'])
+  })
+
+  it('shows the plan’s staff seats, which never count an Owner (#1936)', async () => {
+    billing.loadStaffSeats.mockResolvedValue({ key: 'staff', used: 2, limit: 5, unlimited: false, monthly: false })
+    await show('people')
+    expect(screen.getByText('Staff seats: 2 of 5 used. Owners don’t use a seat.')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: w.seeBilling })).toBeNull()
+    cleanup()
+    billing.loadStaffSeats.mockResolvedValue({ key: 'staff', used: 0, limit: null, unlimited: true, monthly: false })
+    await show('people')
+    expect(screen.getByText(w.seatsUnlimited)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: w.seeBilling })).toBeNull()
+  })
+
+  it('says every seat is used before inviting, with Billing, and still lets the Owner invite (#1936)', async () => {
+    billing.loadStaffSeats.mockResolvedValue({ key: 'staff', used: 1, limit: 1, unlimited: false, monthly: false })
+    await show('people')
+    expect(screen.getByText('Staff seats: 1 of 1 used. Owners don’t use a seat.')).toBeTruthy()
+    expect(screen.getAllByRole('status').map((s) => s.textContent)).toContainEqual(expect.stringContaining('Your plan includes 1 staff seat, and it’s in use. Remove someone or change plans to invite another Manager or Staff.'))
+    expect(screen.getByRole('link', { name: w.seeBilling }).getAttribute('href')).toBe('/billing')
+    expect((screen.getByRole('button', { name: w.invitePerson }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('still lists People when the seats can’t be read', async () => {
+    billing.loadStaffSeats.mockRejectedValue(new Error('down'))
+    await show('people')
+    expect(row('Farhan Ali').getByText('Owner')).toBeTruthy()
+    expect(screen.queryByText(/Staff seats/)).toBeNull()
   })
 
   it('says who the plan paused, in People and Suppliers (#1841)', async () => {

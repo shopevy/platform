@@ -97,6 +97,7 @@ const sample = (seed: Seed): SampleStore => {
     setup: setupOf(seed),
     createdAt: `${seed.created}T00:00:00Z`,
     country: seed.country,
+    ownerPhone: null,
     history: seed.history.map(([at, action, by = null, note = null]) => ({ at: `${at}T00:00:00Z`, action, by, note })),
     counts: { owners: seed.people[0], managers: seed.people[1], staff: seed.people[2], suppliers: seed.people[3] },
     site: {

@@ -242,7 +242,7 @@ describe('SMS on Integrations', () => {
     await userEvent.click(screen.getByRole('button', { name: words.removeDialog.confirm }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith(fill(words.toasts.removed, { provider: 'MSG91' })))
     expect(variablesOf('removeSmsAccount')).toEqual({ provider: 'msg91' })
-    expect(await screen.findAllByText(sentBy('AWS SNS'))).toHaveLength(2)
+    await waitFor(() => expect(screen.getAllByText(sentBy('AWS SNS'))).toHaveLength(2))
   })
 
   it('says no texts go when a route’s only account goes, or that Shopevy’s takes it where Admin enabled it (#1543)', async () => {
@@ -274,7 +274,7 @@ describe('SMS on Integrations', () => {
     await userEvent.click(screen.getByRole('button', { name: words.routeDialog.confirm }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith(fill(words.toasts.route, { numbers: words.routeNumbers.india, who: words.sentBy.ours })))
     expect(variablesOf('setSmsRoute')).toEqual({ route: 'india', provider: 'dripfunnel' })
-    expect(await screen.findAllByText(fill(words.sentByLine, { who: words.sentBy.ours }))).toHaveLength(2)
+    await waitFor(() => expect(screen.getAllByText(fill(words.sentByLine, { who: words.sentBy.ours }))).toHaveLength(2))
   })
 
   it('offers Shopevy’s only on a route it serves, and says when it went away meanwhile', async () => {
