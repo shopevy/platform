@@ -294,7 +294,9 @@ Hyperdrive can't be moved between accounts: they are made again on the new one.
    with Registrar's *Move to another Cloudflare account*, once the Shopevy account has added it as a
    site with only `*.my-shop.dev` (the old account's routes and R2 custom domain removed first).
 5. First delete the old account's `dripfunnel-*-dev` and `dripfunnel-feature-*` Pages projects: `*.pages.dev`
-   names are global, and store-proxy's `PAGES_HOST` expects `dripfunnel-store-dev.pages.dev` exactly.
+   names are global, and store-proxy's `PAGES_HOST` expects `dripfunnel-store-dev.pages.dev` exactly. Renaming one
+   keeps its `.pages.dev` address, so delete it. The new account's registry has no studio image: run **release** on
+   `dev` by hand (or let a push touching `release.yml` run it) before `dev.yml` reaches *Studio image*.
    Then run **dev** (§2.6), then `dev-env:attach` with `DEV_DOMAIN=shopevy.com` (§2.7), then the
    Worker's values (§3: the hosts, `EDGE_ZONE`, `CF_SAAS_ZONE_ID`, `CF_CACHE_PURGE_TOKEN`).
 6. Create proxied `portal.edge` and `shops.edge` records on `shopevy.com`, set the fallback origin

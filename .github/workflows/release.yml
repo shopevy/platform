@@ -14,6 +14,8 @@ on:
       - 'apps/sandbox/**'
       - 'scripts/release/**'
       - '.github/workflows/release.yml'
+  # Run on dev by hand to put a studio image in a new account's registry, which dev.yml needs (docs/setup/dev.md §2.11).
+  workflow_dispatch:
 
 permissions:
   contents: read
