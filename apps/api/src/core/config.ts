@@ -17,6 +17,8 @@ const configSchema = z.object({
   RELAY_KEY: z.string().min(32, 'RELAY_KEY must be at least 32 characters').optional(),
   // Every store's preview is `{key}.<it>` (storefront PREVIEW.md §8): its own registrable domain, never a console's.
   SHOP_DOMAIN: z.string().regex(/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/, 'SHOP_DOMAIN must be a domain such as my-store.one').optional(),
+  // Ends every shop host's label on SHOP_DOMAIN, `-dev` on dev, so dev's shops share production's domain (core/shopHosts.ts, #2139).
+  SHOP_LABEL_SUFFIX: z.string().regex(/^-[a-z0-9]+$/, 'SHOP_LABEL_SUFFIX must be a hyphen and letters or digits, such as -dev').optional(),
   // Seals the preview link's token (storefront PREVIEW.md §5 step 1): 32 bytes in base64. Absent, "Open preview" answers NOT_CONNECTED.
   PREVIEW_LINK_KEY: z
     .string()

@@ -131,8 +131,8 @@ describe('a connected domain', () => {
     expect((await domainsOf('owner')).domains.map((d) => [d.kind, d.status, d.primary])).toEqual([['free', 'live', false], ['custom', 'live', true]])
     expect((await purges(t.storeA1)).at(-1)).toEqual({ storeId: t.storeA1, host: own, reason: 'domain-primary' })
     const free = `${await codeOf(t.storeA1)}.shop.example`
-    expect(await lookupLiveHost(db.sql, free, { localhost: false, shopDomain: 'shop.example' })).toMatchObject({ kind: 'store', storeId: t.storeA1, primaryHost: own })
-    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: 'shop.example' })).toMatchObject({ kind: 'store', storeId: t.storeA1, primaryHost: own })
+    expect(await lookupLiveHost(db.sql, free, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toMatchObject({ kind: 'store', storeId: t.storeA1, primaryHost: own })
+    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toMatchObject({ kind: 'store', storeId: t.storeA1, primaryHost: own })
     // Made primary again, nothing changes and nothing is purged.
     const count = (await purges(t.storeA1)).length
     await op('owner', 'makeDomainPrimary', id)
@@ -141,7 +141,7 @@ describe('a connected domain', () => {
     // The free address back as primary.
     expect((await op('owner', 'makeDomainPrimary', null)).data?.['makeDomainPrimary']).toBe(true)
     expect((await domainsOf('owner')).domains.map((d) => d.primary)).toEqual([true, false])
-    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: 'shop.example' })).toMatchObject({ primaryHost: free })
+    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toMatchObject({ primaryHost: free })
     expect(await purges(t.storeA1)).toHaveLength(count + 1)
     await op('owner', 'makeDomainPrimary', id)
     // No other store's lookup was purged.
@@ -168,7 +168,7 @@ describe('a connected domain', () => {
     expect((await domainsOf('owner')).domains.map((d) => [d.kind, d.primary])).toEqual([['free', true]])
     expect((await outbox(t.storeA1, 'domain.remove')).map((o) => o.payload)).toEqual([{ host: own }])
     expect((await purges(t.storeA1)).at(-1)).toEqual({ storeId: t.storeA1, host: own, reason: 'domain-removed' })
-    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: 'shop.example' })).toEqual({ kind: 'none' })
+    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toEqual({ kind: 'none' })
     expect([await purges(t.storeA2), await purges(t.storeB1)]).toEqual([[], []])
     expect((await db.sql<{ action: string }[]>`select action from activity_log where store_id = ${t.storeA1} and action = 'custom_domain.removed'`).map((l) => l.action)).toEqual(['custom_domain.removed'])
     // A waiting domain is cancelled the same way.

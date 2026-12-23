@@ -178,7 +178,7 @@ beforeAll(async () => {
           return built
         },
       }
-    }, extra: { preview: { domain: 'my-store.one', links: { seal: async () => 'x', open: async () => null } }, design, files: bucket, allowStock: async () => true } })
+    }, extra: { preview: { domain: { domain: 'my-store.one', suffix: '' }, links: { seal: async () => 'x', open: async () => null } }, design, files: bucket, allowStock: async () => true } })
   host = await sandboxProcess()
   sites = fakeSites()
   template = await walk(baselineDir)

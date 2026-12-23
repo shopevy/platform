@@ -1,3 +1,4 @@
+import { shopHost, type ShopDomain } from '#core/shopHosts'
 import { redactSecretsInText } from '#core/secretText'
 import type postgres from 'postgres'
 import { z } from 'zod'
@@ -180,7 +181,7 @@ export interface StoresServiceDeps {
   activity: ActivityLog
   isAssigned: (staffId: string, target: AccessTarget) => Promise<boolean>
   /** The domain of every store's free address, `{slug}.<SHOP_DOMAIN>`; null where none is set. */
-  shopDomain: string | null
+  shopDomain: ShopDomain | null
   /** Ends an archived store's live subscription (#1056); null where billing isn't connected. */
   stripe?: Pick<StoreBillingStripe, 'cancelNow'> | null
   now: () => Date
@@ -236,7 +237,7 @@ export const createStoresService = (deps: StoresServiceDeps) => {
     asStaff({ action, reason, partnerId: store.partner_id, storeId: store.id, target: { type: 'store', id: store.id, label: store.name }, visibility: 'partner', ...extra })
 
   // SAAS.md §8: the live site is the custom domain once it is live, and `{slug}.<SHOP_DOMAIN>` until then.
-  const defaultHostOf = (row: StoreListRow): string => `${row.slug}.${deps.shopDomain ?? 'dripfunnel.example'}`
+  const defaultHostOf = (row: StoreListRow): string => shopHost(deps.shopDomain ?? { domain: 'dripfunnel.example', suffix: '' }, row.slug)
   const liveHostOf = (row: StoreListRow): string => (row.domain_host !== null && row.domain_status === 'live' ? row.domain_host : defaultHostOf(row))
 
   const setupOf = (row: StoreListRow): StoreRowDto['setup'] => {

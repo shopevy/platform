@@ -997,10 +997,9 @@ failed; a live hostname can become expiring or broken if its records change.
    `{slug}-preview.<SHOP_DOMAIN>` are on our own zone with no custom hostname, and the edge
    Worker and the Shop API find the store by `store.slug` (#744,
    [../storefront/LIVE-SHOP.md](../storefront/LIVE-SHOP.md) §6, [../storefront/PREVIEW.md](../storefront/PREVIEW.md) §2).
-   `SHOP_DOMAIN` replaces `PREVIEW_DOMAIN`: `my-store.one` in prod, `my-shop.dev` in dev,
+   `SHOP_DOMAIN` replaces `PREVIEW_DOMAIN`: `my-store.one` in prod and dev, where `SHOP_LABEL_SUFFIX=-dev` makes them `{slug}-dev.` (#2139),
    `my-store.localhost` locally. `storefront.preview_key` is read for a while longer (#746 drops it).
-   **By hand, once per zone:** dev, zone `my-shop.dev` in the Shopevy account, a proxied
-   `*.my-shop.dev` record, and the route `*.my-shop.dev/*` on the dev store-proxy; prod, zone
+   **By hand, once:** dev, the route `*-dev.my-store.one/*` on the dev store-proxy (setup/dev.md §2.12); prod, zone
    `my-store.one` in the main account, a proxied `*.my-store.one` record and the route
    `*.my-store.one/*` on the prod store-proxy (#816, #428). Each zone's Logpush
    leaves out the request path and query (LOGGING §9).

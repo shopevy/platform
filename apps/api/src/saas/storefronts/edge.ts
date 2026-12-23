@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { parseHostname } from '#core/hostname'
 import { isUuid } from '#core/ids'
@@ -34,7 +35,7 @@ const stateOf = (row: EdgeHostRow): EdgeState => {
   }
 }
 
-export const lookupLiveHost = async (sql: postgres.Sql, rawHost: string, options: { localhost: boolean; shopDomain: string | null }): Promise<LiveHost> => {
+export const lookupLiveHost = async (sql: postgres.Sql, rawHost: string, options: { localhost: boolean; shopDomain: ShopDomain | null }): Promise<LiveHost> => {
   const parsed = parseHostname(rawHost, { localhost: options.localhost })
   if (!parsed.ok || parsed.wildcard) return { kind: 'none' }
   const row = await withSystemScope(sql, (tx) => selectEdgeHost(tx, parsed.host, options.shopDomain))

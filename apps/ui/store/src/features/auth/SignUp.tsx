@@ -23,6 +23,7 @@ const su = words.signup
 interface StoreFacts {
   countries: Country[]
   shopDomain: string | null
+  shopLabelSuffix: string | null
 }
 
 type View =
@@ -43,7 +44,7 @@ interface Start {
   withNumber?: boolean
 }
 
-const sampleStore = (): StoreFacts => ({ countries: [...sampleCountries], shopDomain: 'my-store.one' })
+const sampleStore = (): StoreFacts => ({ countries: [...sampleCountries], shopDomain: 'my-store.one', shopLabelSuffix: null })
 const samplePhone = (sent: SentCode['channel'] | null, channels: CodeChannels = { whatsapp: true, sms: true }): View => ({ kind: 'phone', sent: sent ? { channel: sent, hint: sampleHint } : null, channels, store: sampleStore() })
 
 const forcedStart = (state: SignUpState): Start => {
@@ -160,7 +161,7 @@ export const SignUp = ({ fromGoogle = false, google }: SignUpProps = {}) => {
       setEmail(answer.email)
       setDraft((d) => ({ ...d, country: startingCountry(answer.countries, answer.suggestedCountry) }))
       setWithNumber(answer.codeChannels.whatsapp)
-      const store = { countries: answer.countries, shopDomain: answer.shopDomain }
+      const store = { countries: answer.countries, shopDomain: answer.shopDomain, shopLabelSuffix: answer.shopLabelSuffix ?? null }
       // Where the sign-up stands, not where Google left it: a reload after the store step goes on to the phone.
       go(answer.step === 'phone' ? { kind: 'phone', sent: null, channels: answer.codeChannels, store } : answer.step === 'verify-email' ? { kind: 'email' } : { kind: 'store', ...store })
     })
@@ -209,7 +210,7 @@ export const SignUp = ({ fromGoogle = false, google }: SignUpProps = {}) => {
           const answer = await verifySignupEmail(code)
           if (isRefusal(answer)) return refused(answer)
           setDraft((d) => ({ ...d, country: startingCountry(answer.countries, answer.suggestedCountry) }))
-          return go({ kind: 'store', countries: answer.countries, shopDomain: answer.shopDomain ?? null })
+          return go({ kind: 'store', countries: answer.countries, shopDomain: answer.shopDomain ?? null, shopLabelSuffix: answer.shopLabelSuffix ?? null })
         }
         if (view.kind === 'store') {
           const problem = storeDraftProblem(draft)
@@ -217,7 +218,7 @@ export const SignUp = ({ fromGoogle = false, google }: SignUpProps = {}) => {
           const answer = await signupStore(draft.store.trim(), draftSubdomain(draft), draft.country)
           if (isRefusal(answer)) return refused(answer)
           setWithNumber(answer.step === 'phone')
-          if (answer.step === 'phone') return go({ kind: 'phone', sent: null, channels: answer.codeChannels, store: { countries: view.countries, shopDomain: view.shopDomain } })
+          if (answer.step === 'phone') return go({ kind: 'phone', sent: null, channels: answer.codeChannels, store: { countries: view.countries, shopDomain: view.shopDomain, shopLabelSuffix: view.shopLabelSuffix } })
           trackSignup()
           return go({ kind: 'building', enrol: answer.step === 'enrol' })
         }
@@ -285,7 +286,7 @@ export const SignUp = ({ fromGoogle = false, google }: SignUpProps = {}) => {
       return (
         <AuthFrame panel="up" step={2} stepCount={stepCount} title={su.su3.title} sub={su.su3.sub} notice={notice}>
           <form className="df-portal-auth-form" onSubmit={submit} noValidate>
-            <StoreFields draft={draft} onDraft={setDraft} countries={view.countries} shopDomain={view.shopDomain} />
+            <StoreFields draft={draft} onDraft={setDraft} countries={view.countries} shopDomain={view.shopDomain} shopLabelSuffix={view.shopLabelSuffix} />
             <Primary busy={busy}>{withNumber ? su.su3.primary : su.su3.primaryBuild}</Primary>
           </form>
         </AuthFrame>

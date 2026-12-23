@@ -140,6 +140,14 @@ describe('resolveArea', () => {
     expect(resolveArea(new URL('https://store.dripfunnel.ai/delivery-api/'), shops, 'public')).toBeUndefined()
   })
 
+  it('serves dev’s Delivery API on its -dev hosts only (#2139)', () => {
+    const dev = { ...config, SHOP_DOMAIN: 'my-store.one', SHOP_LABEL_SUFFIX: '-dev' }
+    const throughEdge = (href: string) => resolveArea(new URL(href), dev, 'edge')
+    expect(throughEdge('https://kesari-dev.my-store.one/delivery-api/')).toBe('delivery')
+    expect(throughEdge('https://kesari.my-store.one/delivery-api/')).toBeUndefined()
+    expect(throughEdge('https://kesari-preview-dev.my-store.one/delivery-api/')).toBeUndefined()
+  })
+
   it('serves no other API on /delivery-api, and the Delivery API nowhere else on a store’s address', () => {
     const shops = { ...config, SHOP_DOMAIN: 'my-store.one' }
     expect(resolveArea(new URL('https://kesari.my-store.one/shop-api'), shops, 'edge')).toBe('shop')

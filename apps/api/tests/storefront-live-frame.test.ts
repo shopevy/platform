@@ -26,7 +26,7 @@ const frozenCsp = async (): Promise<Record<string, unknown>> => {
     startPublish(tx, { storeId: t.storeA1, kind: 'design', commit: 'b'.repeat(40), template: 'linen', coreVersion: '1.0.0', usesAllowance: false, startedBy: { kind: 'system', id: null }, at: now() }),
   )
   if (!started.ok) throw new Error('the publish did not start')
-  expect(await freezeBuild({ sql: db.sql, drafts, assetOrigin: null, shopDomain: 'shop.example', mapsFrameOrigin: null, dispatch: async () => true, now }, t.storeA1, started.runId)).toBe('frozen')
+  expect(await freezeBuild({ sql: db.sql, drafts, assetOrigin: null, shopDomain: { domain: 'shop.example', suffix: '' }, mapsFrameOrigin: null, dispatch: async () => true, now }, t.storeA1, started.runId)).toBe('frozen')
   return (JSON.parse((await (await drafts.get(snapshotFile(t.storeA1, started.runId)))?.text()) ?? '{}') as { csp: Record<string, unknown> }).csp
 }
 

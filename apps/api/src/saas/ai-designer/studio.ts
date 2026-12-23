@@ -1,3 +1,4 @@
+import { shopHost, type ShopDomain } from '#core/shopHosts'
 import type { ActivityEntry } from '#auth/activity'
 import type { StoreRole } from '#auth/storePermissions'
 import { isUuid } from '#core/ids'
@@ -56,8 +57,8 @@ export interface StudioDeps extends DesignerDeps {
   assets: AssetStore | null
   /** A merchant image's bytes from the assets bucket, by its row's key; null when the bucket isn't bound. */
   readAsset: ((key: string) => Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string } | null>) | null
-  /** `my-store.one` (SHOP_DOMAIN); the studio frame opens only on `{slug}-preview.` of it. */
-  previewDomain: string | null
+  /** SHOP_DOMAIN; the studio frame opens only on a store's preview host on it. */
+  previewDomain: ShopDomain | null
   /** The DesignRun Workflow askDesign and buildDesignPlan start (AI-STUDIO §4 "A design run"); null where it isn't bound. */
   runs?: DesignRuns | null
 }
@@ -145,7 +146,7 @@ export const createStudioService = (deps: StudioDeps) => {
     if (!opened) return { ok: false, reason: 'NOT_FOUND' }
     // Opening the studio builds the AI's store summary beside it, so the first change reads no catalogue (ARCHITECTURE §6.2).
     const [state] = await Promise.all([studio.status(storeId), existing ? null : keepNew(studio, storeId, now(), summaryOf).catch(summaryFailed)])
-    return { ok: true, value: { ...state, session: opened.id, models: await deps.models(await billing(), context), frameUrl: `https://${key.slug}-preview.${deps.previewDomain}/__studio/${opened.id}/`, access: opened.access, expiresAt: opened.expiresAt } }
+    return { ok: true, value: { ...state, session: opened.id, models: await deps.models(await billing(), context), frameUrl: `https://${shopHost(deps.previewDomain, `${key.slug}-preview`)}/__studio/${opened.id}/`, access: opened.access, expiresAt: opened.expiresAt } }
   }
 
   /** `renewStudioSession`: the seat re-checked; a refused renewal ends the session (AI-STUDIO §3 step 6, §8). */

@@ -28,6 +28,7 @@ let house = ''
 const now = new Date('2026-11-24T06:00:00Z')
 const core = '1.0.0'
 const domain = 'my-store.test'
+const shops = { domain, suffix: '' }
 const request = new Request('https://admin.dripfunnel.ai/api', { headers: { 'cf-ray': 'ray-test' } })
 const staff = new Map<StaffRole, StaffMember>()
 const assets = new Map<string, Uint8Array>()
@@ -46,7 +47,7 @@ const admin = async <T = Record<string, unknown>>(source: string, role: StaffRol
     provisioning: null,
     dashboard: null,
     staffMembers: null,
-    templates: member ? createTemplateAdminService({ sql: db.sql, staff: member, activity: activityLog, facts: factsOf(request), shopDomain: domain, now: () => now }) : null,
+    templates: member ? createTemplateAdminService({ sql: db.sql, staff: member, activity: activityLog, facts: factsOf(request), shopDomain: shops, now: () => now }) : null,
   }
   const result = await graphql({ schema: adminSchema as GraphQLSchema, source, contextValue })
   return { data: result.data as T | null | undefined, code: result.errors?.[0]?.extensions['code'] as string | undefined }
@@ -168,7 +169,7 @@ describe('a template’s demo store', () => {
 
 describe('the demo host', () => {
   const shop = (cookie: string | null, session = '') =>
-    resolveShopper(db.sql, new Request(`https://demo.${domain}/shop-api/graphql`, { headers: { ...(cookie === null ? {} : { cookie }), ...(session ? { 'x-shop-session': session } : {}) } }), `demo.${domain}`, domain)
+    resolveShopper(db.sql, new Request(`https://demo.${domain}/shop-api/graphql`, { headers: { ...(cookie === null ? {} : { cookie }), ...(session ? { 'x-shop-session': session } : {}) } }), `demo.${domain}`, shops)
 
   it('gives store-proxy a ready demo’s key, store and folder, by key or by name, and nothing for any other template', async () => {
     const ready = { ok: true, key: 'fashion', storeId: await demoId(), folder: 'demo' }

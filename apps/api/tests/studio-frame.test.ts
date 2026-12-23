@@ -11,6 +11,7 @@ import { seedTenants, type Tenants } from './support/fixtures'
 let db: TestDatabase
 let t: Tenants
 const domain = 'shop.test'
+const shops = { domain, suffix: '' }
 const keys: Record<string, string> = {}
 let session = ''
 
@@ -61,7 +62,7 @@ const harness = (loaded = true) => {
       }),
   })
   const shop = async (request: Request) => (seen.push({ kind: 'shop', storeId: null, path: new URL(request.url).pathname }), new Response('{}'))
-  const frame = (host: string, path: string, headers: Record<string, string> = {}) => handleStudioFrame(new Request(`https://${host}${path}`, { headers }), { sql: db.sql, previewDomain: domain, studioFor, shop })
+  const frame = (host: string, path: string, headers: Record<string, string> = {}) => handleStudioFrame(new Request(`https://${host}${path}`, { headers }), { sql: db.sql, previewDomain: shops, studioFor, shop })
   return { seen, frame }
 }
 

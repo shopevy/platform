@@ -232,6 +232,20 @@ jobs:
           done
           exit "$missing"
 
+      # Dev's shops share production's my-store.one, every label ending in -dev (#2139): refuse to deploy the proxy
+      # with any other route there, or before the Worker-less route that keeps dev's asset host out of it exists.
+      - name: Production shops kept off the dev proxy
+        if: steps.changed.outputs.proxy == 'true'
+        run: |
+          set -euo pipefail
+          routes="$(node -e "const s=require('fs').readFileSync('store-proxy/wrangler.jsonc','utf8').replace(/^\s*\/\/.*$/gm,''); for (const r of JSON.parse(s).env.dev.routes) if (r.zone_name === 'my-store.one') console.log(r.pattern)")"
+          [ "$routes" = '*-dev.my-store.one/*' ] || { echo "env.dev may hold only *-dev.my-store.one/* on my-store.one, found: $routes" >&2; exit 1; }
+          api() { curl -fsS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$1"; }
+          zone="$(api 'zones?name=my-store.one' | jq -r '.result[0].id // empty')"
+          [ -n "$zone" ] || { echo "Zone my-store.one not found with this token." >&2; exit 1; }
+          bare="$(api "zones/$zone/workers/routes" | jq -r '.result[] | select((.script // "") == "") | .pattern')"
+          grep -qxF 'sf-assets-dev.my-store.one/*' <<< "$bare" || { echo "Missing Worker-less route sf-assets-dev.my-store.one/* on my-store.one." >&2; exit 1; }
+
       # After the API Worker: the proxy's service binding needs `dripfunnel-api-dev` to exist.
       # It holds the zone's `*/*` route for partner portal hosts (SAAS.md §8).
       - name: Store proxy Worker

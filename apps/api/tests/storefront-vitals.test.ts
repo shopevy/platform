@@ -32,7 +32,7 @@ afterAll(async () => {
 })
 
 const beacon = async (host: string, body: string, now = new Date()) => {
-  const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api/vitals`), host, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api/vitals`), host, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   const ctx: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${host}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.4', userAgent: null }, allowNewCart: async () => false, now: () => now }
   return (await handleVitals(new Request(`https://${host}/shop-api/vitals`, { method: 'POST', body }), ctx)).status
@@ -49,7 +49,7 @@ describe('the vitals intake', () => {
   })
 
   it('keeps nothing for a preview host, a store that isn’t selling, or with no database, and counts no INP for a visit with no interaction', async () => {
-    const found = await resolveShopper(db.sql, new Request(`https://${hostA1}/shop-api/vitals`), hostA1, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${hostA1}/shop-api/vitals`), hostA1, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const body = JSON.stringify({ page: 'cart', device: 'desktop', lcp: 900, inp: 40, cls: 0 })
     const send = (ctx: Partial<ShopContext>) =>
@@ -65,7 +65,7 @@ describe('the vitals intake', () => {
   })
 
   it('refuses a body over 1 KB before reading it, by its declared length or as it streams', async () => {
-    const found = await resolveShopper(db.sql, new Request(`https://${hostA1}/shop-api/vitals`), hostA1, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${hostA1}/shop-api/vitals`), hostA1, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const ctx: ShopContext = { sql: db.sql, shopper: found.shopper, origin: '', activity: activityLog, facts: { requestId: 'r', ip: null, userAgent: null }, allowNewCart: async () => false, now: () => new Date() }
     const declared = new Request(`https://${hostA1}/shop-api/vitals`, { method: 'POST', headers: { 'content-length': '5000000' }, body: 'x' })

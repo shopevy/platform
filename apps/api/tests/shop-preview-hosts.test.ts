@@ -12,6 +12,7 @@ import { seedTenants, type Tenants } from './support/fixtures'
 // (storefront PREVIEW.md §2 step 5, §5, §6); the partner shops address is retired (SAAS §3.5).
 
 const shopDomain = 'shop.example'
+const shops = { domain: shopDomain, suffix: '' }
 let db: TestDatabase
 let t: Tenants
 const slugs: Record<'a1' | 'a2' | 'b1', string> = { a1: '', a2: '', b1: '' }
@@ -38,7 +39,7 @@ afterAll(async () => {
   await db?.drop()
 })
 
-const resolve = (host: string, headers: Record<string, string> = {}, domain: string | null = shopDomain) =>
+const resolve = (host: string, headers: Record<string, string> = {}, domain: typeof shops | null = shops) =>
   resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers }), host, domain)
 const found = (r: ShopResolution) => {
   if (r.kind !== 'found') throw new Error(`no store: ${r.kind}`)

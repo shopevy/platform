@@ -24,7 +24,7 @@ const withHeaders = (response: Response, extra: Record<string, string> = {}): Re
 const noDemo = () => page('noDemo', 404, { headers })
 const isShopApi = (pathname: string) => pathname === '/shop-api' || pathname.startsWith('/shop-api/')
 
-export const isDemoHost = (host: string, domain: string | undefined): boolean => domain !== undefined && host === `demo.${domain}`
+export const isDemoHost = (host: string, domain: string | undefined, suffix = ''): boolean => domain !== undefined && host === `demo${suffix}.${domain}`
 
 /** `?theme=` first, ignoring case, else the cookie; null when neither names a template. */
 const chosenTemplate = (request: Request, url: URL): { asked: string; fromQuery: boolean } | null => {

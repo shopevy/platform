@@ -54,4 +54,17 @@ describe('store proxy', () => {
     expect(previewKeyOf('acme.my-store.one', 'my-store.one')).toBeNull()
     expect(previewKeyOf('-preview.my-store.one', 'my-store.one')).toBeNull()
   })
+
+  it('reads dev’s preview hosts, and only those, with SHOP_LABEL_SUFFIX (#2139)', () => {
+    expect(previewKeyOf('acme-preview-dev.my-store.one', 'my-store.one', '-dev')).toBe('acme')
+    expect(previewKeyOf('acme-preview.my-store.one', 'my-store.one', '-dev')).toBeNull()
+    expect(previewKeyOf('acme-preview-dev.my-store.one', 'my-store.one')).toBeNull()
+  })
+
+  it('refuses a malformed SHOP_LABEL_SUFFIX or NOINDEX', () => {
+    const fine = { ...env, SHOP_DOMAIN: 'my-store.one', SHOP_LABEL_SUFFIX: '-dev', NOINDEX: '1' }
+    expect(configProblem(fine)).toBeNull()
+    expect(configProblem({ ...fine, SHOP_LABEL_SUFFIX: 'dev' })).toBe('SHOP_LABEL_SUFFIX')
+    expect(configProblem({ ...fine, NOINDEX: 'yes' })).toBe('NOINDEX')
+  })
 })

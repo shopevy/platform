@@ -20,10 +20,11 @@
     // Partner portal hosts arrive here through Cloudflare for SaaS (SAAS.md §8); `*/*` catches
     // them, and the Worker passes every host of our own zone straight through. On shopevy.com, production's hosts
     // (www, mystore, apex) and dev's database tunnel are kept out by Worker-less routes, which dev.yml checks before
-    // deploying this (docs/setup/dev.md §2.11 step 1).
+    // deploying this (docs/setup/dev.md §2.11 step 1). Dev's shops share production's my-store.one, every label ending
+    // in -dev; dev.yml refuses any other route there (docs/setup/dev.md §2.12, #2139).
     "dev": {
       "name": "dripfunnel-store-proxy-dev",
-      "vars": { "OWN_ZONE": "shopevy.com", "PAGES_HOST": "dripfunnel-store-dev.pages.dev", "SHOP_DOMAIN": "my-shop.dev" },
+      "vars": { "OWN_ZONE": "shopevy.com", "PAGES_HOST": "dripfunnel-store-dev.pages.dev", "SHOP_DOMAIN": "my-store.one", "SHOP_LABEL_SUFFIX": "-dev", "NOINDEX": "1" },
       // A partner's own host goes to the API's default fetch, so its placement applies (SAAS.md §8, ARCHITECTURE §6); their `/shop-api/*` and the Delivery API go there too (#1292), and only the host lookups, preview checks and the studio frame use StorefrontEdge (LIVE-SHOP §5, PREVIEW §5).
       "services": [
         { "binding": "API", "service": "dripfunnel-api-dev" },
@@ -32,7 +33,7 @@
       "r2_buckets": [{ "binding": "SITES", "bucket_name": "storefront-sites-dev" }],
       "routes": [
         { "pattern": "*/*", "zone_name": "shopevy.com" },
-        { "pattern": "*.my-shop.dev/*", "zone_name": "my-shop.dev" }
+        { "pattern": "*-dev.my-store.one/*", "zone_name": "my-store.one" }
       ]
     },
     // Uploaded by prod.yml after the API's and promoted with it by promote.yml (#816); never deployed straight from a push.
