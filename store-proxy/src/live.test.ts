@@ -39,7 +39,7 @@ let cache: ReturnType<typeof fakeCache>
 let sites: ReturnType<typeof fakeSites>
 let deps: Deps
 let settle: () => Promise<void>
-const env = { API: { fetch: async () => new Response('api') } as unknown as Fetcher, OWN_ZONE: 'dripfunnel.dev', PAGES_HOST: 'store.pages.dev', SHOP_DOMAIN: 'my-store.one' }
+const env = { API: { fetch: async () => new Response('api') } as unknown as Fetcher, OWN_ZONE: 'shopevy.com', PAGES_HOST: 'store.pages.dev', SHOP_DOMAIN: 'my-store.one' }
 
 beforeEach(async () => {
   vi.unstubAllGlobals()

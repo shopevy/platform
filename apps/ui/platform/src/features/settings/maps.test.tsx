@@ -48,8 +48,8 @@ afterEach(() => {
 describe('hooksHostFor', () => {
   it('swaps the console’s label for hooks, in every environment', () => {
     expect(hooksHostFor('platform.dripfunnel.ai')).toBe('hooks.dripfunnel.ai')
-    expect(hooksHostFor('platform.dripfunnel.dev')).toBe('hooks.dripfunnel.dev')
-    expect(hooksHostFor('Feature-1-platform.dripfunnel.dev')).toBe('feature-1-hooks.dripfunnel.dev')
+    expect(hooksHostFor('platform-dev.shopevy.com')).toBe('hooks-dev.shopevy.com')
+    expect(hooksHostFor('Feature-1-platform.shopevy.com')).toBe('feature-1-hooks.shopevy.com')
     expect(hooksHostFor('platform.localhost')).toBe('hooks.localhost')
     expect(hooksHostFor('localhost')).toBe('hooks.localhost')
   })

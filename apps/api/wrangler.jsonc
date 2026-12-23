@@ -98,10 +98,10 @@
     "dev": {
       "name": "dripfunnel-api-dev",
       "routes": [
-        { "pattern": "admin.dripfunnel.dev/api/*", "zone_name": "dripfunnel.dev" },
-        { "pattern": "platform.dripfunnel.dev/api/*", "zone_name": "dripfunnel.dev" },
-        { "pattern": "store.dripfunnel.dev/api/*", "zone_name": "dripfunnel.dev" },
-        { "pattern": "hooks.dripfunnel.dev", "custom_domain": true }
+        { "pattern": "admin-dev.shopevy.com/api/*", "zone_name": "shopevy.com" },
+        { "pattern": "platform-dev.shopevy.com/api/*", "zone_name": "shopevy.com" },
+        { "pattern": "store-dev.shopevy.com/api/*", "zone_name": "shopevy.com" },
+        { "pattern": "hooks-dev.shopevy.com", "custom_domain": true }
       ],
       "ratelimits": [
         { "name": "HEALTH_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
@@ -131,7 +131,7 @@
       // Stated per environment, as the deployed config: entryOf trusts that no workers.dev or preview name reaches this Worker.
       "workers_dev": false,
       "preview_urls": false,
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "c3b583f2cfbf4cf4a11268fc78d6bb7a" }],
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "ac4a57e99b0344ec830a86c7f61df978" }],
       "r2_buckets": [
         { "binding": "ASSETS", "bucket_name": "dripfunnel-assets-dev" },
         // The buckets must exist first: a binding to a missing bucket fails the deploy (docs/setup/dev.md §2.8 item 1).

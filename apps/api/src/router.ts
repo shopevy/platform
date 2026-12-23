@@ -9,7 +9,7 @@ export type Entry = 'public' | 'portal' | 'edge'
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`)
 
-// The zone the Worker's own routes sit on: dripfunnel.ai, dripfunnel.dev, or localhost locally.
+// The zone the Worker's own routes sit on: dripfunnel.ai, shopevy.com on dev, or localhost locally.
 const ownZoneOf = (adminHost: string) => adminHost.slice(adminHost.indexOf('.') + 1)
 
 const storefrontPath = (pathname: string) => under(pathname, '/shop-api') || under(pathname, '/delivery-api') || pathname === deliveryApkPath
