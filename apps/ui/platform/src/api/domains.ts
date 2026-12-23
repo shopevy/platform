@@ -106,7 +106,7 @@ export const loadMerchantDomains = async (after: string): Promise<DomainsPage['m
     )
   ).merchantDomains
 
-export const addRefusals = ['NOT_A_HOSTNAME', 'DRIPFUNNEL_DOMAIN', 'ALREADY_YOURS', 'HOST_TAKEN', 'BARE_DOMAIN_FOR_WILDCARD', 'KIND_TAKEN', 'APEX_NOT_AVAILABLE', 'INVALID_INPUT'] as const
+export const addRefusals = ['NOT_A_HOSTNAME', 'DRIPFUNNEL_DOMAIN', 'ALREADY_YOURS', 'HOST_TAKEN', 'BARE_DOMAIN_FOR_WILDCARD', 'KIND_TAKEN', 'APEX_NOT_AVAILABLE', 'EMAIL_NOT_SET_UP', 'INVALID_INPUT'] as const
 export type AddRefusal = (typeof addRefusals)[number]
 
 // `apex`: a root portal domain, which gets an A record and the website warning (§9.2).

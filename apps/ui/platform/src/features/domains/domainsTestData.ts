@@ -15,7 +15,7 @@ const portal: Extract<Address, { added: true }> = {
   checkedAt: checked,
   records: [
     { purpose: 'pointer', type: 'CNAME', name: 'store', value: 'portal.edge.dripfunnel.net', found: 'portal.edge.dripfunnel.net', matches: true },
-    { purpose: 'ownership', type: 'TXT', name: '_dripfunnel.store', value: 'df-verify=a1b2c3', found: 'df-verify=a1b2c3', matches: true },
+    { purpose: 'ownership', type: 'TXT', name: '_shopevy.store', value: 'shopevy-verify=a1b2c3', found: 'shopevy-verify=a1b2c3', matches: true },
   ],
 }
 const email: Extract<Address, { added: true }> = {
@@ -27,8 +27,8 @@ const email: Extract<Address, { added: true }> = {
   since,
   checkedAt: checked,
   records: [
-    { purpose: 'spf', type: 'TXT', name: 'mail', value: 'v=spf1 include:spf.dripfunnel.net ~all', found: null, matches: false },
-    { purpose: 'dkim', type: 'CNAME', name: 'df1._domainkey.mail', value: 'df1.dkim.dripfunnel.net', found: null, matches: false },
+    { purpose: 'spf', type: 'TXT', name: 'mail', value: 'v=spf1 include:spf.shopevy.com ~all', found: null, matches: false },
+    { purpose: 'dkim', type: 'CNAME', name: 'df1._domainkey.mail', value: 'df1.dkim.shopevy.com', found: null, matches: false },
     { purpose: 'dmarc', type: 'TXT', name: '_dmarc.mail', value: 'v=DMARC1; p=quarantine', found: null, matches: false },
   ],
 }
@@ -40,7 +40,7 @@ const merchants: MerchantDomain[] = [
 const pageInfo = { startCursor: null, endCursor: null, hasPreviousPage: false, hasNextPage: false }
 
 const page = (addresses: Address[], extra: Partial<DomainsPage['partner']> = {}, merchantItems = merchants): DomainsPage => ({
-  partner: { addresses, fallbackSender: 'no-reply@northstar.dripfunnel-mail.com', fallbackAddress: 'no-reply@northstar.dripfunnel-mail.com', canAdd: addresses.some((a) => !a.added), ...extra },
+  partner: { addresses, fallbackSender: 'no-reply@northstar.shopevy.com', fallbackAddress: 'no-reply@northstar.shopevy.com', canAdd: addresses.some((a) => !a.added), ...extra },
   merchants: { items: merchantItems, pageInfo },
 })
 

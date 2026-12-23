@@ -10,7 +10,7 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals())
 
 const pageInfo = { startCursor: null, endCursor: 'c1', hasPreviousPage: false, hasNextPage: true }
-const record = { purpose: 'dkim', type: 'CNAME', name: 'df1._domainkey.mail', value: 'df1.dkim.dripfunnel.net', found: null, matches: false }
+const record = { purpose: 'dkim', type: 'CNAME', name: 'df1._domainkey.mail', value: 'df1.dkim.shopevy.com', found: null, matches: false }
 
 describe('loadDomains', () => {
   it('reads an added address with its records, one not added, the fallback sender and Add', async () => {
@@ -21,8 +21,8 @@ describe('loadDomains', () => {
             { kind: 'email', added: true, host: 'mail.northstar.com', zone: 'northstar.com', status: 'waiting', since: '2026-09-28T09:00:00.000Z', checkedAt: null, records: [record] },
             { kind: 'portal', added: false, host: null, zone: null, status: null, since: null, checkedAt: null, records: null },
           ],
-          fallbackSender: 'no-reply@northstar.dripfunnel-mail.com',
-          fallbackAddress: 'no-reply@northstar.dripfunnel-mail.com',
+          fallbackSender: 'no-reply@northstar.shopevy.com',
+          fallbackAddress: 'no-reply@northstar.shopevy.com',
           add: { allowed: true },
         },
         merchantDomains: { items: [{ storeId: 's1', storeName: 'Harbor', host: 'shop.harbor.com', status: 'live', since: '2026-09-01T00:00:00.000Z' }], pageInfo },
@@ -33,7 +33,7 @@ describe('loadDomains', () => {
       { kind: 'email', added: true, host: 'mail.northstar.com', zone: 'northstar.com', status: 'waiting', since: '2026-09-28T09:00:00.000Z', checkedAt: null, records: [record] },
       { kind: 'portal', added: false },
     ])
-    expect(page.partner).toMatchObject({ fallbackSender: 'no-reply@northstar.dripfunnel-mail.com', canAdd: true })
+    expect(page.partner).toMatchObject({ fallbackSender: 'no-reply@northstar.shopevy.com', canAdd: true })
     expect(page.merchants.pageInfo.hasNextPage).toBe(true)
   })
 

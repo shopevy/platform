@@ -45,45 +45,53 @@ export const nameToResolve = (host: string): string => (host.startsWith('*.') ? 
 export const edgeTargets = (zone: string) =>
   ({ portal: `portal.edge.${zone}`, shops: `shops.edge.${zone}` }) as const
 export const apexAddress: string | null = null
-export const emailRecords = {
-  spf: 'v=spf1 include:spf.dripfunnel.net ~all',
-  spfInclude: 'include:spf.dripfunnel.net',
-  dkim: 'df1.dkim.dripfunnel.net',
-  dmarc: 'v=DMARC1; p=quarantine',
-} as const
+/** The email sender's records, on the sender domain SES sends from (SAAS §3.6). */
+export const emailRecords = (senderDomain: string) =>
+  ({
+    spf: `v=spf1 include:spf.${senderDomain} ~all`,
+    dkim: `df1.dkim.${senderDomain}`,
+    dmarc: 'v=DMARC1; p=quarantine',
+  }) as const
 
 /** The TXT record that proves this partner controls the host: a token per address (SAAS §8 step 2). */
 export const ownershipRecord = (host: string, token: string): PlannedRecord => ({
   purpose: 'ownership',
   recordType: 'TXT',
-  name: `_dripfunnel.${host.replace(/^\*\./, '')}`,
-  expected: `dripfunnel-verify=${token}`,
+  name: `_shopevy.${host.replace(/^\*\./, '')}`,
+  expected: `shopevy-verify=${token}`,
 })
 
 /**
  * Whether what DNS returned is what the record needs. SPF and DMARC are one record per host that a
- * partner may already have, so ours is included in theirs rather than equal to it.
+ * partner may already have, so ours is included in theirs rather than equal to it. The include is
+ * the record's own, since an address keeps the records it was given (DATA-MODEL, partner addresses).
  */
 export const recordMatches = (purpose: RecordPurpose, expected: string, found: string): boolean => {
   const value = found.trim().toLowerCase()
-  if (purpose === 'spf') return value.startsWith('v=spf1') && value.split(/\s+/).includes(emailRecords.spfInclude)
+  if (purpose === 'spf') {
+    const include = expected.toLowerCase().split(/\s+/).find((term) => term.startsWith('include:'))
+    return include !== undefined && value.startsWith('v=spf1') && value.split(/\s+/).includes(include)
+  }
   if (purpose === 'dmarc') return /^v=dmarc1\s*(;|$)/.test(value)
   return value === expected.toLowerCase()
 }
 
-/** Null for a root portal domain while there is no apex address to give. */
-export const recordsFor = (kind: DomainKind, host: string, apex: boolean, edgeZone: string): PlannedRecord[] | null => {
+/** Null for a root portal domain while there is no apex address to give, and for an email sender with no sender domain. */
+export const recordsFor = (kind: DomainKind, host: string, apex: boolean, edgeZone: string, senderDomain: string | null): PlannedRecord[] | null => {
   const targets = edgeTargets(edgeZone)
   switch (kind) {
     case 'portal':
       if (!apex) return [{ purpose: 'pointer', recordType: 'CNAME', name: host, expected: targets.portal }]
       return apexAddress === null ? null : [{ purpose: 'pointer', recordType: 'A', name: host, expected: apexAddress }]
-    case 'email':
+    case 'email': {
+      if (senderDomain === null) return null
+      const email = emailRecords(senderDomain)
       return [
-        { purpose: 'spf', recordType: 'TXT', name: host, expected: emailRecords.spf },
-        { purpose: 'dkim', recordType: 'CNAME', name: `df1._domainkey.${host}`, expected: emailRecords.dkim },
-        { purpose: 'dmarc', recordType: 'TXT', name: `_dmarc.${host}`, expected: emailRecords.dmarc },
+        { purpose: 'spf', recordType: 'TXT', name: host, expected: email.spf },
+        { purpose: 'dkim', recordType: 'CNAME', name: `df1._domainkey.${host}`, expected: email.dkim },
+        { purpose: 'dmarc', recordType: 'TXT', name: `_dmarc.${host}`, expected: email.dmarc },
       ]
+    }
   }
 }
 

@@ -17,7 +17,7 @@ non-production hosts only.
 
 Paste everything below the line.
 
-Last updated: 2026-12-07 (partner sign-up and Go live, §2, §6.1, §6.2, §9). Before: 2026-10-15 (#744, #745: no shop address, stores on `my-store.one`, the checklist and §6.7; built). Before: 2026-10-11 (#518: no preview address in the checklist or a store's Storefront tab). Before: 2026-10-09 (the preview address card removed).
+Last updated: 2026-12-23 (#2137: the fallback sender on `shopevy.com`, §6.7). Before: 2026-12-07 (partner sign-up and Go live, §2, §6.1, §6.2, §9). Before: 2026-10-15 (#744, #745: no shop address, stores on `my-store.one`, the checklist and §6.7; built). Before: 2026-10-11 (#518: no preview address in the checklist or a store's Storefront tab). Before: 2026-10-09 (the preview address card removed).
 
 ---
 
@@ -346,7 +346,7 @@ Merchants still see the published version. This affects 86 stores." with Discard
 
 "Every address your platform uses." Two cards — **Merchant portal** (`store.northstar.com`),
 **Email sender** (`mail.northstar.com`, DKIM, SPF and DMARC, with
-"Until it's live, emails come from no-reply@northstar.dripfunnel-mail.com with your product
+"Until it's live, emails come from no-reply@northstar.shopevy.com with your product
 name.") — each with status (Waiting for DNS · Verifying · Issuing certificate · Live ·
 Failed), "Waiting since {date}" or "Checked 12 min ago", **Re-check now** (every role), and a
 record table: Type, Name, Value to add (Copy, and a plain-words line: "DKIM: signs every
