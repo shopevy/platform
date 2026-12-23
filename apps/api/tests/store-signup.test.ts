@@ -144,7 +144,7 @@ describe('signing up', () => {
     expect([byStore['code'], bySignup['code']]).toEqual(['SUBDOMAIN_TAKEN', 'SUBDOMAIN_TAKEN'])
     expect(Object.keys(byStore).sort()).toEqual(Object.keys(bySignup).sort())
     expect(JSON.stringify([byStore, bySignup])).not.toMatch(/partner|theirs/i)
-    for (const name of ['acme-preview', 'shop', 'www', 'x-preview']) expect((await taken(name))['code'], name).toBe('SUBDOMAIN_TAKEN')
+    for (const name of ['acme-preview', 'shop', 'www', 'x-preview', 'acme-dev', 'x-preview-dev']) expect((await taken(name))['code'], name).toBe('SUBDOMAIN_TAKEN')
     expect((await taken('fresh-slug'))['ok']).toBe(true)
   })
 
