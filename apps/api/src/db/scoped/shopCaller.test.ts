@@ -21,3 +21,15 @@ describe('the demo host', () => {
     expect(liveSlugOf('acme.my-store.one', domain)).toBe('acme')
   })
 })
+
+// #2139: dev's shops answer `-dev` names on the same domain, so none is a store here.
+describe('a -dev name', () => {
+  it('is never a live store, preview or demo', () => {
+    expect(liveSlugOf('acme-dev.my-store.one', domain)).toBeNull()
+    expect(liveSlugOf('acme-preview-dev.my-store.one', domain)).toBeNull()
+    expect(liveSlugOf('demo-dev.my-store.one', domain)).toBeNull()
+    expect(previewSlugOf('acme-preview-dev.my-store.one', domain)).toBeNull()
+    expect(isDemoHost('demo-dev.my-store.one', domain)).toBe(false)
+    expect(liveSlugOf('acme-devs.my-store.one', domain)).toBe('acme-devs')
+  })
+})
