@@ -26,6 +26,8 @@ concurrency:
 
 jobs:
   release:
+    # A run by hand only on dev, where it publishes a `-dev.<run>` prerelease, never `latest`; every later job needs this one.
+    if: github.event_name != 'workflow_dispatch' || github.ref_name == 'dev'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.pack.outputs.release == 'true' && steps.pack.outputs.version || '' }}
