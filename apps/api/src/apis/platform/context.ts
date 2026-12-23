@@ -40,6 +40,8 @@ export interface PlatformContextDeps {
   // The `pk_` the console's Stripe.js acts with (#278); absent while it is unset.
   stripePublishableKey?: string | null
   edgeZone: string
+  /** The domain email is sent from (SAAS §3.6): emailFor's, null where email isn't set up. */
+  senderDomain: string | null
   /** The domain of every store's free address (SHOP_DOMAIN); null where none is set. */
   shopDomain: string | null
   /** `*.localhost` partner domains, where the local DNS stand-in answers them (DNS_LOCAL). */

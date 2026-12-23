@@ -67,7 +67,7 @@ describe('Remove on the Domains screen', () => {
 
   it.each([
     ['portal', 'store.northstar.com', 'Merchants can no longer sign in at store.northstar.com. Their stores keep working.'],
-    ['email', 'mail.northstar.com', 'Emails go from no-reply@northstar.dripfunnel-mail.com until you add another sender.'],
+    ['email', 'mail.northstar.com', 'Emails go from no-reply@northstar.shopevy.com until you add another sender.'],
   ])('asks before removing the %s address, naming what stops', async (_kind, host, consequence) => {
     render(<DomainsScreen />)
     const { dialog } = await openFor(host)

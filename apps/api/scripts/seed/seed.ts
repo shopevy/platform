@@ -302,7 +302,7 @@ const seedPartner = async (
   }
 
   for (const d of domainsFor(p)) {
-    const records = recordsFor(d.kind, d.host, false, 'shopevy.com') ?? []
+    const records = recordsFor(d.kind, d.host, false, 'shopevy.com', 'shopevy.com') ?? []
     const [first] = records
     if (!first) continue
     await upsertPartnerDomain(tx, {
