@@ -236,6 +236,7 @@ jobs:
       # with any other route there, or before the Worker-less route that keeps dev's asset host out of it exists.
       - name: Production shops kept off the dev proxy
         if: steps.changed.outputs.proxy == 'true'
+        working-directory: .
         run: |
           set -euo pipefail
           routes="$(node -e "const s=require('fs').readFileSync('store-proxy/wrangler.jsonc','utf8').replace(/^\s*\/\/.*$/gm,''); for (const r of JSON.parse(s).env.dev.routes) if (r.zone_name === 'my-store.one') console.log(r.pattern)")"
