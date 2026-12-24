@@ -23,7 +23,7 @@ const choice = <const K extends string, const C extends readonly string[]>(key: 
 
 export const planKeyDefs = [
   amount('products', 'catalogue', true),
-  amount('photos_per_product', 'catalogue'),
+  amount('photos_per_product', 'catalogue', true),
   amount('versions_per_product', 'catalogue'),
   amount('collections', 'catalogue'),
   sw('size_charts', 'catalogue', true),

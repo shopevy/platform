@@ -3,7 +3,7 @@ import { configProblem, previewKeyOf, route } from './index'
 
 const seen: string[] = []
 const api = { fetch: async (r: Request) => (seen.push(`api ${r.url}`), new Response('api')) } as unknown as Fetcher
-const env = { API: api, OWN_ZONE: 'dripfunnel.dev', PAGES_HOST: 'store.pages.dev' }
+const env = { API: api, OWN_ZONE: 'shopevy.com', PAGES_HOST: 'store.pages.dev' }
 
 afterEach(() => {
   seen.length = 0
@@ -27,21 +27,21 @@ describe('store proxy', () => {
 
   it('passes our own hosts through untouched', async () => {
     stubFetch()
-    await route(new Request('https://admin.dripfunnel.dev/api/health'), env, null)
-    await route(new Request('https://dripfunnel.dev/'), env, null)
-    expect(seen).toEqual(['net https://admin.dripfunnel.dev/api/health', 'net https://dripfunnel.dev/'])
+    await route(new Request('https://admin-dev.shopevy.com/api/health'), env, null)
+    await route(new Request('https://shopevy.com/'), env, null)
+    expect(seen).toEqual(['net https://admin-dev.shopevy.com/api/health', 'net https://shopevy.com/'])
   })
 
   it('does not treat a lookalike host as ours', async () => {
     stubFetch()
-    await route(new Request('https://evildripfunnel.dev/'), env, null)
+    await route(new Request('https://evilshopevy.com/'), env, null)
     expect(seen).toEqual(['net https://store.pages.dev/'])
   })
 
   it('checks its configuration: a preview domain apart from our zone, a 32-byte key, and the edge with its bucket', () => {
     const fine = { ...env, SHOP_DOMAIN: 'my-store.one', PREVIEW_SESSION_KEY: `${'A'.repeat(43)}=` }
     expect(configProblem(fine)).toBeNull()
-    expect(configProblem({ ...fine, SHOP_DOMAIN: 'preview.dripfunnel.dev' })).toBe('SHOP_DOMAIN')
+    expect(configProblem({ ...fine, SHOP_DOMAIN: 'preview.shopevy.com' })).toBe('SHOP_DOMAIN')
     expect(configProblem({ ...fine, PREVIEW_SESSION_KEY: 'short' })).toBe('PREVIEW_SESSION_KEY')
     expect(configProblem({ ...fine, SITES: {} as R2Bucket })).toBe('EDGE')
   })

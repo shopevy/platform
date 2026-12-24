@@ -1,7 +1,7 @@
 name: dev
 
-# The persistent dev environment (ARCHITECTURE.md §6): the `dev` wrangler env, a PlanetScale
-# database that is not created per push (docs/setup/dev.md §2.3), and fixed Pages project names.
+# The persistent dev environment (ARCHITECTURE.md §6): the `dev` wrangler env, the `shopevy`
+# database on dbpg01, not created per push (docs/setup/dev.md §2.3), and fixed Pages project names.
 
 on:
   push:
@@ -144,6 +144,23 @@ jobs:
           ALLOW_REMOTE_MIGRATIONS: '1'
           ALLOWED_MIGRATION_HOST: ${{ vars.ALLOWED_TEST_HOST }}
 
+      # dbpg01 is reachable only through its tunnel behind Access (docs/setup/dev.md §2.3). Opened
+      # after Gates, so nothing the gates run can reach the dev database on this port.
+      - name: Database tunnel
+        env:
+          TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.DEV_DB_ACCESS_CLIENT_ID }}
+          TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.DEV_DB_ACCESS_CLIENT_SECRET }}
+        run: |
+          docker run -d --name db-tunnel --network host -e TUNNEL_SERVICE_TOKEN_ID -e TUNNEL_SERVICE_TOKEN_SECRET \
+            cloudflare/cloudflared:2026.12.2 access tcp --hostname db-dev.shopevy.com --url 127.0.0.1:15433
+          for _ in $(seq 30); do
+            if (echo > /dev/tcp/127.0.0.1/15433) 2>/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs db-tunnel
+          echo "The database tunnel did not open on 127.0.0.1:15433." >&2
+          exit 1
+
       # Not filtered: `migrate` is a no-op when nothing is pending, and a failed run must be
       # retried by the next push whatever it touched.
       - name: Migrations
@@ -195,6 +212,25 @@ jobs:
         with:
           env-name: dev
           message: ${{ github.sha }}
+
+      # The proxy's `*/*` shares shopevy.com with production: refuse to deploy it unless the Worker-less routes that
+      # keep production's hosts and dev's database tunnel out of it exist (docs/setup/dev.md §2.11 step 1).
+      - name: Production hosts kept off the dev proxy
+        if: steps.changed.outputs.proxy == 'true'
+        run: |
+          set -euo pipefail
+          api() { curl -fsS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$1"; }
+          zone="$(api 'zones?name=shopevy.com' | jq -r '.result[0].id // empty')"
+          [ -n "$zone" ] || { echo "Zone shopevy.com not found with this token." >&2; exit 1; }
+          bare="$(api "zones/$zone/workers/routes" | jq -r '.result[] | select((.script // "") == "") | .pattern')"
+          missing=0
+          for pattern in 'shopevy.com/*' 'www.shopevy.com/*' 'mystore.shopevy.com/*' 'db-dev.shopevy.com/*'; do
+            if ! grep -qxF "$pattern" <<< "$bare"; then
+              echo "Missing Worker-less route $pattern on shopevy.com." >&2
+              missing=1
+            fi
+          done
+          exit "$missing"
 
       # After the API Worker: the proxy's service binding needs `dripfunnel-api-dev` to exist.
       # It holds the zone's `*/*` route for partner portal hosts (SAAS.md §8).

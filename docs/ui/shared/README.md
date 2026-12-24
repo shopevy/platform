@@ -3,7 +3,7 @@
 `apps/ui/shared`, the private workspace package `@dripfunnel/shared`. Browser-only
 TypeScript source, consumed directly by the SPAs; there is no build step.
 
-Last updated: 2026-12-07 (`CodeResend` and its helpers moved here from the merchant portal for partner sign-up's code). Before: 2026-12-07 (`sellingCountries` moved here from the admin console for partner sign-up). Before: 2026-12-03 (#1880: `tabKeyHandler`, the arrow, Home and End keys of an in-page tab list, moved from the merchant portal for the partner console's Plans tabs). Before: 2026-12-02 (#1837: `RowMenu`, a table row's "⋮" menu, moved from the merchant portal for the partner console's Plans list). Before: 2026-11-24 (`@dripfunnel/shared/templates`, the template pictures both the merchant gallery and Admin's Templates show). Before: 2026-11-20 (`RichTextField` and its description helpers, moved from the merchant portal for the admin's sample editor). Before: 2026-11-17 (#1544: `@dripfunnel/shared/messaging`, the SMS and WhatsApp account shapes and sender rule both consoles use). Before: 2026-11-16 (#1500: `ConfirmDialog` takes `spaced`, the order note window uses it). Before: 2026-11-13 (#1352: `ConfirmDialog` takes `wide`, Invite a supplier uses it). Before: 2026-11-13 (#1453: `ConfirmDialog` choices with hints and per-option confirm labels, §3). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`). Before: 2026-11-01 (#1111: partial answers). Before: 2026-10-02 (#134).
+Last updated: 2026-12-21 (#2107: dev moved to `shopevy.com`, its hosts `*-dev`). Before: 2026-12-07 (`CodeResend` and its helpers moved here from the merchant portal for partner sign-up's code). Before: 2026-12-07 (`sellingCountries` moved here from the admin console for partner sign-up). Before: 2026-12-03 (#1880: `tabKeyHandler`, the arrow, Home and End keys of an in-page tab list, moved from the merchant portal for the partner console's Plans tabs). Before: 2026-12-02 (#1837: `RowMenu`, a table row's "⋮" menu, moved from the merchant portal for the partner console's Plans list). Before: 2026-11-24 (`@dripfunnel/shared/templates`, the template pictures both the merchant gallery and Admin's Templates show). Before: 2026-11-20 (`RichTextField` and its description helpers, moved from the merchant portal for the admin's sample editor). Before: 2026-11-17 (#1544: `@dripfunnel/shared/messaging`, the SMS and WhatsApp account shapes and sender rule both consoles use). Before: 2026-11-16 (#1500: `ConfirmDialog` takes `spaced`, the order note window uses it). Before: 2026-11-13 (#1352: `ConfirmDialog` takes `wide`, Invite a supplier uses it). Before: 2026-11-13 (#1453: `ConfirmDialog` choices with hints and per-option confirm labels, §3). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`). Before: 2026-11-01 (#1111: partial answers). Before: 2026-10-02 (#134).
 
 ---
 
@@ -116,12 +116,12 @@ From [../../code/DESIGN.md](../../code/DESIGN.md) §5:
   the job on any screen.
   The `ExportJob` shape is the API's, in `graphql`; `csv` in `format` writes the file.
 - **Environment**: `environmentFor(hostname)` names the four environments for both consoles
-  (`prod` only on the two exact production hosts, `dev` on the `{admin,platform,store,hooks}.dripfunnel.dev` hosts,
+  (`prod` only on the two exact production hosts, `dev` on the `{admin,platform,store,hooks}-dev.shopevy.com` hosts,
   `local` on localhost, everything else `feature`, so a look-alike is never production), and
   `EnvironmentBanner` draws the strip, red only for `prod`. The partner console uses both
   (#111); the admin console switches to them on #65. The merchant portal's hosts are open-ended
   (house and custom domains), so it draws the strip only on `localhost`, `*.localhost`,
-  `127.0.0.1`, `::1` and `*.dripfunnel.dev` (#926).
+  `127.0.0.1`, `::1`, `store-dev.shopevy.com` and feature hosts `<slug>-store.shopevy.com` (#926).
 - **Words are props**: every string comes from the calling app's messages.
 - **Visual baseline**: `../../../../.design/settings-tabs.html` (PLATFORM-PROMPT §6).
 - **Tests** beside the code (`money.test.ts`), especially for formatting across currencies

@@ -298,6 +298,7 @@ export const sampleReads: SettingsReads = {
   catalogue: async () => ({
     pricingCurrency: 'INR',
     unitSystem: 'metric',
+    photosPerProduct: 20,
     mainLanguage: 'en-IN',
     translationLanguages: [],
     features: ['sizeCharts', 'specs', 'highlights', 'faqs', 'badges', 'related', 'aplus', 'video'].map((key) => ({ key, enabled: ['sizeCharts', 'specs', 'highlights', 'badges'].includes(key), inPlan: key !== 'video' })),

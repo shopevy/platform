@@ -7,7 +7,7 @@ describe('adminConsoleUrlFor', () => {
   })
 
   it('uses the build’s https VITE_ADMIN_URL, and production otherwise', () => {
-    expect(adminConsoleUrlFor({ DEV: false, VITE_ADMIN_URL: 'https://admin-feature.dripfunnel.dev' })).toBe('https://admin-feature.dripfunnel.dev')
+    expect(adminConsoleUrlFor({ DEV: false, VITE_ADMIN_URL: 'https://12-offers-admin.shopevy.com' })).toBe('https://12-offers-admin.shopevy.com')
     expect(adminConsoleUrlFor({ DEV: false, VITE_ADMIN_URL: 'http://localhost:5175' })).toBe(productionAdminUrl)
     expect(adminConsoleUrlFor({ DEV: false })).toBe(productionAdminUrl)
   })

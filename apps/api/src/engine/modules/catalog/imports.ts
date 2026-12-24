@@ -110,6 +110,7 @@ export const problemWords: Record<ProblemCode, string> = {
   INVALID_BARCODE: 'This barcode isn’t a valid EAN, UPC or GTIN.',
   DUPLICATE_SKU: 'This SKU is already used by another of your products.',
   TOO_MANY_PHOTOS: 'A product can have up to 20 photos; the first 20 that download are imported and the rest left out.',
+  PHOTO_LIMIT: 'This store takes fewer photos per product; the first that download, up to its limit, are imported and the rest left out.',
   INVALID_PHOTO: 'A photo isn’t usable.',
   INVALID_VIDEO: 'The video isn’t usable.',
   INVALID_FILTER: 'A filter value isn’t one of your store’s.',
@@ -363,6 +364,8 @@ export interface ImportJobDeps {
   queue: CatalogImportDeps['queue']
   /** Several effects of one kind in one statement, as `queue` would add them one by one. */
   queueMany: (tx: ScopedSql, kind: string, effects: readonly { key: string; payload: Record<string, unknown> }[]) => Promise<unknown>
+  /** Photos a product may have on the store's plan (#1961). */
+  photoAllowance: () => Promise<number>
 }
 
 /** The check (K2, K3): the file read as products, each checked as a save would be, and what matches by SKU. */
@@ -581,10 +584,10 @@ const finishIfDone = async (tx: ScopedSql, d: FinishDeps, jobId: string, held?: 
   const job = held ?? (await lockCatalogImport(tx, storeId, jobId))
   const plan = job?.plan as ImportPlan | null | undefined
   if (!job || job.state !== 'running' || !plan || job.done < plan.products.length || job.photos_pending > 0) return
-  // Spares no failed photo needed: the product already has its 20, and these are the ones left out (#1348).
+  // Spares no failed photo needed: the product already has all it may hold, and these are the ones left out (#1348).
   const leftOut: ImportProblem[] = plan.products.flatMap((p) => {
     const extra = p.spare === undefined ? undefined : p.photos[p.spare]
-    return extra ? [{ line: extra.line, column: 'image', code: 'TOO_MANY_PHOTOS' as const }] : []
+    return extra ? [{ line: extra.line, column: 'image', code: p.leftBy === 'plan' ? ('PHOTO_LIMIT' as const) : ('TOO_MANY_PHOTOS' as const) }] : []
   })
   await addImportProblems(tx, jobId, leftOut)
   await finishImport(tx, jobId, { problemsCsv: problemsCsv(job.file, plan, [...problemsOf(job.problems), ...leftOut]), at, expiresAt: new Date(at.getTime() + catalogImportLifetimeMs) })
@@ -653,6 +656,7 @@ export const runImportChunk = async (d: ImportJobDeps, jobId: string, budgetMs: 
   // The chunk's SKUs matched in one query, not one a product.
   const chunk = plan.products.slice(job.done, job.done + chunkProducts)
   const owners = new Map((await withScope(d.sql, d.context, (tx) => selectOwnSkus(tx, storeId, sellerId, chunk.flatMap(skusOf)))).map((r) => [r.sku, r.product_id]))
+  const photoLimit = await d.photoAllowance()
   let at = job.done
   while (at < plan.products.length && at - job.done < chunkProducts && Date.now() - started < budgetMs) {
     const done = at + 1
@@ -667,9 +671,9 @@ export const runImportChunk = async (d: ImportJobDeps, jobId: string, budgetMs: 
         if (!(await d.saveTranslationIn(tx, productId, language, text)).ok) problems.push({ line, column: `name:${language}`, code: 'TRANSLATION_REFUSED' })
       }
       // Photos for a product the import made; one that was there keeps its own (and its approval, ACCESS §7.2).
-      const photos = kind === 'created' ? p.photos.slice(0, maxPhotos) : []
+      const photos = kind === 'created' ? p.photos.slice(0, photoLimit) : []
       if (payload) await d.queueMany(tx, importPhotosKind, photos.map((photo, position) => ({ key: `${jobId}:photo:${productId}:${position}`, payload: { ...payload, productId, plan: done - 1, position, ...photo, ...(job.sample_category_id ? { sampleCategoryId: job.sample_category_id } : {}) } })))
-      if (payload && p.photos.length > photos.length && photos.length > 0) await saveImportSpare(tx, jobId, done - 1, maxPhotos)
+      if (payload && kind === 'created' && p.photos.length > photos.length) await saveImportSpare(tx, jobId, done - 1, photoLimit, photoLimit < maxPhotos ? 'plan' : undefined)
       await saveImportProgress(tx, jobId, { ...none, [kind]: 1, done, photos: photos.length, problems })
     }
     const outcome = await importOne(d, job, p, owners, alongside)

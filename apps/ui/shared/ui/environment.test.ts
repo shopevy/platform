@@ -6,11 +6,11 @@ describe('environmentFor', () => {
     expect(environmentFor(host)).toBe('prod')
   })
 
-  it.each(['admin.dripfunnel.dev', 'platform.dripfunnel.dev'])('is dev on %s', (host) => {
+  it.each(['admin-dev.shopevy.com', 'platform-dev.shopevy.com'])('is dev on %s', (host) => {
     expect(environmentFor(host)).toBe('dev')
   })
 
-  it.each(['17-admin-shell-admin.dripfunnel.dev', '12-offers-platform.dripfunnel.dev'])('is feature on %s', (host) => {
+  it.each(['17-admin-shell-admin.shopevy.com', '12-offers-platform.shopevy.com'])('is feature on %s', (host) => {
     expect(environmentFor(host)).toBe('feature')
   })
 

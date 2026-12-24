@@ -20,7 +20,7 @@ import { detailsOf, kindChanged, kindInputOf, kindProblemsOf, keysOf, type KindD
 import { amountLabel, DownloadCard, GiftCardCard, ServiceCard } from './KindCards'
 import { GiftCardsIssued } from './GiftCardsIssued'
 import { type VersionPhotoUpload } from './VersionPhotoDialog'
-import { BasicsCard, KindCard, maxPhotos, PhotosCard, photosTaken, PriceCard, type PendingPhoto } from './EditorCards'
+import { BasicsCard, KindCard, maxPhotos, PhotosCard, photosFullText, photosTaken, PriceCard, type PendingPhoto } from './EditorCards'
 import { uploadCheckedVideo } from '../common/videoUpload'
 import { EditorSections, SidePanel } from './EditorSections'
 import { CollectionsPart, ListingSections, type EditorExtras as Extras, type UnavailableChoice } from './ListingSections'
@@ -35,7 +35,7 @@ import './editor.css'
 const words = messages.editor
 const shellRoute = getRouteApi('/_app')
 
-type Loaded = { product: EditorProduct | null; videoOn: boolean; currency: string; units: Units; tax: TaxSetup | null; approvalRequired: boolean; warehouses: Warehouse[]; levels: Map<string, StockLevel[]>; extras: Extras; kindView: ProductKindView | null }
+type Loaded = { product: EditorProduct | null; videoOn: boolean; photoLimit: number; currency: string; units: Units; tax: TaxSetup | null; approvalRequired: boolean; warehouses: Warehouse[]; levels: Map<string, StockLevel[]>; extras: Extras; kindView: ProductKindView | null }
 
 
 const sectionKeys: readonly ListingSection[] = ['specs', 'highlights', 'faqs', 'related', 'badges', 'sizeCharts']
@@ -107,11 +107,13 @@ declare module '@tanstack/react-router' {
   }
 }
 
-const refusalOf = (error: unknown): string => {
+const refusalOf = (error: unknown, supplier = false): string => {
   if (!isApiError(error)) return words.refused.other
   // A plan refusal names what the plan lacks: only `products` is the product limit.
   if (error.code === 'PLAN_LIMIT') {
     const key = error.details['key']
+    const limit = error.details['limit']
+    if (key === 'photos_per_product' && typeof limit === 'number') return photosFullText(limit, supplier)
     const section = typeof key === 'string' ? (words.notInPlan as Record<string, string | undefined>)[key] : undefined
     if (section) return section
   }
@@ -195,7 +197,7 @@ export const ProductEditor = () => {
   const load = useCallback(() => {
     if (forced === 'loading') return setView({ kind: 'loading' })
     if (forced === 'error') return setView({ kind: 'error' })
-    if (sample) return sample.product === null && forced === 'notFound' ? setView({ kind: 'notFound' }) : show({ product: sample.product, videoOn: false, currency: sample.currency, units: 'metric', tax: sample.tax, approvalRequired: sample.approvalRequired, warehouses: sample.warehouses, levels: sample.product ? sample.levels : new Map(), extras: sample.extras, kindView: sample.kind })
+    if (sample) return sample.product === null && forced === 'notFound' ? setView({ kind: 'notFound' }) : show({ product: sample.product, videoOn: false, photoLimit: maxPhotos, currency: sample.currency, units: 'metric', tax: sample.tax, approvalRequired: sample.approvalRequired, warehouses: sample.warehouses, levels: sample.product ? sample.levels : new Map(), extras: sample.extras, kindView: sample.kind })
     const supplierSide = shell.acting.seller !== null
     void Promise.all([
       isNew ? Promise.resolve(null) : loadProduct(productId),
@@ -212,7 +214,7 @@ export const ProductEditor = () => {
         // A kind's own details, the merchant's only (ACCESS §7.1): the form never offers stored ones as blank.
         const kind = product && !supplierSide && product.productType !== 'physical' ? await loadProductKind(product.id).catch(() => undefined) : null
         if (kind === undefined) return setView({ kind: 'error' })
-        show({ product, videoOn: videoOf(basics), currency: pricing, units: basics.unitSystem, tax, approvalRequired, warehouses, levels, extras: await loadExtras(basics, !supplierSide, isNew ? null : productId), kindView: kind })
+        show({ product, videoOn: videoOf(basics), photoLimit: basics.photosPerProduct, currency: pricing, units: basics.unitSystem, tax, approvalRequired, warehouses, levels, extras: await loadExtras(basics, !supplierSide, isNew ? null : productId), kindView: kind })
       },
       () => setView({ kind: 'error' }),
     )
@@ -306,7 +308,7 @@ export const ProductEditor = () => {
     const file = files.current.get(id)
     if (!file) return
     if (pending.find((p) => p.id === id)?.kind === 'video') void sendVideo(id, file)
-    else if (photosTaken(draft.photos.length, pending) >= maxPhotos) setToast(words.photos.limit)
+    else if (photosTaken(draft.photos.length, pending) >= view.photoLimit) setToast(photosFullText(view.photoLimit, access.side === 'supplier'))
     else upload(id, file)
   }
   const dismiss = (id: string) => {
@@ -322,7 +324,7 @@ export const ProductEditor = () => {
   }
   /** "Upload new photo" in a version's window: added to Photos like any upload, then picked there. */
   const uploadForVersion: VersionPhotoUpload = async (file) => {
-    if (photosTaken(draft.photos.length, pending) >= maxPhotos) return { ok: false, message: words.photos.limit }
+    if (photosTaken(draft.photos.length, pending) >= view.photoLimit) return { ok: false, message: photosFullText(view.photoLimit, access.side === 'supplier') }
     const result = await uploadPhoto(file)
     if (!result.ok) return { ok: false, message: words.photos.refused[result.code] }
     update((d) => ({ ...d, photos: [...d.photos, { assetId: result.assetId, url: `/api/assets/${result.assetId}`, alt: '' }] }))
@@ -388,7 +390,7 @@ export const ProductEditor = () => {
       } catch (error) {
         const field = refusedFieldOf(error)
         if (field) setRefused({ draft, problems: [field] })
-        setFailure({ text: field ? problemWords(draft.units, draft.kind)[field] : refusalOf(error), stale: isApiError(error, 'STALE_REVISION') })
+        setFailure({ text: field ? problemWords(draft.units, draft.kind)[field] : refusalOf(error, access.side === 'supplier'), stale: isApiError(error, 'STALE_REVISION') })
         setSaving(false)
         return
       }
@@ -433,11 +435,11 @@ export const ProductEditor = () => {
       collectionsFailed = true
     }
     try {
-      show({ product: stored, videoOn: view.videoOn, currency, units: draft.units, tax, approvalRequired: view.approvalRequired, warehouses, levels: await saveStock(stored, saved), extras, kindView })
+      show({ product: stored, videoOn: view.videoOn, photoLimit: view.photoLimit, currency, units: draft.units, tax, approvalRequired: view.approvalRequired, warehouses, levels: await saveStock(stored, saved), extras, kindView })
       if (!access.canEdit) setToast(words.saved)
     } catch (error) {
       // The product is saved; its counts are still typed on the page, to save again.
-      show({ product: stored, videoOn: view.videoOn, currency, units: draft.units, tax, approvalRequired: view.approvalRequired, warehouses, levels, extras, kindView })
+      show({ product: stored, videoOn: view.videoOn, photoLimit: view.photoLimit, currency, units: draft.units, tax, approvalRequired: view.approvalRequired, warehouses, levels, extras, kindView })
       setDraft((d) => ({ ...d, stock: kept.stock }))
       setFailure({ text: isApiError(error) && error.code !== 'NOT_CONNECTED' ? refusalOf(error) : words.stock.failed, stale: false })
     }
@@ -629,7 +631,7 @@ export const ProductEditor = () => {
               {product?.productType !== 'gift_card' && access.storeFields && <p className="df-editor-hint">{words.kinds.giftCard.issueAfterSave}</p>}
             </GiftCardCard>
           )}
-          <PhotosCard draft={draft} update={update} disabled={disabled} pending={pending} onFiles={addFiles} videoOn={view.videoOn} onVideo={addVideo} onRetry={retry} onDismiss={dismiss} ask={setAsk} />
+          <PhotosCard draft={draft} update={update} disabled={disabled} pending={pending} onFiles={addFiles} videoOn={view.videoOn} onVideo={addVideo} onRetry={retry} onDismiss={dismiss} ask={setAsk} room={{ limit: view.photoLimit, supplier: access.side === 'supplier', canUpgrade: seat.permissions.includes('billing') }} />
           <BasicsCard draft={draft} update={update} disabled={disabled} problems={shownProblems} />
           {!made && draft.kind !== 'gift_card' && (
                 <PriceCard draft={draft} update={update} disabled={disabled} currency={currency} problems={shownProblems} inclusive={tax ? tax.pricesIncludeTax : null} >

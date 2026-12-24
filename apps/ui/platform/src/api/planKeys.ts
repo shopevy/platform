@@ -17,7 +17,7 @@ export interface PlanKeyDef {
 
 export const planKeyDefs: readonly PlanKeyDef[] = [
   { key: 'products', kind: 'amount', group: 'catalogue', enforced: true, monthly: false, choices: [] },
-  { key: 'photos_per_product', kind: 'amount', group: 'catalogue', enforced: false, monthly: false, choices: [] },
+  { key: 'photos_per_product', kind: 'amount', group: 'catalogue', enforced: true, monthly: false, choices: [] },
   { key: 'versions_per_product', kind: 'amount', group: 'catalogue', enforced: false, monthly: false, choices: [] },
   { key: 'collections', kind: 'amount', group: 'catalogue', enforced: false, monthly: false, choices: [] },
   { key: 'size_charts', kind: 'switch', group: 'catalogue', enforced: true, monthly: false, choices: [] },

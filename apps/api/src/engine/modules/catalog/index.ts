@@ -141,6 +141,7 @@ export type SaveRefusal =
   | { reason: 'INVALID_INPUT'; field?: VersionField | undefined }
   | { reason: 'STALE_REVISION'; revision: number }
   | { reason: 'PLAN_LIMIT'; wanted: number }
+  | { reason: 'PHOTO_LIMIT'; limit: number }
   | QuestionRefusal
 
 /** `approval` as the save left it; `reviewed` the fields that sent a supplier's product back for approval (ACCESS §7.2). */
@@ -158,6 +159,8 @@ export interface CatalogDeps {
   now: () => Date
   /** The plan's product allowance, read before the locked count (saas/entitlements `allowanceFor`). */
   productAllowance: () => Promise<number>
+  /** Photos a product may have on the store's plan (saas/entitlements `photosPerProductFor`, #1961). */
+  photoAllowance: () => Promise<number>
   /** Asks, in the same transaction, for the store's automatic collections to be recomputed after commit (fact 14). */
   recompute: (tx: ScopedSql) => Promise<unknown>
 }
@@ -209,7 +212,7 @@ class Refused extends Error {
   }
 }
 
-export const createCatalogService = ({ sql, context, actor, activity, facts, now, productAllowance, recompute }: CatalogDeps) => {
+export const createCatalogService = ({ sql, context, actor, activity, facts, now, productAllowance, photoAllowance, recompute }: CatalogDeps) => {
   const { storeId } = context
   const sellerId = context.sellerScope.kind === 'seller' ? context.sellerScope.sellerId : null
   const inScope = <T>(work: (tx: ScopedSql) => Promise<T>) => withScope(sql, context, work)
@@ -337,6 +340,14 @@ export const createCatalogService = ({ sql, context, actor, activity, facts, now
     }
   }
 
+  /** More photos than the plan allows are refused, unless a product over a lowered limit isn't gaining any (#1961). */
+  const checkPhotos = (product: CleanProduct, had: number, limit: number | null): void => {
+    if (limit === null || product.photos === null || product.photos.length <= had) return
+    if (product.photos.length > limit) throw new Refused({ reason: 'PHOTO_LIMIT', limit })
+  }
+  // Read before the save's transaction, as the product allowance is, and only for a save that sets photos.
+  const photoLimitFor = (input: ProductInput): Promise<number | null> => (input.photos?.length ? photoAllowance() : Promise.resolve(null))
+
   /** `owner` is the product's, so its extras' currencies are its owner's to type whoever saves it (fact 51). */
   const clean = async (tx: ScopedSql, input: ProductInput, owner: string | null, mayShowHide = false): Promise<Cleaned> => {
     const currency = await selectPricingCurrency(tx)
@@ -390,8 +401,10 @@ export const createCatalogService = ({ sql, context, actor, activity, facts, now
    */
   const create = async (input: ProductInput, proposal = false, alongside?: (tx: ScopedSql, productId: string, versionIds: readonly string[]) => Promise<void>): Promise<SaveResult> => {
     const allowance = await productAllowance()
+    const photoLimit = await photoLimitFor(input)
     return run(async (tx) => {
       const product = await clean(tx, input, sellerId)
+      checkPhotos(product, 0, photoLimit)
       // Sent together, in this order: the count is read under the lock.
       const [, counted] = await Promise.all([lockCatalogue(tx, storeId), countStoreProducts(tx)])
       const wanted = counted + 1
@@ -425,12 +438,14 @@ export const createCatalogService = ({ sql, context, actor, activity, facts, now
 
   const propose = (input: ProductInput) => (sellerId === null ? Promise.reject(new Error('catalogue: only a supplier proposes')) : create(input, true))
 
-  const update = (id: string, revision: number, input: ProductInput, alongside?: (tx: ScopedSql, productId: string, versionIds: readonly string[]) => Promise<void>): Promise<SaveResult> =>
-    run(async (tx) => {
+  const update = async (id: string, revision: number, input: ProductInput, alongside?: (tx: ScopedSql, productId: string, versionIds: readonly string[]) => Promise<void>): Promise<SaveResult> => {
+    const photoLimit = await photoLimitFor(input)
+    return run(async (tx) => {
       const existing = await selectProduct(tx, storeId, id)
       if (!existing) throw new Refused({ reason: 'NOT_FOUND' })
       if (existing.revision !== revision) throw new Refused({ reason: 'STALE_REVISION', revision: existing.revision })
       const product = await clean(tx, input, existing.seller_id, true)
+      checkPhotos(product, existing.photos.length, photoLimit)
       const visibility = product.visible === null ? existing.visibility : product.visible ? 'visible' : 'hidden'
       const held = (sellerId !== null ? existing.hidden_by !== null : existing.hidden_by === 'plan') || existing.approval_status === 'pending' || existing.approval_status === 'sent_back'
       if (visibility === 'visible' && existing.visibility !== 'visible' && held) throw new Refused({ reason: 'NOT_SHOWABLE' })
@@ -446,6 +461,7 @@ export const createCatalogService = ({ sql, context, actor, activity, facts, now
       await alongside?.(tx, id, versionIds)
       return { ok: true, id, slug: done.slug, revision: revision + 1, ...review }
     })
+  }
 
   /** A hidden copy named "Copy of …", stock not copied (decided on #337, #1446); SKUs and barcodes stay with the original, being unique. */
   const duplicate = async (id: string, options: { keepSizeChart: boolean }): Promise<SaveResult> => {

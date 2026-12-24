@@ -23,6 +23,8 @@ const now = new Date('2026-10-03T09:00:00Z')
 const ids = { ns: '', kl: '', bz: '', fresh: '', proxied: '', removal: '' }
 const facts = { requestId: 'r', ip: '203.0.113.9', userAgent: 'test' }
 const edgeZone = 'edge.example'
+const senderDomain = 'send.example'
+const senderRecords = emailRecords(senderDomain)
 
 const callerOf = (partnerId: string, role: PartnerRole): PartnerCaller => ({
   role,
@@ -31,8 +33,8 @@ const callerOf = (partnerId: string, role: PartnerRole): PartnerCaller => ({
   partner: { id: partnerId, name: 'Northstar Commerce', product: 'Northstar Shops', host: null, state: 'live' },
 })
 
-const run = async <T>(source: string, caller: PartnerCaller, variables: Record<string, unknown> = {}, localHosts = false) => {
-  const domains = createPartnerDomainsService({ sql: db.sql, caller, facts, activity: activityLog, edgeZone, localHosts, now: () => now })
+const run = async <T>(source: string, caller: PartnerCaller, variables: Record<string, unknown> = {}, localHosts = false, sender: string | null = senderDomain) => {
+  const domains = createPartnerDomainsService({ sql: db.sql, caller, facts, activity: activityLog, edgeZone, senderDomain: sender, localHosts, now: () => now })
   const contextValue = { caller, console: null, plans: null, branding: null, stores: null, storeActions: null, dashboard: null, domains }
   const result = await graphql({ schema: platformSchema as GraphQLSchema, source, variableValues: variables, contextValue })
   const error = result.errors?.[0]
@@ -88,15 +90,15 @@ describe('the two addresses', () => {
     ])
     expect(ns?.fallbackSender).toBeNull()
     expect(ns?.add).toEqual({ allowed: false })
-    // Until the sender is live, mail goes from Shopevy's domain (SAAS §3.6).
+    // Until the sender is live, mail goes from the sender domain (SAAS §3.6).
     await db.sql`update partner_domain set status = 'waiting' where partner_id = ${ids.kl} and kind = 'email'`
     const kl = (await run<Overview>(overview, callerOf(ids.kl, 'partner-owner'))).data?.partnerDomains
     expect(kl?.addresses.find((a) => a.kind === 'email')?.status).toBe('waiting')
-    expect(kl?.fallbackSender).toMatch(/^no-reply@[a-z0-9-]+\.dripfunnel-mail\.com$/)
+    expect(kl?.fallbackSender).toMatch(/^no-reply@[a-z0-9-]+\.send\.example$/)
     expect(JSON.stringify(kl)).not.toContain('northstar')
     // The address mail would fall back to is named whether or not the sender is live (#429).
     expect(kl?.fallbackAddress).toBe(kl?.fallbackSender)
-    expect(ns?.fallbackAddress).toMatch(/^no-reply@[a-z0-9-]+\.dripfunnel-mail\.com$/)
+    expect(ns?.fallbackAddress).toMatch(/^no-reply@[a-z0-9-]+\.send\.example$/)
     expect(ns?.fallbackAddress).not.toBe(kl?.fallbackAddress)
   })
 })
@@ -116,6 +118,13 @@ describe('adding an address', () => {
     expect(await refused('portal', 'store.northstar.example')).toBe('HOST_TAKEN')
     expect(await refused('teleport', 'x.freshpartner.example')).toBe('INVALID_INPUT')
     expect((await run<Added>(add, callerOf(ids.fresh, 'partner-support'), { kind: 'portal', host: 'store.freshpartner.example' })).code).toBe('FORBIDDEN')
+  })
+
+  it('refuses an email sender where email isn’t set up, and names no fallback address (#2137)', async () => {
+    const owner = callerOf(ids.fresh, 'partner-owner')
+    expect((await run<Added>(add, owner, { kind: 'email', host: 'mail.freshpartner.example' }, false, null)).data?.addPartnerDomain.reason).toBe('EMAIL_NOT_SET_UP')
+    const ns = (await run<Overview>(overview, callerOf(ids.ns, 'partner-owner'), {}, false, null)).data?.partnerDomains
+    expect([ns?.fallbackSender, ns?.fallbackAddress]).toEqual([null, null])
   })
 
   it('lets the house partner add a Shopevy host and nobody else', async () => {
@@ -152,7 +161,7 @@ describe('adding an address', () => {
       { purpose: 'spf', name: 'mail.freshpartner.example' },
       { purpose: 'dkim', name: 'df1._domainkey.mail.freshpartner.example' },
       { purpose: 'dmarc', name: '_dmarc.mail.freshpartner.example' },
-      { purpose: 'ownership', name: '_dripfunnel.mail.freshpartner.example' },
+      { purpose: 'ownership', name: '_shopevy.mail.freshpartner.example' },
     ])
     expect((await db.sql`select 1 from outbox where kind = 'domain.recheck' and payload->>'domainId' = ${added?.id ?? ''}`).length).toBe(1)
     expect((await db.sql`select 1 from activity_log where action = 'partner.domain_added' and partner_id = ${ids.fresh}`).length).toBe(1)
@@ -287,7 +296,7 @@ describe('checking', () => {
     const [token] = await db.sql<{ expected: string }[]>`select expected from partner_domain_record where domain_id = ${email?.id ?? ''} and purpose = 'ownership'`
     // The partner's own SPF and a stricter DMARC still count: ours is included, not equal.
     const answer = (dmarc: string[]) => async (host: string, type: string) =>
-      host.startsWith('_dripfunnel.') ? [token?.expected ?? ''] : host.startsWith('_dmarc.') ? dmarc : type === 'TXT' ? ['v=spf1 include:_spf.google.com include:spf.dripfunnel.net -all'] : [emailRecords.dkim]
+      host.startsWith('_shopevy.') ? [token?.expected ?? ''] : host.startsWith('_dmarc.') ? dmarc : type === 'TXT' ? ['v=spf1 include:_spf.google.com include:spf.send.example -all'] : [senderRecords.dkim]
     const partial: DnsLookup = { resolve: answer([]) }
     const full: DnsLookup = { resolve: answer(['v=DMARC1; p=reject; rua=mailto:dmarc@freshpartner.example']) }
     const deliver = (lookup: DnsLookup, at: number) => relayDue(db.sql, { 'domain.recheck': domainRecheckDeliverer(db.sql, lookup, () => now) }, { ...defaultRelayOptions, now: () => new Date(Date.now() + at) })
@@ -297,12 +306,30 @@ describe('checking', () => {
     await deliver(full, 2000)
     expect(await db.sql`select status from partner_domain where id = ${email?.id ?? ''}`).toEqual([{ status: 'live' }])
     expect((await db.sql<{ found: string }[]>`select found from partner_domain_record where domain_id = ${email?.id ?? ''} order by position`).map((r) => r.found)).toEqual([
-      'v=spf1 include:_spf.google.com include:spf.dripfunnel.net -all',
-      emailRecords.dkim,
+      'v=spf1 include:_spf.google.com include:spf.send.example -all',
+      senderRecords.dkim,
       'v=DMARC1; p=reject; rua=mailto:dmarc@freshpartner.example',
       token?.expected,
     ])
     expect((await db.sql`select 1 from outbox where payload->>'template' = 'partner-domain-live' and payload->>'domainId' = ${email?.id ?? ''}`).length).toBe(1)
+  })
+
+  it('still verifies an address added before #2137 against the _dripfunnel and dripfunnel.net records stored for it', async () => {
+    const [older] = await db.sql<{ id: string }[]>`insert into partner (name, state) values ('Older Partner', 'live') returning id`
+    const partnerId = older?.id ?? ''
+    const stored = { spf: 'v=spf1 include:spf.dripfunnel.net ~all', dkim: 'df1.dkim.dripfunnel.net', dmarc: 'v=DMARC1; p=quarantine', token: 'dripfunnel-verify=older' }
+    const [domain] = await db.sql<{ id: string }[]>`
+      insert into partner_domain (partner_id, kind, host, status, record_type, expected) values (${partnerId}, 'email', 'mail.older.example', 'waiting', 'TXT', ${stored.spf}) returning id`
+    const domainId = domain?.id ?? ''
+    await db.sql`insert into partner_domain_record (domain_id, partner_id, position, purpose, record_type, name, expected) values
+      (${domainId}, ${partnerId}, 0, 'spf', 'TXT', 'mail.older.example', ${stored.spf}),
+      (${domainId}, ${partnerId}, 1, 'dkim', 'CNAME', 'df1._domainkey.mail.older.example', ${stored.dkim}),
+      (${domainId}, ${partnerId}, 2, 'dmarc', 'TXT', '_dmarc.mail.older.example', ${stored.dmarc}),
+      (${domainId}, ${partnerId}, 3, 'ownership', 'TXT', '_dripfunnel.mail.older.example', ${stored.token})`
+    const answers: Record<string, string> = { 'mail.older.example': stored.spf, 'df1._domainkey.mail.older.example': stored.dkim, '_dmarc.mail.older.example': stored.dmarc, '_dripfunnel.mail.older.example': stored.token }
+    const lookup: DnsLookup = { resolve: async (host) => (answers[host] ? [answers[host]] : []) }
+    await domainRecheckDeliverer(db.sql, lookup, () => now).deliver({ id: crypto.randomUUID(), kind: 'domain.recheck', idempotencyKey: `older:${domainId}`, payload: { partnerId, domainId }, partnerId: null, storeId: null, attempt: 1 }, new AbortController().signal)
+    expect(await db.sql`select status from partner_domain where id = ${domainId}`).toEqual([{ status: 'live' }])
   })
 
   it('takes *.localhost addresses only on a local Worker, where the DNS stand-in makes them live through the real check', async () => {
@@ -331,7 +358,7 @@ describe('checking', () => {
     const tokenOf = async (id: string) => (await db.sql<{ expected: string }[]>`select expected from partner_domain_record where domain_id = ${id} and purpose = 'ownership'`)[0]?.expected ?? ''
     const [ours, theirs] = [await tokenOf(mine?.id ?? ''), await tokenOf(claim?.id ?? '')]
     // DNS carries the owner's token, and for this test the squatter's too: the owner verifies first.
-    const lookup = (tokens: string[]): DnsLookup => ({ resolve: async (host) => (host.startsWith('_dripfunnel.') ? tokens : [edgeTargets(edgeZone).portal]) })
+    const lookup = (tokens: string[]): DnsLookup => ({ resolve: async (host) => (host.startsWith('_shopevy.') ? tokens : [edgeTargets(edgeZone).portal]) })
     const check = (id: string, tokens: string[]) =>
       domainRecheckDeliverer(db.sql, lookup(tokens), () => now).deliver({ id: crypto.randomUUID(), kind: 'domain.recheck', idempotencyKey: `t:${id}`, payload: { partnerId: id === mine?.id ? ids.fresh : other?.id, domainId: id }, partnerId: null, storeId: null, attempt: 1 }, new AbortController().signal)
     await check(mine?.id ?? '', [ours])
@@ -360,7 +387,7 @@ describe('the portal host and Cloudflare for SaaS', () => {
   const lookupFor = (onResolve?: () => Promise<unknown>): DnsLookup => ({
     resolve: async (host, type) => {
       await onResolve?.()
-      if (!host.startsWith('_dripfunnel.')) return type === 'CNAME' ? [edgeTargets(edgeZone).portal] : []
+      if (!host.startsWith('_shopevy.')) return type === 'CNAME' ? [edgeTargets(edgeZone).portal] : []
       const [token] = await db.sql<{ expected: string }[]>`select expected from partner_domain_record where name = ${host} and purpose = 'ownership' and partner_id = ${ids.proxied}`
       return [token?.expected ?? '']
     },

@@ -1,12 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import type { DnsLookup } from '#integrations/dns/doh'
 import { checkRecords } from './check'
-import { edgeTargets, emailRecords, isBareDomain, isHouseHost, recordMatches, recordsFor, senderLabel, zoneOf } from './records'
+import { edgeTargets, emailRecords, isBareDomain, isHouseHost, ownershipRecord, recordMatches, recordsFor, senderLabel, zoneOf } from './records'
 
 describe('the partner addresses (#518: no preview kind, #745: no shops kind)', () => {
   it('points the portal address at its edge target, and a merchant domain at shops.edge', () => {
     expect(edgeTargets('dripfunnel.net')).toEqual({ portal: 'portal.edge.dripfunnel.net', shops: 'shops.edge.dripfunnel.net' })
-    expect(recordsFor('portal', 'store.northstar.com', false, 'dripfunnel.net')).toEqual([{ purpose: 'pointer', recordType: 'CNAME', name: 'store.northstar.com', expected: 'portal.edge.dripfunnel.net' }])
+    expect(recordsFor('portal', 'store.northstar.com', false, 'dripfunnel.net', 'shopevy.com')).toEqual([{ purpose: 'pointer', recordType: 'CNAME', name: 'store.northstar.com', expected: 'portal.edge.dripfunnel.net' }])
+  })
+
+  it('asks an email sender for SPF and DKIM on the sender domain, and gives none without one (#2137)', () => {
+    expect(recordsFor('email', 'mail.northstar.com', false, 'dripfunnel.net', 'shopevy.com')).toEqual([
+      { purpose: 'spf', recordType: 'TXT', name: 'mail.northstar.com', expected: 'v=spf1 include:spf.shopevy.com ~all' },
+      { purpose: 'dkim', recordType: 'CNAME', name: 'df1._domainkey.mail.northstar.com', expected: 'df1.dkim.shopevy.com' },
+      { purpose: 'dmarc', recordType: 'TXT', name: '_dmarc.mail.northstar.com', expected: 'v=DMARC1; p=quarantine' },
+    ])
+    expect(recordsFor('email', 'mail.northstar.com', false, 'dripfunnel.net', null)).toBeNull()
+  })
+
+  it('proves ownership with a _shopevy TXT record (#2137)', () => {
+    expect(ownershipRecord('*.store.northstar.com', 'abc')).toEqual({ purpose: 'ownership', recordType: 'TXT', name: '_shopevy.store.northstar.com', expected: 'shopevy-verify=abc' })
   })
 
   it('takes the fallback sender’s label from the portal, then the email address', () => {
@@ -17,19 +30,27 @@ describe('the partner addresses (#518: no preview kind, #745: no shops kind)', (
 
 describe('recordMatches', () => {
   it.each([
-    ['spf', 'v=spf1 include:spf.dripfunnel.net ~all', true],
-    ['spf', 'v=spf1 include:_spf.google.com include:spf.dripfunnel.net -all', true],
-    ['spf', 'v=spf1 include:spf.dripfunnel.net.evil.com ~all', false],
-    ['spf', 'include:spf.dripfunnel.net', false],
+    ['spf', 'v=spf1 include:spf.shopevy.com ~all', true],
+    ['spf', 'v=spf1 include:_spf.google.com include:spf.shopevy.com -all', true],
+    ['spf', 'v=spf1 include:spf.shopevy.com.evil.com ~all', false],
+    ['spf', 'v=spf1 include:spf.dripfunnel.net ~all', false],
+    ['spf', 'include:spf.shopevy.com', false],
     ['dmarc', 'v=DMARC1; p=quarantine', true],
     ['dmarc', 'v=DMARC1; p=reject; rua=mailto:d@x.example', true],
     ['dmarc', 'v=DMARC1', true],
     ['dmarc', 'v=DMARC10; p=none', false],
-    ['dkim', 'DF1.DKIM.DRIPFUNNEL.NET', true],
-    ['dkim', 'df2.dkim.dripfunnel.net', false],
+    ['dkim', 'DF1.DKIM.SHOPEVY.COM', true],
+    ['dkim', 'df2.dkim.shopevy.com', false],
   ] as const)('%s %s → %s', (purpose, found, expected) => {
-    const want = purpose === 'spf' ? emailRecords.spf : purpose === 'dmarc' ? emailRecords.dmarc : emailRecords.dkim
+    const email = emailRecords('shopevy.com')
+    const want = purpose === 'spf' ? email.spf : purpose === 'dmarc' ? email.dmarc : email.dkim
     expect(recordMatches(purpose, want, found)).toBe(expected)
+  })
+
+  it('matches SPF against the include the record itself asked for, so stored older records still verify', () => {
+    const older = 'v=spf1 include:spf.dripfunnel.net ~all'
+    expect(recordMatches('spf', older, 'v=spf1 include:spf.dripfunnel.net -all')).toBe(true)
+    expect(recordMatches('spf', older, 'v=spf1 include:spf.shopevy.com ~all')).toBe(false)
   })
 })
 
@@ -61,28 +82,29 @@ describe('isHouseHost', () => {
     for (const host of ['edge.dripfunnel.ai', 'portal.edge.dripfunnel.ai', 'shops.edge.dripfunnel.ai']) expect(isHouseHost(host, 'dripfunnel.ai')).toBe(false)
   })
   it('is prod-only: on the dev zone it admits no dev name and still admits dripfunnel.ai names', () => {
-    expect(isHouseHost('store.dripfunnel.dev', 'dripfunnel.dev')).toBe(false)
-    expect(isHouseHost('mystore.dripfunnel.ai', 'dripfunnel.dev')).toBe(true)
+    expect(isHouseHost('store-dev.shopevy.com', 'shopevy.com')).toBe(false)
+    expect(isHouseHost('mystore.dripfunnel.ai', 'shopevy.com')).toBe(true)
   })
 })
 
 describe('checkRecords', () => {
+  const email = emailRecords('shopevy.com')
   const records = [
-    { id: 'spf', purpose: 'spf' as const, record_type: 'TXT' as const, name: 'mail.x.example', expected: emailRecords.spf },
-    { id: 'dkim', purpose: 'dkim' as const, record_type: 'CNAME' as const, name: 'df1._domainkey.mail.x.example', expected: emailRecords.dkim },
+    { id: 'spf', purpose: 'spf' as const, record_type: 'TXT' as const, name: 'mail.x.example', expected: email.spf },
+    { id: 'dkim', purpose: 'dkim' as const, record_type: 'CNAME' as const, name: 'df1._domainkey.mail.x.example', expected: email.dkim },
   ]
   const lookup = (answers: Record<string, string[]>): DnsLookup => ({ resolve: async (name) => answers[name] ?? [] })
   const signal = new AbortController().signal
-  const both = { 'mail.x.example': [emailRecords.spf], 'df1._domainkey.mail.x.example': [emailRecords.dkim] }
+  const both = { 'mail.x.example': [email.spf], 'df1._domainkey.mail.x.example': [email.dkim] }
 
   it('is live only when every record matches', async () => {
     expect((await checkRecords('waiting', records, lookup(both), signal)).status).toBe('live')
   })
 
   it('waits while one is missing, fails when one points elsewhere, and is broken once it was live', async () => {
-    expect((await checkRecords('waiting', records, lookup({ 'mail.x.example': [emailRecords.spf] }), signal)).status).toBe('waiting')
+    expect((await checkRecords('waiting', records, lookup({ 'mail.x.example': [email.spf] }), signal)).status).toBe('waiting')
     expect((await checkRecords('waiting', records, lookup({ ...both, 'df1._domainkey.mail.x.example': ['other.example'] }), signal)).status).toBe('failed')
-    expect((await checkRecords('live', records, lookup({ 'mail.x.example': [emailRecords.spf] }), signal)).status).toBe('broken')
+    expect((await checkRecords('live', records, lookup({ 'mail.x.example': [email.spf] }), signal)).status).toBe('broken')
     expect((await checkRecords('broken', records, lookup(both), signal)).status).toBe('live')
   })
 

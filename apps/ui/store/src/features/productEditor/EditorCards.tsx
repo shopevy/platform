@@ -1,6 +1,7 @@
 import { formatMoney, minorOf } from '@dripfunnel/shared/format'
 import { RichTextField, type ConfirmDialogProps } from '@dripfunnel/shared/ui'
-import { useId, useRef, type ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { fill, formatCount, locale, messages, plural } from '../../messages'
 import { AssetImage } from '../common/AssetImage'
 import { AssetVideo } from '../common/AssetVideo'
@@ -50,6 +51,17 @@ export interface PendingPhoto {
 
 export const maxPhotos = 20
 
+/** Why no more photos fit: the plan's photos per product when it is below DripFunnel's own maximum (CATALOG P6, #1961). */
+export const photosFullText = (limit: number, supplier: boolean): string =>
+  limit >= maxPhotos ? words.photos.limit : fill(plural(supplier ? words.photos.storeFull : words.photos.planFull, limit), { count: formatCount(limit) })
+
+/** The store's photos per product, and who is told about the plan behind it: a supplier never is (P11). */
+export interface PhotoRoom {
+  limit: number
+  supplier: boolean
+  canUpgrade: boolean
+}
+
 /** Photos that count toward the limit: those uploaded and those still uploading. A failed one doesn't (#1348). */
 export const photosTaken = (photos: number, pending: readonly PendingPhoto[]): number => photos + pending.filter((p) => p.kind !== 'video' && p.state === 'uploading').length
 
@@ -65,8 +77,10 @@ export const PhotosCard = ({
   onRetry,
   onDismiss,
   ask,
+  room,
 }: {
   draft: Draft
+  room: PhotoRoom
   update: Update
   disabled: boolean
   ask: (props: Omit<ConfirmDialogProps, 'open' | 'onCancel' | 'cancelLabel'>) => void
@@ -84,10 +98,21 @@ export const PhotosCard = ({
   const own = draft.photos
   const count = draft.photos.length
   const taken = photosTaken(count, pending)
-  const full = count >= maxPhotos
-  const noRoom = taken >= maxPhotos
+  const { limit } = room
+  const [leftOut, setLeftOut] = useState(0)
+  const fullId = useId()
+  const over = count > limit
+  const full = count >= limit
+  const noRoom = taken >= limit
+  const planned = limit < maxPhotos
+  // Warned at about 80% of the plan's limit (CATALOG P6); DripFunnel's own maximum has no plan to change.
+  const near = planned && !noRoom && taken >= limit * 0.8
   const videoShown = videoOn
-  const canAdd = !noRoom || (videoOn && draft.video === null)
+  // Disabled only once the photos are in, so the reason below always shows with it; a pick while uploads run adds what fits.
+  const canAdd = !full || (videoOn && draft.video === null)
+  // A supplier is told the store's limit, never the plan behind it (P11).
+  const overWords = room.supplier ? { meter: words.photos.meterOverStore, video: words.photos.meterVideoOverStore } : { meter: words.photos.meterOver, video: words.photos.meterVideoOver }
+  const meter = fill(videoShown ? (over ? overWords.video : words.photos.meterVideo) : over ? overWords.meter : words.photos.meter, { count: String(count), limit: String(limit), videos: draft.video ? '1' : '0' })
   const move = (assetId: string) => update((d) => ({ ...d, photos: [...d.photos.filter((p) => p.assetId === assetId), ...d.photos.filter((p) => p.assetId !== assetId)] }))
   const drop = (assetId: string) => update((d) => ({ ...d, photos: d.photos.filter((p) => p.assetId !== assetId), versions: d.versions.map((v) => (v.photoAssetId === assetId ? { ...v, photoAssetId: null } : v)) }))
   const remove = (assetId: string, name: string) => {
@@ -96,7 +121,7 @@ export const PhotosCard = ({
     ask({ title: fill(words.photos.remove, { name }), target: name, consequence: fill(plural(words.photos.removeUsed, using), { count: formatCount(using) }), confirmLabel: words.photos.dismiss, danger: true, onConfirm: () => drop(assetId) })
   }
   return (
-    <Card title={words.photos.title} aside={<span className="df-editor-meter">{videoShown ? fill(words.photos.meterVideo, { count: String(count), limit: String(maxPhotos), videos: draft.video ? '1' : '0' }) : fill(words.photos.meter, { count: String(count), limit: String(maxPhotos) })}</span>}>
+    <Card title={words.photos.title} aside={<span className={near || over ? 'df-editor-meter df-editor-meter--warn' : 'df-editor-meter'}>{meter}</span>}>
       <ul className="df-editor-photos">
         {own.map((photo, i) => (
           <li key={photo.assetId} className={i === 0 ? 'df-editor-photo df-editor-photo--main' : 'df-editor-photo'}>
@@ -159,9 +184,9 @@ export const PhotosCard = ({
             )}
           </li>
         ))}
-        {!disabled && canAdd && (
+        {!disabled && (
           <li>
-            <button type="button" className="df-editor-photo-add" onClick={() => input.current?.click()}>
+            <button type="button" className="df-editor-photo-add" disabled={!canAdd} aria-describedby={full ? fullId : undefined} onClick={() => input.current?.click()}>
               <span aria-hidden="true">+</span>
               {count === 0 && pending.length === 0 ? words.photos.add : words.photos.addMore}
             </button>
@@ -176,7 +201,10 @@ export const PhotosCard = ({
               onChange={(event) => {
                 const chosen = [...(event.target.files ?? [])]
                 const videos = videoOn ? chosen.filter(isVideoFile) : []
-                onFiles(chosen.filter((f) => !videos.includes(f)).slice(0, Math.max(0, maxPhotos - taken)))
+                const photos = chosen.filter((f) => !videos.includes(f))
+                const fits = Math.max(0, limit - taken)
+                setLeftOut(Math.max(0, photos.length - fits))
+                onFiles(photos.slice(0, fits))
                 for (const file of videos) onVideo(file)
                 event.target.value = ''
               }}
@@ -193,7 +221,23 @@ export const PhotosCard = ({
             </p>
           ),
       )}
-      {full && <p className="df-editor-hint">{words.photos.limit}</p>}
+      {leftOut > 0 && (
+        <p className="df-editor-hint" role="status">
+          {fill(plural(words.photos.leftOut, leftOut), { count: formatCount(leftOut) })}
+        </p>
+      )}
+      {near && <p className="df-editor-hint df-editor-hint--warn">{fill(plural(room.supplier ? words.photos.leftStore : words.photos.left, limit - taken), { count: formatCount(limit - taken) })}</p>}
+      {full && (
+        <p id={fullId} className="df-editor-hint">
+          {photosFullText(limit, room.supplier)}
+          {planned && room.canUpgrade && (
+            <>
+              {' '}
+              <Link to="/billing">{words.photos.billing}</Link>
+            </>
+          )}
+        </p>
+      )}
       {videoOn && <p className="df-editor-hint">{words.photos.videoHint}</p>}
       {own[0] && (
         <div className="df-editor-field">

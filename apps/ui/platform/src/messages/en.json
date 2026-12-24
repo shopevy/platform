@@ -2603,6 +2603,7 @@
         "BARE_DOMAIN_FOR_WILDCARD": "Use a subdomain, like {example}, so it doesn’t clash with your website.",
         "KIND_TAKEN": "This address is already added. Open it on Domains to change it.",
         "APEX_NOT_AVAILABLE": "A root domain can’t be your portal address yet. Use a subdomain, like {example}.",
+        "EMAIL_NOT_SET_UP": "Email isn’t set up on this platform yet, so an email sender can’t be added. Try again later.",
         "INVALID_INPUT": "Enter an address."
       },
       "failed": "That didn’t save. Nothing was changed. Try again.",

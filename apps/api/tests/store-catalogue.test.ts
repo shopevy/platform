@@ -29,7 +29,7 @@ const user = async (partnerId: string, email: string, name: string) => {
 
 const subscribe = async (storeId: string, partnerId: string, products: number) => {
   const [plan] = await db.sql<{ id: string }[]>`insert into plan (partner_id, name, status) values (${partnerId}, ${`Plan ${products}`}, 'live') returning id`
-  await db.sql`insert into plan_entitlement (plan_id, partner_id, version, key, amount) values (${plan?.id ?? ''}, ${partnerId}, 1, 'products', ${products})`
+  await db.sql`insert into plan_entitlement (plan_id, partner_id, version, key, amount) values (${plan?.id ?? ''}, ${partnerId}, 1, 'products', ${products}), (${plan?.id ?? ''}, ${partnerId}, 1, 'photos_per_product', 2147483647)`
   await db.sql`insert into plan_entitlement (plan_id, partner_id, version, key, enabled) values (${plan?.id ?? ''}, ${partnerId}, 1, 'product_video', true)`
   await db.sql`update store set plan_id = ${plan?.id ?? ''}, pricing_currency = 'INR' where id = ${storeId}`
   await db.sql`delete from store_subscription where store_id = ${storeId}`
@@ -450,6 +450,43 @@ describe('a supplier', () => {
 })
 
 describe('photos, video and files', () => {
+  it('holds a save to the plan’s Photos per product, keeps a product already over it, and reads Unlimited as 20 (#1961)', async () => {
+    const setLimit = (amount: number) => db.sql`update plan_entitlement set amount = ${amount} where key = 'photos_per_product' and plan_id = (select plan_id from store where id = ${t.storeA1})`
+    const limitFor = async (who: Who) => ((await gql('{ catalogueSettings { photosPerProduct } }', who)).data?.['catalogueSettings'] as { photosPerProduct: number }).photosPerProduct
+    const photos = async (who: Who, n: number) => Promise.all(Array.from({ length: n }, async () => ({ assetId: (await upload(who)).asset?.id })))
+    expect(await limitFor('owner')).toBe(20)
+    const three = await photos('owner', 3)
+    const { saved } = await create('owner', simple('Three photos', { photos: three }))
+    try {
+      await setLimit(2)
+      expect(await limitFor('owner')).toBe(2)
+      expect(await limitFor('supplier')).toBe(2)
+
+      const refused = await gql(save, 'owner', { input: simple('Too many photos', { photos: await photos('owner', 3) }) })
+      expect(refused.code).toBe('PLAN_LIMIT')
+      expect(refused.errors?.[0]?.message).toBe('Your plan includes 2 photos per product. Remove one or change plans to add more.')
+      expect(refused.errors?.[0]?.extensions).toMatchObject({ key: 'photos_per_product', limit: 2 })
+      expect((await create('owner', simple('Two photos', { photos: await photos('owner', 2) }))).code).toBeUndefined()
+      const supplier = await gql(save, 'supplier', { input: simple('Supplier photos', { photos: await photos('supplier', 3) }) })
+      expect(supplier.errors?.[0]?.message).toBe('This store takes up to 2 photos per product.')
+      expect(supplier.errors?.[0]?.extensions['unlockedBy']).toBeUndefined()
+
+      // Over the lowered limit, the product keeps its 3 and saves; once it has 2, a third is refused again.
+      const renamed = await gql(save, 'owner', { id: saved?.id, revision: saved?.revision, input: simple('Three photos, renamed', { photos: three }) })
+      expect(renamed.code).toBeUndefined()
+      const revision = (renamed.data?.['saveProduct'] as { revision: number }).revision
+      const fewer = await gql(save, 'owner', { id: saved?.id, revision, input: simple('Three photos, renamed', { photos: three.slice(0, 2) }) })
+      expect(fewer.code).toBeUndefined()
+      const again = await gql(save, 'owner', { id: saved?.id, revision: revision + 1, input: simple('Three photos, renamed', { photos: three }) })
+      expect(again.code).toBe('PLAN_LIMIT')
+
+      await setLimit(2147483647)
+      expect(await limitFor('owner')).toBe(20)
+    } finally {
+      await setLimit(2147483647)
+    }
+  })
+
   it('stores an upload under the store, reads it back to its own side only, and refuses what isn’t a photo or video', async () => {
     const mine = await upload('owner')
     expect(mine).toMatchObject({ status: 200, ok: true, asset: { width: 640, height: 480 } })

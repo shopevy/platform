@@ -2,8 +2,8 @@ import { GraphQLError } from 'graphql'
 import type { StoreCaller } from '#auth/storeCaller'
 import { pageOf } from '#core/paging'
 import { isUuid } from '#core/ids'
-import { createSettingsService, maxSizeCharts, settingsAudit, type SettingsRefusal, type SettingsResult } from '#engine/modules/catalog/index'
-import { featurePlanKey, planLimitFor } from '#saas/entitlements/index'
+import { createSettingsService, maxPhotos, maxSizeCharts, settingsAudit, type SettingsRefusal, type SettingsResult } from '#engine/modules/catalog/index'
+import { featurePlanKey, photosPerProductFor, planLimitFor } from '#saas/entitlements/index'
 import { forbidden } from '../graphql/scope'
 import { actingCaller, type StoreContext } from './access'
 import { pageInfoType, type StoreBuilder } from './builder'
@@ -58,7 +58,7 @@ export const registerListing = (builder: StoreBuilder) => {
   const Badge = builder.objectRef<{ id: string; label: string; tone: string; rule: string; position: number }>('Badge').implement({
     fields: (t) => ({ id: t.exposeID('id'), label: t.exposeString('label'), tone: t.exposeString('tone'), rule: t.exposeString('rule'), position: t.exposeInt('position') }),
   })
-  const Settings = builder.objectRef<{ features: { key: string; enabled: boolean; inPlan: boolean | null }[]; badges: { id: string; label: string; tone: string; rule: string; position: number }[]; pricingCurrency: string | null; unitSystem: 'metric' | 'imperial'; languages: { main: string | null; active: string[] } }>('CatalogueSettings').implement({
+  const Settings = builder.objectRef<{ features: { key: string; enabled: boolean; inPlan: boolean | null }[]; badges: { id: string; label: string; tone: string; rule: string; position: number }[]; pricingCurrency: string | null; unitSystem: 'metric' | 'imperial'; languages: { main: string | null; active: string[] }; photosPerProduct: number }>('CatalogueSettings').implement({
     fields: (t) => ({
       features: t.field({ type: [Feature], resolve: (s) => s.features }),
       badges: t.field({ type: [Badge], resolve: (s) => s.badges }),
@@ -67,6 +67,8 @@ export const registerListing = (builder: StoreBuilder) => {
       // The store's main language and the others a product is translated into (N13), which a supplier translates too.
       mainLanguage: t.string({ nullable: true, resolve: (s) => s.languages.main }),
       translationLanguages: t.stringList({ resolve: (s) => s.languages.active.filter((l) => l !== s.languages.main) }),
+      // The editor's photo meter (CATALOG P6, #1961): a supplier gets the number, never the plan behind it.
+      photosPerProduct: t.exposeInt('photosPerProduct'),
     }),
   })
   type Chart = NonNullable<Awaited<ReturnType<ReturnType<typeof service>['sizeChart']>>>
@@ -150,7 +152,8 @@ export const registerListing = (builder: StoreBuilder) => {
             return caller.seller !== null ? { key, enabled: enabled && inPlan, inPlan: null } : { key, enabled, inPlan }
           }),
         )
-        return { features: rows, badges, pricingCurrency, unitSystem, languages }
+        const photosPerProduct = ctx.sql ? await photosPerProductFor(ctx.sql, caller.context, ctx.now()) : maxPhotos
+        return { features: rows, badges, pricingCurrency, unitSystem, languages, photosPerProduct }
       },
     }),
     sizeCharts: t.field({

@@ -35,6 +35,7 @@ export type AddRefusal =
   | 'BARE_DOMAIN_FOR_WILDCARD'
   | 'KIND_TAKEN'
   | 'APEX_NOT_AVAILABLE'
+  | 'EMAIL_NOT_SET_UP'
 
 const addInput = z.strictObject({ kind: z.enum(domainKinds), host: z.string().max(260) })
 
@@ -44,6 +45,8 @@ export interface PartnerDomainsDeps {
   facts: RequestFacts
   activity: ActivityLog
   edgeZone: string
+  /** The domain email is sent from (SAAS §3.6); null where email isn't set up. */
+  senderDomain: string | null
   /** `*.localhost` hosts are accepted: the local DNS stand-in answers them (DNS_LOCAL). */
   localHosts?: boolean
   now: () => Date
@@ -58,7 +61,7 @@ const recordDto = (r: PartnerDomainRecordRow) => ({
   matches: r.found !== null && recordMatches(r.purpose, r.expected, r.found),
 })
 
-export const createPartnerDomainsService = ({ sql, caller, facts, activity, edgeZone, localHosts = false, now }: PartnerDomainsDeps) => {
+export const createPartnerDomainsService = ({ sql, caller, facts, activity, edgeZone, senderDomain, localHosts = false, now }: PartnerDomainsDeps) => {
   const partnerId = caller.partner.id
   const context = partnerContextOf(caller)
   const entry = partnerEntry(caller, facts)
@@ -69,6 +72,7 @@ export const createPartnerDomainsService = ({ sql, caller, facts, activity, edge
       const rows = await selectPartnerDomainsWithRecords(tx, partnerId)
       const email = rows.find((r) => r.domain.kind === 'email')?.domain ?? null
       const label = senderLabel(rows.map((r) => r.domain))
+      const fallback = label === null || senderDomain === null ? null : `no-reply@${label}.${senderDomain}`
       return {
         addresses: domainKinds.map((kind) => {
           const row = rows.find((r) => r.domain.kind === kind)
@@ -76,10 +80,10 @@ export const createPartnerDomainsService = ({ sql, caller, facts, activity, edge
           const d = row.domain
           return { kind, added: true as const, host: d.host, zone: zoneOf(d.host), status: d.status as HostStatus, since: d.created_at, checkedAt: d.checked_at, records: row.records.map(recordDto) }
         }),
-        // SAAS §3.6: until the sender is live, mail goes from Shopevy's domain in the partner's name.
-        fallbackSender: email?.status === 'live' || label === null ? null : `no-reply@${label}.dripfunnel-mail.com`,
+        // SAAS §3.6: until the sender is live, mail goes from the sender domain in the partner's name.
+        fallbackSender: email?.status === 'live' ? null : fallback,
         // Where mail goes if the email sender is removed; the Remove dialog names it.
-        fallbackAddress: label === null ? null : `no-reply@${label}.dripfunnel-mail.com`,
+        fallbackAddress: fallback,
         add: partnerRoleHas(caller.role, 'domains.write') ? { allowed: rows.length < domainKinds.length } : { allowed: false },
       }
     })
@@ -99,8 +103,8 @@ export const createPartnerDomainsService = ({ sql, caller, facts, activity, edge
       // The email sender on a bare domain would clash with the partner's website.
       if (kind === 'email' && isBareDomain(host)) return { ok: false, reason: 'BARE_DOMAIN_FOR_WILDCARD' }
       const apex = kind === 'portal' && isBareDomain(host)
-      const pointing = recordsFor(kind, host, apex, edgeZone)
-      if (!pointing) return { ok: false, reason: 'APEX_NOT_AVAILABLE' }
+      const pointing = recordsFor(kind, host, apex, edgeZone, senderDomain)
+      if (!pointing) return { ok: false, reason: kind === 'email' ? 'EMAIL_NOT_SET_UP' : 'APEX_NOT_AVAILABLE' }
       // The token is the partner's proof of control: another partner's claim on the host never verifies.
       const records = [...pointing, ownershipRecord(host, crypto.randomUUID().replaceAll('-', ''))]
       const existing = await selectPartnerDomainsWithRecords(tx, partnerId)

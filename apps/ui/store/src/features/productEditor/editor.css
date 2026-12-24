@@ -155,6 +155,11 @@
   font-size: 12px;
 }
 
+.df-editor-meter--warn,
+.df-editor-hint.df-editor-hint--warn {
+  color: var(--df-color-warning);
+}
+
 .df-editor-hint,
 .df-editor-hint-inline {
   margin: 0;
@@ -396,6 +401,13 @@
 
 .df-editor-photo-add span {
   font-size: 22px;
+}
+
+.df-editor-photo-add:disabled {
+  border-color: var(--df-color-field-border);
+  background: var(--df-color-surface);
+  color: var(--df-color-muted);
+  cursor: default;
 }
 
 .df-editor-price,

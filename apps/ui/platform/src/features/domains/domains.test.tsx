@@ -43,7 +43,7 @@ describe('the two addresses', () => {
     expect(text).toContain(words.purposes.pointer.portal)
     expect(text).toContain(words.records.nothing)
     expect(text).toContain(words.records.mismatch)
-    expect(text).toContain('Until it’s live, emails come from no-reply@northstar.dripfunnel-mail.com with your product name.')
+    expect(text).toContain('Until it’s live, emails come from no-reply@northstar.shopevy.com with your product name.')
   })
 
   it('drop the fallback sender once email is live, and Add once both are added', async () => {
