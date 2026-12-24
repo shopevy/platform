@@ -74,14 +74,14 @@ const domainSchema = z.object({
   status: z.enum(domainStatuses),
   primary: z.boolean(),
   checkedAt: text,
-  records: z.array(z.object({ type: z.string(), name: z.string(), value: z.string(), found: text })),
+  records: z.array(z.object({ type: z.string(), name: z.string(), host: z.string(), value: z.string(), found: text })),
 })
 export type StorefrontDomain = z.infer<typeof domainSchema>
 
 const domainsSchema = z.object({ customDomainAllowed: z.boolean(), domains: z.array(domainSchema) })
 export type StorefrontDomains = z.infer<typeof domainsSchema>
 
-const domainFields = 'id host kind status primary checkedAt records { type name value found }'
+const domainFields = 'id host kind status primary checkedAt records { type name host value found }'
 
 /** The free address first, then the store's own. */
 export const loadDomains = async (): Promise<StorefrontDomains> =>

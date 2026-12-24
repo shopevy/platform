@@ -9,7 +9,7 @@ import { withScope } from '#db/scoped/index'
 import { deletePartnerAddress, hostClaimedElsewhere, insertPartnerAddress, selectIsHousePartner, selectMerchantDomains, selectPartnerDomainsWithRecords, type PartnerDomainRecordRow } from '#db/scoped/partnerDomains'
 import { selectCustomDomains } from '#db/scoped/stores'
 import { partnerEntry, type PageInfo } from '#saas/activity/index'
-import { isBareDomain, isDripfunnelHost, isHouseHost, ownershipRecord, recordMatches, recordsFor, senderLabel, zoneOf } from '#saas/domains/index'
+import { isBareDomain, isDripfunnelHost, isHouseHost, ownershipRecord, recordHost, recordMatches, recordsFor, senderLabel, zoneOf } from '#saas/domains/index'
 import { queueSideEffect } from '#saas/outbox/index'
 import { decodePage, pageOf, type PageRequest } from '#saas/staff/index'
 
@@ -52,10 +52,11 @@ export interface PartnerDomainsDeps {
   now: () => Date
 }
 
-const recordDto = (r: PartnerDomainRecordRow) => ({
+const recordDto = (address: string) => (r: PartnerDomainRecordRow) => ({
   purpose: r.purpose,
   type: r.record_type,
   name: r.name,
+  host: recordHost(r.name, address),
   value: r.expected,
   found: r.found,
   matches: r.found !== null && recordMatches(r.purpose, r.expected, r.found),
@@ -78,7 +79,7 @@ export const createPartnerDomainsService = ({ sql, caller, facts, activity, edge
           const row = rows.find((r) => r.domain.kind === kind)
           if (!row) return { kind, added: false as const }
           const d = row.domain
-          return { kind, added: true as const, host: d.host, zone: zoneOf(d.host), status: d.status as HostStatus, since: d.created_at, checkedAt: d.checked_at, records: row.records.map(recordDto) }
+          return { kind, added: true as const, host: d.host, zone: zoneOf(d.host), status: d.status as HostStatus, since: d.created_at, checkedAt: d.checked_at, records: row.records.map(recordDto(d.host)) }
         }),
         // SAAS §3.6: until the sender is live, mail goes from the sender domain in the partner's name.
         fallbackSender: email?.status === 'live' ? null : fallback,

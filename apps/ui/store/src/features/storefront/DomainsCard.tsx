@@ -1,9 +1,9 @@
-import { ConfirmDialog, copyText, pollWhileVisible, sessionPollMs, StatusPill } from '@dripfunnel/shared/ui'
+import { ConfirmDialog, copyText, DnsName, pollWhileVisible, sessionPollMs, StatusPill } from '@dripfunnel/shared/ui'
 import { Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { StorefrontDomain, StorefrontDomains } from '../../api/storefront'
 import { fill, formatTime, messages } from '../../messages'
-import { canCancel, canMakePrimary, domainNote, domainPill, domainRefusal, inProgress, needsRecords, recordsTitle } from './domainView'
+import { canCancel, canMakePrimary, domainNote, domainPill, domainRefusal, inProgress, needsRecords, recordsTitle, recordsZoneNote } from './domainView'
 import type { StorefrontApi } from './storefrontApi'
 
 const words = messages.storefront.domains
@@ -168,7 +168,14 @@ export const DomainsCard = ({ domains, onDomains, canEdit, canUpgrade, api, onTo
               {custom.records.map((r) => (
                 <tr key={`${r.type}-${r.name}`}>
                   <td data-label={words.records.type}>{r.type}</td>
-                  <td data-label={words.records.name}>{r.name}</td>
+                  <td data-label={words.records.name}>
+                    <span className="df-sf-dns-name">
+                      <DnsName name={r.host} />
+                      <button type="button" className="df-button df-button--small" aria-label={fill(words.records.copyName, { type: r.type })} onClick={() => copy(r.host)}>
+                        {words.records.copy}
+                      </button>
+                    </span>
+                  </td>
                   <td data-label={words.records.value}>
                     {r.value}
                     {r.found && r.found !== r.value && <span className="df-sf-found">{fill(words.records.found, { found: r.found })}</span>}
@@ -182,6 +189,7 @@ export const DomainsCard = ({ domains, onDomains, canEdit, canUpgrade, api, onTo
               ))}
             </tbody>
           </table>
+          <span className="df-sf-help">{recordsZoneNote(custom)}</span>
           {canEdit && (
             <span className="df-sf-check">
               <button type="button" className="df-button" disabled={busy !== null} onClick={() => check(custom)}>

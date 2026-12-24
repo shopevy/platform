@@ -1,3 +1,4 @@
+import { DnsName } from '@dripfunnel/shared/ui'
 import type { DnsRecord, DomainKind } from '../../api/domains'
 import { fill, messages } from '../../messages'
 import { purposeText } from './domainLook'
@@ -32,18 +33,16 @@ export const RecordTable = ({ host, kind, records, showFound, onCopy }: RecordTa
           </td>
           <td data-label={words.name}>
             <span className="df-dns-copy">
-              <code>{record.name}</code>
-              {!showFound && (
-                <button type="button" className="df-button df-button--small" aria-label={fill(words.copyName, { type: record.type, name: record.name })} onClick={() => onCopy(record.name)}>
-                  {words.copy}
-                </button>
-              )}
+              <DnsName name={record.host} />
+              <button type="button" className="df-button df-button--small" aria-label={fill(words.copyName, { type: record.type, name: record.host })} onClick={() => onCopy(record.host)}>
+                {words.copy}
+              </button>
             </span>
           </td>
           <td data-label={showFound ? words.value : words.valueShort}>
             <span className="df-dns-copy">
               <code>{record.value}</code>
-              <button type="button" className="df-button df-button--small" aria-label={fill(words.copyValue, { type: record.type, name: record.name })} onClick={() => onCopy(record.value)}>
+              <button type="button" className="df-button df-button--small" aria-label={fill(words.copyValue, { type: record.type, name: record.host })} onClick={() => onCopy(record.value)}>
                 {words.copy}
               </button>
             </span>

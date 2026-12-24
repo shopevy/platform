@@ -21,7 +21,7 @@ const own = 'www.juniper.example'
 type Domain = { id: string | null; host: string; kind: string; status: string; primary: boolean; records: { type: string; name: string; value: string; found: string | null }[] }
 const domainsOf = async (who: Who) =>
   (await w.gql(who, '{ storefrontDomains { customDomainAllowed domains { id host kind status primary records { type name value found } } } }')).data?.['storefrontDomains'] as { customDomainAllowed: boolean; domains: Domain[] }
-const connect = (who: Who, host: string) => w.gql(who, 'mutation C($h: String!) { connectDomain(host: $h) { id host status primary records { type name value } } }', { h: host })
+const connect = (who: Who, host: string) => w.gql(who, 'mutation C($h: String!) { connectDomain(host: $h) { id host status primary records { type name host value } } }', { h: host })
 const op = (who: Who, name: 'checkDomain' | 'removeDomain' | 'makeDomainPrimary', id: string | null) => w.gql(who, `mutation M($id: ID${name === 'makeDomainPrimary' ? '' : '!'}) { ${name}(id: $id) }`, { id })
 const outbox = (storeId: string, kind: string) => db.sql<{ payload: Record<string, unknown> }[]>`select payload from outbox where store_id = ${storeId} and kind = ${kind} order by created_at, id`
 const codeOf = async (storeId: string) => (await db.sql<{ code: string }[]>`select code from store where id = ${storeId}`)[0]?.code ?? ''
@@ -89,10 +89,10 @@ describe('connecting a domain', () => {
   it('connects one, shows the records to add, queues its first check, and refuses a second while it waits', async () => {
     const r = await connect('owner', `https://${own.toUpperCase()}/shop?x=1`)
     expect(r.code).toBeUndefined()
-    const domain = r.data?.['connectDomain'] as { id: string; host: string; status: string; primary: boolean; records: { type: string; name: string; value: string }[] }
+    const domain = r.data?.['connectDomain'] as { id: string; host: string; status: string; primary: boolean; records: { type: string; name: string; host: string; value: string }[] }
     expect(domain).toMatchObject({ host: own, status: 'waiting', primary: false })
-    expect(domain.records[0]).toEqual({ type: 'CNAME', name: own, value: edge })
-    expect(domain.records[1]).toMatchObject({ type: 'TXT', name: `_df-verify.${own}` })
+    expect(domain.records[0]).toEqual({ type: 'CNAME', name: own, host: 'www', value: edge })
+    expect(domain.records[1]).toMatchObject({ type: 'TXT', name: `_df-verify.${own}`, host: '_df-verify.www' })
     expect(domain.records[1]?.value).toMatch(/^df-verify=[0-9a-f]{32}$/)
     expect((await outbox(t.storeA1, 'custom_domain.recheck')).map((o) => o.payload)).toEqual([{ storeId: t.storeA1, customDomainId: domain.id }])
     expect((await connect('owner', 'shop.other-juniper.example')).code).toBe('DOMAIN_PENDING')

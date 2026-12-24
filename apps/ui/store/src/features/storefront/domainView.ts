@@ -34,6 +34,13 @@ export const canCancel = (d: StorefrontDomain): boolean => d.status === 'waiting
 /** Still on its way to live: the list is read again until it settles. */
 export const inProgress = (domains: readonly StorefrontDomain[]): boolean => domains.some((d) => d.status === 'waiting' || d.status === 'verifying' || d.status === 'issuing')
 
+/** The zone the API left out of the record names, read from the pointer record: name = host + "." + zone (#2143). */
+export const recordsZoneNote = (d: StorefrontDomain): string | null => {
+  const pointer = d.records[0]
+  if (!pointer) return null
+  return fill(words.records.zoneNote, { zone: pointer.host === '@' ? pointer.name : pointer.name.slice(pointer.host.length + 1) })
+}
+
 export const recordsTitle = (d: StorefrontDomain): string => fill(d.status === 'failed' ? words.records.failed : d.status === 'broken' ? words.records.broken : words.records.title, { host: d.host })
 
 /** The API's refusal in the Domains card's words; a bare domain names the subdomain to use instead. */
