@@ -37,6 +37,7 @@ export type Pending =
       email: string
       countries: SignupCountry[]
       shopDomain: string | null
+      shopLabelSuffix?: string | null
       channels: CodeChannels
       draft: StoreDraft
       /** Where the number's code went; null until one has. */

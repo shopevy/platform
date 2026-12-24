@@ -2,11 +2,12 @@ import type postgres from 'postgres'
 import { z } from 'zod'
 import { selectDemoSite } from '#db/scoped/demoStores'
 import { withSystemScope } from '#db/scoped/index'
+import { shopHost, type ShopDomain } from '#core/shopHosts'
 import { demoLabel } from '#db/scoped/shopCaller'
 
 // The templates' demos on one open host, demo.<SHOP_DOMAIN>/?theme=<key or name> (storefront PREVIEW.md §9): no link, no session.
 
-export const demoAddress = (shopDomain: string, template: string): string => `https://${demoLabel}.${shopDomain}/?theme=${encodeURIComponent(template)}`
+export const demoAddress = (shopDomain: ShopDomain, template: string): string => `https://${shopHost(shopDomain, demoLabel)}/?theme=${encodeURIComponent(template)}`
 
 /** `?theme=` as store-proxy sends it, lower-cased: a template's key or its name ("thread", "start from scratch"). */
 const asked = z.string().regex(/^[\p{Ll}\p{Lo}\p{N}][\p{Ll}\p{Lo}\p{N} &'.-]{0,59}$/u)

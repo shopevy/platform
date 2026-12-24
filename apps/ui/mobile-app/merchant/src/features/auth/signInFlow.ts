@@ -21,7 +21,7 @@ export const startGoogleSignIn = async (deps: FlowDeps, idToken: string): Promis
   const standing = await resumeSignup(deps.rest, answer.signupToken)
   const offered = (code: string | null) => (code && standing.countries.some((c) => c.code === code) ? code : null)
   const country = offered(standing.suggestedCountry) ?? offered('US') ?? standing.countries[0]?.code ?? ''
-  deps.pending.set({ step: 'sign-up', token: answer.signupToken, phase: 'store', email: standing.email, countries: standing.countries, shopDomain: standing.shopDomain, channels: standing.codeChannels, draft: { storeName: '', subdomain: '', country }, sent: null })
+  deps.pending.set({ step: 'sign-up', token: answer.signupToken, phase: 'store', email: standing.email, countries: standing.countries, shopDomain: standing.shopDomain, shopLabelSuffix: standing.shopLabelSuffix ?? null, channels: standing.codeChannels, draft: { storeName: '', subdomain: '', country }, sent: null })
   return 'sign-up'
 }
 

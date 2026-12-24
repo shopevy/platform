@@ -78,7 +78,7 @@ afterAll(async () => {
 })
 
 const shopContext = async (on: string, cart: string | null): Promise<ShopContext> => {
-  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), on, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), on, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   return { sql: db.sql, shopper: found.shopper, origin: `https://${on}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: null }, couriers: null, allowAttempt: async () => true, allowNewCart: async () => true, downloadLinks: signer, now: () => new Date() }
 }
@@ -130,7 +130,7 @@ const fetchDownload = async (url: string, allow = true) => {
   return { status: response.status, text: await response.text(), disposition: response.headers.get('content-disposition') }
 }
 const emailFor = (payload: Record<string, unknown>, storeId = stores.kesari) =>
-  withSystemScope(db.sql, (tx) => prepareEmail(tx, { payload, partnerId: t.partnerA, storeId }, { adminHost: 'admin.example', platformHost: 'platform.example', shopDomain: 'shop.example', downloadLinks: signer }, new Date()))
+  withSystemScope(db.sql, (tx) => prepareEmail(tx, { payload, partnerId: t.partnerA, storeId }, { adminHost: 'admin.example', platformHost: 'platform.example', shopDomain: { domain: 'shop.example', suffix: '' }, downloadLinks: signer }, new Date()))
 
 describe('a gift card in the cart', () => {
   it('takes one card a line for a recipient, and refuses a recipient on anything else', async () => {
@@ -222,7 +222,7 @@ describe('delivery', () => {
     const payload = { template: 'gift-card', giftCardId: id }
     // Asked for by another store's or another partner's row: refused before anything is written.
     expect(await emailFor(payload, stores.surat)).toEqual({ send: false, reason: 'tenant_mismatch' })
-    const hosts = { adminHost: 'admin.example', platformHost: 'platform.example', shopDomain: 'shop.example', downloadLinks: signer }
+    const hosts = { adminHost: 'admin.example', platformHost: 'platform.example', shopDomain: { domain: 'shop.example', suffix: '' }, downloadLinks: signer }
     expect(await withSystemScope(db.sql, (tx) => prepareEmail(tx, { payload, partnerId: t.partnerB, storeId: stores.kesari }, hosts, new Date()))).toEqual({ send: false, reason: 'tenant_mismatch' })
     expect(await unsent()).toBe(true)
     // A suppressed recipient, and SES down: the code set while composing is rolled back with the message.

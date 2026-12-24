@@ -88,7 +88,7 @@ describe('signing up', () => {
     expect(fresh.body).toEqual(known.body)
     const prepared = await withSystemScope(db.sql, async (tx) => {
       const rows = await tx<{ payload: unknown }[]>`select payload from outbox where kind = 'email' and payload->>'template' = 'signup-code' order by created_at`
-      return Promise.all(rows.map((r) => prepareEmail(tx, { payload: r.payload, partnerId: t.partnerA }, { adminHost: 'a', platformHost: 'p', shopDomain: 'shop.example' }, now)))
+      return Promise.all(rows.map((r) => prepareEmail(tx, { payload: r.payload, partnerId: t.partnerA }, { adminHost: 'a', platformHost: 'p', shopDomain: { domain: 'shop.example', suffix: '' } }, now)))
     })
     const [toKnown, toFresh] = prepared
     expect(toKnown?.send && toKnown.content.subject).toContain('already have')

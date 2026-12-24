@@ -27,7 +27,7 @@ const steps = {
   },
 }
 let probe: TestProbe
-const deps = (): PublishDeps => ({ sql: db.sql, sites, assets, drafts, assetOrigin: null, shopDomain: 'shop.example', mapsFrameOrigin: null, dispatch: async () => true, now: () => new Date(), probe, assetHost: 'sf-assets.my-store.one', wait: async () => undefined })
+const deps = (): PublishDeps => ({ sql: db.sql, sites, assets, drafts, assetOrigin: null, shopDomain: { domain: 'shop.example', suffix: '' }, mapsFrameOrigin: null, dispatch: async () => true, now: () => new Date(), probe, assetHost: 'sf-assets.my-store.one', wait: async () => undefined })
 const actor: GoBackActor = { actorKind: 'person', actorId: null, actorLabel: 'Owner', api: 'store', requestId: null, ip: null, userAgent: null }
 
 beforeAll(async () => {
@@ -97,7 +97,7 @@ describe('a publish', () => {
   it('makes a second build live at once: the next lookup names it, and a replayed run changes nothing', async () => {
     const first = await live(t.storeA1)
     const second = await publish(t.storeA1, 2)
-    expect(await lookupLiveHost(db.sql, shopsA1, { localhost: false, shopDomain: 'shop.example' })).toMatchObject({ storeId: t.storeA1, buildId: second })
+    expect(await lookupLiveHost(db.sql, shopsA1, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toMatchObject({ storeId: t.storeA1, buildId: second })
     expect((await versions(t.storeA1)).map((v) => [v.number, v.state])).toEqual([
       [1, 'kept'],
       [2, 'live'],
@@ -148,7 +148,7 @@ describe('a publish', () => {
     expect(await runPublish(deps(), { runId, storeId: t.storeA1 }, steps)).toBe('failed')
     expect(await runState(runId)).toEqual({ state: 'failed', error: 'upload_timed_out' })
     expect(await live(t.storeA1)).toBe(before)
-    expect(await lookupLiveHost(db.sql, shopsA1, { localhost: false, shopDomain: 'shop.example' })).toMatchObject({ buildId: before })
+    expect(await lookupLiveHost(db.sql, shopsA1, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toMatchObject({ buildId: before })
     expect(sites.keys(stagingFolder(t.storeA1, runId))).toEqual([])
     const [store] = await db.sql<{ build_state: string }[]>`select build_state from store where id = ${t.storeA1}`
     expect(store?.build_state).toBe('live')
@@ -165,7 +165,7 @@ describe('go back', () => {
     expect(await goBack(db.sql, { storeId: t.storeA1, versionId: v1?.id ?? '', by: null, actor, now: new Date() })).toEqual({ ok: true })
     expect(await live(t.storeA1)).toBe(v1?.build_id)
     expect((await db.sql`select id from publish_run where store_id = ${t.storeA1}`).length).toBe(runsBefore)
-    expect(await lookupLiveHost(db.sql, shopsA1, { localhost: false, shopDomain: 'shop.example' })).toMatchObject({ buildId: v1?.build_id })
+    expect(await lookupLiveHost(db.sql, shopsA1, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toMatchObject({ buildId: v1?.build_id })
     expect((await versions(t.storeA1)).map((v) => [v.number, v.state])).toEqual([
       [1, 'live'],
       [2, 'kept'],

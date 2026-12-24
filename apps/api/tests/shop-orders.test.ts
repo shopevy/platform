@@ -59,7 +59,7 @@ afterAll(async () => {
 
 const shop = async (source: string, cart: string | null = null, market: string | null = null) => {
   const headers = { ...(cart ? { 'x-shop-cart': cart } : {}), ...(market ? { 'x-shop-market': market } : {}) }
-  const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers }), host, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers }), host, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   const contextValue: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${host}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: null }, couriers: null, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
   const result = await graphql({ schema: shopSchema as GraphQLSchema, source, contextValue })
@@ -281,7 +281,7 @@ describe('the order’s address and courier shipments (#1691)', () => {
       values (${stores.other}, 'placed', 'paid', 'INR', 'SU-1', now(), 100, 0, 100, 'other@example.com') returning id`
     await db.sql`insert into order_part (order_id, store_id, shipping_mode) values (${theirs?.id ?? ''}, ${stores.other}, 'store')`
     await ship(theirs?.id ?? '', stores.other, 'manual', { tracking: 'THEIRS' })
-    const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers: { 'x-shop-cart': orderToken } }), host, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers: { 'x-shop-cart': orderToken } }), host, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const rows = await withScope(db.sql, found.shopper.context, (tx) => tx<{ tracking_number: string }[]>`select tracking_number from fulfilment order by tracking_number`)
     expect(rows.map((r) => r.tracking_number)).toEqual(['AWB1', 'M2'])
@@ -340,7 +340,7 @@ describe('holding stock and placing safely', () => {
 
   it('refuses a cart changed after it was priced, in another tab', async () => {
     const token = await cartOf([[versions.shawl, 1]])
-    const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers: { 'x-shop-cart': token } }), host, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers: { 'x-shop-cart': token } }), host, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     // Every transaction after the first (the cart priced) sees the cart change, as another tab's would.
     let begins = 0

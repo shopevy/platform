@@ -60,7 +60,7 @@ afterAll(async () => {
 const gql = async (source: string, who: { host?: string; token?: string | null; sql?: postgres.Sql; language?: string; market?: string } = {}, variables: Record<string, unknown> = {}) => {
   const host = who.host ?? hostOf.india
   const headers: Record<string, string> = { ...(who.token ? { 'x-shop-cart': who.token } : {}), ...(who.language ? { 'x-shop-language': who.language } : {}), ...(who.market ? { 'x-shop-market': who.market } : {}) }
-  const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers }), host, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers }), host, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   const contextValue: ShopContext = { sql: who.sql ?? db.sql, shopper: found.shopper, origin: `https://${host}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.4', userAgent: null }, couriers: null, allowNewCart: async () => allow, now: () => new Date() }
   const result = await graphql({ schema: shopSchema as GraphQLSchema, source, contextValue, variableValues: variables })

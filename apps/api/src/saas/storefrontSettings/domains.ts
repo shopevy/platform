@@ -1,3 +1,4 @@
+import { isUnderShopDomain, shopHost, type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
 import { parseHostname } from '#core/hostname'
@@ -6,7 +7,7 @@ import type { CustomDomainRow } from '#db/schema/saas'
 import { serialise, uniqueViolation, withScope, type ScopedSql } from '#db/scoped/index'
 import { insertCustomDomain } from '#db/scoped/stores'
 import { deleteStoreDomain, merchantHostTaken, selectStoreDomainForUpdate, selectStoreDomains, selectStoreSlug, setPrimaryDomain } from '#db/scoped/storefrontSettings'
-import { edgeTargets, isBareDomain, isDripfunnelHost, queueHostPurge, queueMerchantDomainRemoval, type MerchantHost } from '#saas/domains/index'
+import { devNameRefusal, edgeTargets, isBareDomain, isDripfunnelHost, queueHostPurge, queueMerchantDomainRemoval, type MerchantHost } from '#saas/domains/index'
 import { planLimitFor } from '#saas/entitlements/index'
 import { queueSideEffect } from '#saas/outbox/index'
 
@@ -24,6 +25,8 @@ export type DomainRefusal =
   | { reason: 'INVALID_HOSTNAME' }
   | { reason: 'APEX_NOT_AVAILABLE'; suggested: string }
   | { reason: 'DRIPFUNNEL_DOMAIN' }
+  | { reason: 'DEV_NAME_REQUIRED' }
+  | { reason: 'DEV_NAME_RESERVED' }
   | { reason: 'DOMAIN_TAKEN' }
   | { reason: 'DOMAIN_PENDING' }
   | { reason: 'DOMAIN_LIMIT' }
@@ -59,8 +62,8 @@ export interface StoreDomainsDeps {
   edgeZone: string
   /** `*.localhost` names are accepted where the local DNS stand-in answers them (DNS_LOCAL). */
   localHosts: boolean
-  /** The domain of every store's free address, `{slug}.<SHOP_DOMAIN>`; null where none is set. */
-  shopDomain: string | null
+  /** The domain of every store's free address, `{slug}.<SHOP_DOMAIN>`; null where none is set. Its suffix decides the `-dev` rule (devNameRefusal). */
+  shopDomain: ShopDomain | null
   now: () => Date
 }
 
@@ -119,11 +122,11 @@ export const createStoreDomainsService = ({ sql, context, actor, activity, facts
     }
   }
 
-  /** `{slug}.<SHOP_DOMAIN>`, the store's free address. */
+  /** The store's free address (core/shopHosts.ts). */
   const freeHost = async (): Promise<string | null> => {
     if (!shopDomain) return null
     const slug = await withScope(sql, context, (tx) => selectStoreSlug(tx, storeId))
-    return slug ? `${slug}.${shopDomain}` : null
+    return slug ? shopHost(shopDomain, slug) : null
   }
 
   const domains = async (): Promise<DomainsView> => {
@@ -138,9 +141,11 @@ export const createStoreDomainsService = ({ sql, context, actor, activity, facts
     const typed = parseHostname(raw.trim().replace(/^https?:\/\//i, '').replace(/[/?#].*$/, ''), { localhost: localHosts })
     if (!typed.ok || typed.wildcard) return Promise.resolve({ ok: false, reason: 'INVALID_HOSTNAME' })
     const host = typed.host
-    if (isDripfunnelHost(host, edgeZone) || (shopDomain !== null && (host === shopDomain || host.endsWith(`.${shopDomain}`)))) return Promise.resolve({ ok: false, reason: 'DRIPFUNNEL_DOMAIN' })
+    if (isDripfunnelHost(host, edgeZone) || (shopDomain !== null && (host === shopDomain.domain || isUnderShopDomain(host, shopDomain)))) return Promise.resolve({ ok: false, reason: 'DRIPFUNNEL_DOMAIN' })
     // An apex can't take a CNAME and there is no fixed address to give yet (SAAS §8 "Verify before building: Apex").
     if (isBareDomain(host)) return Promise.resolve({ ok: false, reason: 'APEX_NOT_AVAILABLE', suggested: `www.${host}` })
+    const devName = devNameRefusal(host, shopDomain?.suffix ?? '')
+    if (devName) return Promise.resolve({ ok: false, reason: devName })
     return run(async (tx) => {
       await serialise(tx, `custom-domain:${storeId}`)
       const held = await selectStoreDomains(tx, storeId)

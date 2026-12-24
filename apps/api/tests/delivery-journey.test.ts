@@ -27,6 +27,7 @@ let clock = new Date('2026-10-29T09:00:00Z')
 const host = 'store-a1.shop.example'
 const hostB = 'store-b1.shop.example'
 const shopDomain = 'shop.example'
+const shops = { domain: shopDomain, suffix: '' }
 const pin = { latitude: 26.9124, longitude: 75.7873 }
 const door = { latitude: 26.915, longitude: 75.79 }
 const phones = ['+919811100001', '+919811100002']
@@ -40,7 +41,7 @@ const store = (source: string, variables: Record<string, unknown> = {}) => world
 const refused = async (call: Promise<Answer>) => (await call).code
 
 const asRider = async (token: string | null, source: string, variables: Record<string, unknown> = {}, at = host): Promise<Answer> => {
-  const caller = await resolveRider(db.sql, new Request(`https://${at}/delivery-api/`, { headers: token ? { authorization: `Bearer ${token}` } : {} }), at, shopDomain, clock)
+  const caller = await resolveRider(db.sql, new Request(`https://${at}/delivery-api/`, { headers: token ? { authorization: `Bearer ${token}` } : {} }), at, shops, clock)
   if (!caller) throw new Error('no store on that host')
   const deferred: Promise<unknown>[] = []
   const contextValue: DeliveryContext = { sql: db.sql, caller, activity: activityLog, facts: { requestId: 'journey', ip: '203.0.113.7', userAgent: null }, allowAttempt: async () => true, defer: (work) => deferred.push(work), secrets, now }
@@ -49,7 +50,7 @@ const asRider = async (token: string | null, source: string, variables: Record<s
   return { data: result.data as Answer['data'], code: result.errors?.[0]?.extensions['code'] as string | undefined }
 }
 const asShopper = async (cart: string | null, source: string, at = host): Promise<Answer> => {
-  const found = await resolveShopper(db.sql, new Request(`https://${at}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), at, shopDomain)
+  const found = await resolveShopper(db.sql, new Request(`https://${at}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), at, shops)
   if (found.kind !== 'found') throw new Error('no store')
   const contextValue: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${at}`, activity: activityLog, facts: { requestId: 'journey', ip: '203.0.113.5', userAgent: null }, couriers: null, allowAttempt: async () => true, allowNewCart: async () => true, secrets, now }
   const result = await graphql({ schema: shopSchema as GraphQLSchema, source, contextValue })
@@ -143,7 +144,7 @@ beforeAll(async () => {
   db = await createTestDatabase()
   tenants = await seedTenants(db.sql)
   secrets = await secretBox(btoa('k'.repeat(32)))
-  world = await seedStoreWorld(db.sql, tenants, { now, secrets, lookup: null, extra: { domains: { edgeZone: 'dripfunnel.example', localHosts: false, shopDomain } } })
+  world = await seedStoreWorld(db.sql, tenants, { now, secrets, lookup: null, extra: { domains: { edgeZone: 'dripfunnel.example', localHosts: false, shopDomain: shops } } })
   await db.sql`update partner set state = 'live' where id = ${tenants.partnerA}`
   await db.sql`update store set status = 'active', country = 'IN', pricing_currency = 'INR' where id = ${tenants.storeA1}`
   const [sub] = await db.sql<{ plan_id: string; plan_version: number }[]>`select plan_id, plan_version from store_subscription where store_id = ${tenants.storeA1}`

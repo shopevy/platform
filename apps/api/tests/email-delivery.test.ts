@@ -21,7 +21,7 @@ import { createTestDatabase, type TestDatabase } from './support/database'
 let db: TestDatabase
 // The database's clock when the tests start, not a fixed date: the rows they read are stamped with its now().
 let now: Date
-const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: 'shop.example' }
+const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: { domain: 'shop.example', suffix: '' } }
 const senderDomain = 'mail.dripfunnel.test'
 const suppressionKey = btoa('k'.repeat(32))
 

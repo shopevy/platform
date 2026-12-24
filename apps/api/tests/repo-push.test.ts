@@ -53,7 +53,7 @@ const deps = (): PublishDeps => ({
   assets,
   drafts,
   assetOrigin: null,
-  shopDomain: 'shop.example',
+  shopDomain: { domain: 'shop.example', suffix: '' },
   mapsFrameOrigin: null,
   dispatch: async () => true,
   fetchSource: async (repo, commit) => (fetched.push(`${repo}@${commit}`), new TextEncoder().encode(`bundle of ${commit}`).buffer),

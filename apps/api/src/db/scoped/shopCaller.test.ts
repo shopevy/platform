@@ -3,7 +3,7 @@ import { isDemoHost, liveSlugOf, previewSlugOf } from './shopCaller'
 
 // #1732: demo.<SHOP_DOMAIN> is the templates' demos, never a store's live or preview address (storefront PREVIEW.md §9).
 
-const domain = 'my-store.one'
+const domain = { domain: 'my-store.one', suffix: '' }
 
 describe('the demo host', () => {
   it('is demo.<SHOP_DOMAIN> alone, in any case', () => {
@@ -31,5 +31,22 @@ describe('a -dev name', () => {
     expect(previewSlugOf('acme-preview-dev.my-store.one', domain)).toBeNull()
     expect(isDemoHost('demo-dev.my-store.one', domain)).toBe(false)
     expect(liveSlugOf('acme-devs.my-store.one', domain)).toBe('acme-devs')
+  })
+})
+
+describe('on dev, with SHOP_LABEL_SUFFIX -dev', () => {
+  const dev = { domain: 'my-store.one', suffix: '-dev' }
+
+  it('reads its own hosts', () => {
+    expect(liveSlugOf('acme-dev.my-store.one', dev)).toBe('acme')
+    expect(previewSlugOf('acme-preview-dev.my-store.one', dev)).toBe('acme')
+    expect(isDemoHost('demo-dev.my-store.one', dev)).toBe(true)
+    expect(liveSlugOf('demo-dev.my-store.one', dev)).toBeNull()
+  })
+
+  it('never reads production’s', () => {
+    expect(liveSlugOf('acme.my-store.one', dev)).toBeNull()
+    expect(previewSlugOf('acme-preview.my-store.one', dev)).toBeNull()
+    expect(isDemoHost('demo.my-store.one', dev)).toBe(false)
   })
 })

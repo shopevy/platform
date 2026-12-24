@@ -22,6 +22,7 @@ let db: TestDatabase
 let t: Tenants
 const now = new Date('2026-10-06T09:00:00Z')
 const shopDomain = 'my-store.example'
+const shops = { domain: shopDomain, suffix: '' }
 type Who = 'owner' | 'staff' | 'supplier' | 'otherSupplier' | 'bOwner'
 const people: Record<Who, string> = { owner: '', staff: '', supplier: '', otherSupplier: '', bOwner: '' }
 const cookies: Record<Who, string> = { owner: '', staff: '', supplier: '', otherSupplier: '', bOwner: '' }
@@ -71,7 +72,7 @@ const ask = async (who: Who, kind: 'products' | 'stock', filter?: Record<string,
   return { id: result.data?.['requestCatalogExport'] as string | undefined, code: result.code }
 }
 const job = async (who: Who, id: string) => (await gql('query J($id: ID!) { catalogExport(id: $id) { id kind state rows products truncated csv expiresAt } }', who, { id })).data?.['catalogExport'] as Job | null
-const relay = () => relayDue(db.sql, { 'export.catalog': catalogExportDeliverer(db.sql, () => now, shopDomain) }, { ...defaultRelayOptions, now: () => new Date(Date.now() + 1000) })
+const relay = () => relayDue(db.sql, { 'export.catalog': catalogExportDeliverer(db.sql, () => now, shops) }, { ...defaultRelayOptions, now: () => new Date(Date.now() + 1000) })
 const exported = async (who: Who, kind: 'products' | 'stock', filter?: Record<string, unknown>) => {
   const { id } = await ask(who, kind, filter)
   expect(id).toBeDefined()

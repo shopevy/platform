@@ -100,7 +100,7 @@ afterAll(async () => {
 })
 
 const gql = async (source: string, on = host, at = now) => {
-  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`), on, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`), on, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   const contextValue: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${on}`, activity: activityLog, facts: { requestId: 'r', ip: null, userAgent: null }, allowNewCart: async () => true, now: () => at }
   const result = await graphql({ schema: shopSchema as GraphQLSchema, source, contextValue })
@@ -215,7 +215,7 @@ describe('offers', () => {
   })
 
   it('is recorded into a live build’s snapshot with the best sellers', async () => {
-    const recorder = shopCatalogueRecorder(db.sql, 'shop.example', () => now)
+    const recorder = shopCatalogueRecorder(db.sql, { domain: 'shop.example', suffix: '' }, () => now)
     const base = await recorder.base(host)
     expect(base?.failed).toBe(0)
     const offers = base?.answers.find((a) => a.operation === 'Offers')?.data['offers'] as Offer[] | undefined

@@ -3,9 +3,9 @@
 Who uses the platform, where each of them signs in, and which hostnames exist. **Decided
 2026-09-27; Admin moved to its own console and host 2026-09-28.** Where older documents say
 "brand" they mean a **partner**'s white-label identity, and where they say "DF Admin" they
-mean the admin console at `admin.dripfunnel.ai`.
+mean the admin console at `admin.shopevy.com` (#2140; on `dripfunnel.ai` until setup/prod.md §3.10).
 
-Last updated: 2026-12-23 (#2139: slugs ending in `-dev` reserved, §2). Before: 2026-12-07 (partners sign up themselves and go Live once the go-live checks pass, no approval, §3). Before: 2026-11-26 (#1732: the templates' demos on `demo.my-store.one`, and `demo` reserved, §2). Before: 2026-11-09 (#1344: staff impersonating keep the store's card and billing, never its payment gateways; support once allowed may set the store up, §4.1, §4.2). Before: 2026-11-08 (#1340: support makes changes without asking until the store's own domain connects, and never sees shoppers' details, §4.1). Before: 2026-11-06 (#1328: a partner support session lasts 90 minutes, extendable once by 30, §4.1). Before: 2026-11-05 (#1293: support may set up a new store before its Owner accepts, §4.1). Before: 2026-11-05 (#1289: a staff impersonation lasts 90 minutes, §4.2). Before: 2026-10-22 (riders, a sixth kind of user, §1, with Gaurav; api/DELIVERY.md). Before: 2026-10-15 (every store's free addresses on `my-store.one`: `{slug}.my-store.one` live,
+Last updated: 2026-12-24 (#2140: the consoles on `admin.shopevy.com` and `platform.shopevy.com`, the house partner's names on `shopevy.com`, dev's custom hostnames end in `-dev`). Before: 2026-12-23 (#2139: slugs ending in `-dev` reserved; dev's shops on `{slug}-dev.my-store.one`, §2). Before: 2026-12-07 (partners sign up themselves and go Live once the go-live checks pass, no approval, §3). Before: 2026-11-26 (#1732: the templates' demos on `demo.my-store.one`, and `demo` reserved, §2). Before: 2026-11-09 (#1344: staff impersonating keep the store's card and billing, never its payment gateways; support once allowed may set the store up, §4.1, §4.2). Before: 2026-11-08 (#1340: support makes changes without asking until the store's own domain connects, and never sees shoppers' details, §4.1). Before: 2026-11-06 (#1328: a partner support session lasts 90 minutes, extendable once by 30, §4.1). Before: 2026-11-05 (#1293: support may set up a new store before its Owner accepts, §4.1). Before: 2026-11-05 (#1289: a staff impersonation lasts 90 minutes, §4.2). Before: 2026-10-22 (riders, a sixth kind of user, §1, with Gaurav; api/DELIVERY.md). Before: 2026-10-15 (every store's free addresses on `my-store.one`: `{slug}.my-store.one` live,
 `{slug}-preview.my-store.one` preview; the partner's shop domain retired; built on #744, #745, `SHOP_DOMAIN` replaces `PREVIEW_DOMAIN`). Before: 2026-10-09
 (previews moved to `{key}.webpreview.store`; §5's checks answered).
 
@@ -15,8 +15,8 @@ Last updated: 2026-12-23 (#2139: slugs ending in `-dev` reserved, §2). Before: 
 
 | User | Who | Signs in at | Does | Never sees |
 |---|---|---|---|---|
-| **Admin** | Shopevy staff | `admin.dripfunnel.ai` (staff only) | Runs the whole platform: approves and manages partners, sees every partner and merchant at account level, fleet, billing, integrations | Nothing is hidden, but store-level access is only ever by **impersonating a user** (§4.2), audited; staff never open a support session (§4.1) |
-| **Partner** | A company that white-labels the platform and sells it to its merchants. **Shopevy is also a partner** (the house partner) and onboards its own merchants the same way | `platform.dripfunnel.ai` (the same host for every partner; not white-labeled) | Self-onboards, sets its branding and domains, its plans and prices, and manages its merchants at account level | Other partners; merchants' customers, orders and catalogues (§4) |
+| **Admin** | Shopevy staff | `admin.shopevy.com` (staff only) | Runs the whole platform: approves and manages partners, sees every partner and merchant at account level, fleet, billing, integrations | Nothing is hidden, but store-level access is only ever by **impersonating a user** (§4.2), audited; staff never open a support session (§4.1) |
+| **Partner** | A company that white-labels the platform and sells it to its merchants. **Shopevy is also a partner** (the house partner) and onboards its own merchants the same way | `platform.shopevy.com` (the same host for every partner; not white-labeled) | Self-onboards, sets its branding and domains, its plans and prices, and manages its merchants at account level | Other partners; merchants' customers, orders and catalogues (§4) |
 | **Merchant** | Owns a store, with their staff (Owner, Manager, Staff) | The partner's **portal host**, e.g. `store.partnerdomain.com`, in the partner's look | Lists products, sets up the storefront and its domain, runs orders and offers, invites vendors | Other merchants; the partner's other data |
 | **Vendor** (seller) | A supplier the merchant invites to list products in the merchant's store | The same partner portal host as the merchant | Manages only their own products, stock and (by tier) their order lines | The merchant's and other vendors' data (unchanged from the archived design) |
 | **Customer** | Buys from a merchant's store | The merchant's storefront domain, or the store's own shop app | Browses, buys, manages their account and orders, tracks a delivery | Everything else |
@@ -40,17 +40,19 @@ a separate, unrelated account, so white label never leaks (api/ACCESS.md §2).
 
 | Hostname | Serves | Who uses it | Set up by |
 |---|---|---|---|
-| `admin.dripfunnel.ai` | The admin console (`apps/ui/admin`) and the Admin API at `/api` | Shopevy staff (Admin) only | Fixed |
-| `platform.dripfunnel.ai` | The platform console (`apps/ui/platform`) and the Platform API at `/api` | Partner users only | Fixed |
-| **Partner portal host**, chosen by the partner (suggested `store.<partnerdomain>`) | The merchant portal (`apps/ui/store`) in the partner's look, and the Store API at `/api` | Merchants, their staff, vendors | Partner, on `platform.dripfunnel.ai` |
+| `admin.shopevy.com` | The admin console (`apps/ui/admin`) and the Admin API at `/api` | Shopevy staff (Admin) only | Fixed |
+| `platform.shopevy.com` | The platform console (`apps/ui/platform`) and the Platform API at `/api` | Partner users only | Fixed |
+| **Partner portal host**, chosen by the partner (suggested `store.<partnerdomain>`) | The merchant portal (`apps/ui/store`) in the partner's look, and the Store API at `/api` | Merchants, their staff, vendors | Partner, on `platform.shopevy.com` |
 | `{slug}-preview.my-store.one` | Each merchant's storefront **preview** (client-rendered SPA, live data) ([storefront/PREVIEW.md](storefront/PREVIEW.md)) | The merchant and their team, by a signed link | Fixed: one wildcard on our own zone |
 | `{slug}.my-store.one` | Each merchant's **live** storefront, its free address, which keeps working after they connect their own domain ([storefront/LIVE-SHOP.md](storefront/LIVE-SHOP.md) §6) | Customers | Fixed: the same wildcard |
 | `demo.my-store.one/?theme=<key or name>` | Every template's **demo** on sample data (#1732, [storefront/PREVIEW.md](storefront/PREVIEW.md) §9) | Anyone with the address: staff and merchants open it from Templates | Fixed: the same wildcard |
 | The merchant's own domain, e.g. `www.merchantbrand.com` | The merchant's **live** storefront (static build) | Customers | Merchant, in the portal |
 | The partner's email sender domain | Email from the partner's platform (verification, invitations, receipts, order emails) | None (email only) | Partner (SES DKIM, SPF, DMARC records) |
 
-Shopevy, as the house partner, uses the same pattern (decided): `store.dripfunnel.ai`, and
-its stores are on `my-store.one` like every other partner's.
+Shopevy, as the house partner, uses the same pattern on its own zone: `mystore.shopevy.com`, served inside
+`shopevy.com` by production's store-proxy with no custom hostname (#2140), and its stores are on `my-store.one`
+like every other partner's. Dev and production share `shopevy.com`'s custom hostnames: a dev portal host or merchant
+domain ends its first label in `-dev` (`store-dev.northstar.com`), and production refuses one that does (SAAS §8).
 
 **Every store's free addresses are on one domain we own, `my-store.one`, for every partner**
 (decided 2026-10-15 with Gaurav):
@@ -61,8 +63,10 @@ its stores are on `my-store.one` like every other partner's.
 | **`{slug}` is the store's `slug`**: unique across the platform, set at signup from the "web address" field (filled in from the store name, editable), never changed afterwards ([api/DATA-MODEL.md](api/DATA-MODEL.md) §2.1) | Reusing `store.code` (unique per partner only); a slug made silently from the name; a slug the merchant can change | One domain for every partner needs a name unique across all of them. A slug that never changes needs no redirect, reservation or rebuild. A merchant who wants another address connects their own domain. |
 | **Reserved slugs**: any ending in `-preview` or `-dev` (#2139), `demo` (#1732), and signup's reserved names ([api/SAAS.md](api/SAAS.md) §4.1) | — | `acme-preview` would take over `acme`'s preview host, `demo` the templates' demos, and a `-dev` name a host dev's shops answer on `my-store.one` (#2139). |
 
-Dev uses a second domain of its own with the same pattern, `my-shop.dev`, and local development uses
-`my-store.localhost` (setup/local.md), so neither shares cookies with live shops.
+Dev's shops share `my-store.one`, every label ending in `-dev` (#2139, decided 2026-12-23 with Kshitij; `my-shop.dev` before):
+`{slug}-dev.my-store.one`, previews `{slug}-preview-dev.my-store.one`. Production refuses `-dev` slugs, and dev's edge Worker
+holds only `*-dev.my-store.one/*`, so neither serves the other's shops; no cookie names a parent domain, so they don't share
+cookies either. Dev's shops ask search engines not to index them. Local development uses `my-store.localhost` (setup/local.md).
 
 **One portal host per partner** (decided): a partner has exactly one brand, one look and one
 portal host.
@@ -72,8 +76,8 @@ portal host.
 ## 3. Onboarding
 
 **Partner** (self sign-up, decided 2026-12-07 with Gaurav, replacing 2026-09-29's invite only)
-1. **Signs up** on `platform.dripfunnel.ai` (company name, their name, work email, country), or
-   **Admin creates the partner** on `admin.dripfunnel.ai` (name, Owner email, country). Either
+1. **Signs up** on `platform.shopevy.com` (company name, their name, work email, country), or
+   **Admin creates the partner** on `admin.shopevy.com` (name, Owner email, country). Either
    way the partner starts as *Draft*, and its Owner gets an invitation email to the partner
    console. The Owner accepts it, sets a password and 2-factor (never a password sent by
    email), and signs in.
@@ -94,7 +98,7 @@ Partner states: *Draft → Live → Paused (no new merchant signups) → Offboar
 
 **Merchant** (on the partner's portal host, or created by the partner)
 1. Signs up in the partner's look, **or the partner creates the merchant from
-   `platform.dripfunnel.ai`** and the merchant's Owner gets an invitation to set a password
+   `platform.shopevy.com`** and the merchant's Owner gets an invitation to set a password
    (never a password sent by email). Either way the store is provisioned automatically.
 2. Gets a preview link (`{slug}-preview.my-store.one`) and a live link
    (`{slug}.my-store.one`) straight away.
@@ -211,7 +215,7 @@ checks it, and reports progress (the archived domain flow, DESIGN-BRIEF flow 58)
 
 | Hostnames | How many | Risk for "Pages + `/api` Worker route on the same host" |
 |---|---|---|
-| `admin.dripfunnel.ai`, `platform.dripfunnel.ai` | Two, on our own zone | Low: standard Pages custom domain plus a Worker route |
+| `admin.shopevy.com`, `platform.shopevy.com` | Two, on our own zone | Low: standard Pages custom domain plus a Worker route |
 | Partner portal hosts | One per partner, on partners' domains | **Tested 2026-10-05 (dev):** a SaaS hostname cannot reach Pages directly (522; the `Host` rewrite is Enterprise only). A catch-all Worker in front of Pages and the API works; serving the portal from Workers static assets remains the fallback. SAAS.md §8 |
 | Live storefronts and previews | One or more per merchant | None: free addresses and previews are on our own `my-store.one` zone and merchant domains are Cloudflare for SaaS hostnames, all on the edge Worker; none uses Pages ([storefront/LIVE-SHOP.md](storefront/LIVE-SHOP.md) §5–§6, [PREVIEW.md](storefront/PREVIEW.md) §2) |
 

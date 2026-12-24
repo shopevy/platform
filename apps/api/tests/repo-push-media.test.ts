@@ -45,7 +45,7 @@ const deps = (): PublishDeps => ({
   assets,
   drafts: fakeSites(),
   assetOrigin: null,
-  shopDomain: 'shop.example',
+  shopDomain: { domain: 'shop.example', suffix: '' },
   mapsFrameOrigin: null,
   dispatch: async () => true,
   fetchSource: async (_, commit) => new TextEncoder().encode(`bundle of ${commit}`).buffer,

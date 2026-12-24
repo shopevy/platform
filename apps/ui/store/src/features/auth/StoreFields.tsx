@@ -25,7 +25,20 @@ export const storeDraftProblem = (draft: StoreDraft): string | null => {
 }
 
 // PortalAuth su3's fields, for sign-up and for Create another store (#1136).
-export const StoreFields = ({ draft, onDraft, countries, shopDomain }: { draft: StoreDraft; onDraft: (next: StoreDraft) => void; countries: readonly Country[]; shopDomain: string | null }) => (
+export const StoreFields = ({
+  draft,
+  onDraft,
+  countries,
+  shopDomain,
+  shopLabelSuffix,
+}: {
+  draft: StoreDraft
+  onDraft: (next: StoreDraft) => void
+  countries: readonly Country[]
+  shopDomain: string | null
+  /** `-dev` on dev, whose shops share production's domain (#2139). */
+  shopLabelSuffix: string | null
+}) => (
   <>
     <Field
       label={su3.store}
@@ -39,7 +52,7 @@ export const StoreFields = ({ draft, onDraft, countries, shopDomain }: { draft: 
       placeholder={su3.subPlaceholder}
       value={draft.subdomain}
       onValue={(value) => onDraft({ ...draft, subTouched: true, subdomain: value.toLowerCase() })}
-      help={shopDomain && draft.subdomain ? fill(su3.subHelp, { address: `${draft.subdomain}.${shopDomain}` }) : su3.subHelpNone}
+      help={shopDomain && draft.subdomain ? fill(su3.subHelp, { address: `${draft.subdomain}${shopLabelSuffix ?? ''}.${shopDomain}` }) : su3.subHelpNone}
     />
     <div className="df-auth-field">
       <label className="df-auth-label" htmlFor="signup-country">

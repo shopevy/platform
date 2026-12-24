@@ -190,7 +190,7 @@ beforeAll(async () => {
         change: (storeId, input, model) => (studioDown ? Promise.reject(new Error('the studio is unreachable')) : studio.change(storeId, input, model)),
       }
     },
-    extra: { preview: { domain: 'my-store.one', links: { seal: async () => 'x', open: async () => null } }, design, files: bucket, allowStock: async () => stockBudget-- > 0, siteRepos: async () => (siteText === null ? null : ({ themeText: async () => siteText }) as never) },
+    extra: { preview: { domain: { domain: 'my-store.one', suffix: '' }, links: { seal: async () => 'x', open: async () => null } }, design, files: bucket, allowStock: async () => stockBudget-- > 0, siteRepos: async () => (siteText === null ? null : ({ themeText: async () => siteText }) as never) },
   })
   host = await sandboxProcess()
   sites = fakeSites()

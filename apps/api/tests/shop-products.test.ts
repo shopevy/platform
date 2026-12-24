@@ -89,7 +89,7 @@ afterAll(async () => {
 })
 
 const gql = async (source: string, headers: Record<string, string> = {}, variables: Record<string, unknown> = {}, on = host) => {
-  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers }), on, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers }), on, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   const contextValue: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${on}`, activity: activityLog, facts: { requestId: 'r', ip: null, userAgent: null }, allowNewCart: async () => true, now: () => new Date('2026-10-07T09:00:00Z') }
   const result = await graphql({ schema: shopSchema as GraphQLSchema, source, contextValue, variableValues: variables })
@@ -375,7 +375,7 @@ describe('limits and isolation', () => {
 
 // Card #1011: the catalogue snapshot records this Shop API's answers, as a shopper on the store's live host would get them.
 describe('recording the catalogue for a live build', () => {
-  const recorder = () => shopCatalogueRecorder(db.sql, 'shop.example', () => new Date())
+  const recorder = () => shopCatalogueRecorder(db.sql, { domain: 'shop.example', suffix: '' }, () => new Date())
   const record = async (on: string) => {
     const base = await recorder().base(on)
     if (!base) return null
@@ -460,7 +460,7 @@ describe('recording the catalogue for a live build', () => {
       },
       origin: 'https://sf-assets.shop.example',
     }
-    const recording = shopCatalogueRecorder(db.sql, 'shop.example', () => new Date(), copies)
+    const recording = shopCatalogueRecorder(db.sql, { domain: 'shop.example', suffix: '' }, () => new Date(), copies)
     const base = await recording.base(host)
     const batch = await recording.products(host, ['kurta'], base?.store ?? null)
     const copy = `stores/${t.storeA1}/media/${own.id}`
@@ -485,7 +485,7 @@ describe('recording the catalogue for a live build', () => {
       origin: 'https://sf-assets.shop.example',
     }
     try {
-      const base = await shopCatalogueRecorder(db.sql, 'shop.example', () => new Date(), copies).base(host)
+      const base = await shopCatalogueRecorder(db.sql, { domain: 'shop.example', suffix: '' }, () => new Date(), copies).base(host)
       const copy = `stores/${t.storeA1}/media/${logo.id}`
       expect(published.has(copy)).toBe(true)
       expect(base?.answers.find((a) => a.operation === 'Brand')?.data).toEqual({ logo: { image: { url: `https://sf-assets.shop.example/${copy}` } }, favicon: { image: null } })

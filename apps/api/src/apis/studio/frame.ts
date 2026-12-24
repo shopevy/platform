@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { withSystemScope } from '#db/scoped/index'
 import { previewSlugOf, selectStorefrontByPreviewSlug } from '#db/scoped/shopCaller'
@@ -14,13 +15,13 @@ export interface StudioFrameStub {
 
 export interface StudioFrameDeps {
   sql: postgres.Sql
-  previewDomain: string | null
+  previewDomain: ShopDomain | null
   studioFor: (storeId: string) => StudioFrameStub | null
   shop: (request: Request) => Promise<Response>
 }
 
 /** The store a preview host names by its slug: the only way the frame finds its store (PREVIEW §6). */
-const storeOfHost = async (sql: postgres.Sql, host: string, shopDomain: string): Promise<string | null> => {
+const storeOfHost = async (sql: postgres.Sql, host: string, shopDomain: ShopDomain): Promise<string | null> => {
   const slug = previewSlugOf(host, shopDomain)
   if (slug === null) return null
   return (await withSystemScope(sql, (tx) => selectStorefrontByPreviewSlug(tx, slug)))?.store_id ?? null

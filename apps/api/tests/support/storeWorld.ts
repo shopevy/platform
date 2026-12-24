@@ -112,7 +112,7 @@ export const seedStoreWorld = async (sql: postgres.Sql, t: Tenants, o: WorldOpti
   const runs = localDesignRuns()
   const contextOf = async (headers: Record<string, string>, partnerId: string): Promise<StoreContext> => {
     const standing = await resolveStoreStanding(sql, new Request('https://store.example/api/', { headers }), partnerId, o.now(), activityLog, facts)
-    const ctx: StoreContext = { standing, partnerId, sql, activity: activityLog, facts, secrets: o.secrets, lookup: o.lookup, domains: { edgeZone: 'dripfunnel.example', localHosts: false, shopDomain: 'shop.example' }, studio: o.studio ?? null, ...o.extra, now: o.now }
+    const ctx: StoreContext = { standing, partnerId, sql, activity: activityLog, facts, secrets: o.secrets, lookup: o.lookup, domains: { edgeZone: 'dripfunnel.example', localHosts: false, shopDomain: { domain: 'shop.example', suffix: '' } }, studio: o.studio ?? null, ...o.extra, now: o.now }
     ctx.designRuns ??= runs.bindingFor(ctx)
     return ctx
   }

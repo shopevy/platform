@@ -1,3 +1,4 @@
+import { shopDomainOf, shopHost } from '#core/shopHosts'
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import type postgres from 'postgres'
 import { parseConfig } from '#core/config'
@@ -31,7 +32,7 @@ type Connect = (hyperdrive: { connectionString: string }) => postgres.Sql
 export const runPublishWorkflow = async (env: PublishStorefrontEnv, connect: Connect, event: Readonly<WorkflowEvent<PublishParams>>, step: WorkflowStep): Promise<string> => {
   const config = parseConfig(env)
   const { STOREFRONT_SITES: sites, STOREFRONT_ASSETS: assets, STOREFRONT_DRAFTS: drafts } = env
-  const { SHOP_DOMAIN: shopDomain } = config
+  const shopDomain = shopDomainOf(config)
   const github = await githubFor(config)
   // The deliverer starts a run only where all of these exist, so this is a deploy that lost one since.
   if (!config.HYPERDRIVE || !sites || !assets || !drafts || !github || !shopDomain) throw new Error('publish-storefront: unconfigured')
@@ -47,7 +48,7 @@ export const runPublishWorkflow = async (env: PublishStorefrontEnv, connect: Con
       ? localEdgeProbe({
           sites,
           assets,
-          assetHost: `sf-assets.${shopDomain}`,
+          assetHost: shopHost(shopDomain, 'sf-assets'),
           liveBuild: async (host) => {
             const found = await lookupLiveHost(sql, host, { localhost: true, shopDomain })
             return found.kind === 'store' && found.buildId ? { storeId: found.storeId, buildId: found.buildId } : null
@@ -56,7 +57,7 @@ export const runPublishWorkflow = async (env: PublishStorefrontEnv, connect: Con
       : httpEdgeProbe()
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
   // The asset host on the shop domain (LIVE-SHOP §2).
-  const assetOrigin = `https://sf-assets.${shopDomain}`
+  const assetOrigin = `https://${shopHost(shopDomain, 'sf-assets')}`
   try {
     const deps = {
       sql,
@@ -77,7 +78,7 @@ export const runPublishWorkflow = async (env: PublishStorefrontEnv, connect: Con
       catalogue: shopCatalogueRecorder(sql, shopDomain, () => new Date(), env.ASSETS ? { library: env.ASSETS, published: assets, origin: assetOrigin } : null),
       now: () => new Date(),
       probe,
-      assetHost: `sf-assets.${shopDomain}`,
+      assetHost: shopHost(shopDomain, 'sf-assets'),
       wait,
       push: (input: { storeId: string; buildId: string; version: number; files: RepoFile[]; media: RepoImage[]; mediaRemoved: RemovedImage[] }) =>
         pushToRepo({ sql, repos, now: () => new Date() }, { storeId: input.storeId, key: `publish:${input.buildId}`, reason: { kind: 'publish', version: input.version, buildId: input.buildId }, files: input.files, media: input.media, mediaRemoved: input.mediaRemoved }),

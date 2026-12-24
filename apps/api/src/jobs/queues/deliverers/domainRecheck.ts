@@ -1,12 +1,12 @@
 import type postgres from 'postgres'
 import { z } from 'zod'
 import { withSystemScope } from '#db/scoped/index'
-import { selectDomainRecords, selectPartnerDomainForUpdate, updateRecordChecks } from '#db/scoped/partnerDomains'
+import { selectDomainRecords, selectIsHousePartner, selectPartnerDomainForUpdate, updateRecordChecks } from '#db/scoped/partnerDomains'
 import { selectPartnerDomainById, updatePartnerDomainCheck } from '#db/scoped/partners'
 import { queueSideEffect } from '#saas/outbox/index'
 import type { DnsLookup } from '#integrations/dns/doh'
 import { activityLog } from '#saas/activity/index'
-import { checkRecords, registerHostname } from '#saas/domains/index'
+import { checkRecords, edgeTargets, isOnEdgeZone, registerHostname } from '#saas/domains/index'
 import type { CloudflareApi } from '#integrations/cloudflare/api'
 import type { Deliverer } from '../outbox-relay'
 
@@ -17,17 +17,19 @@ const payload = z.object({ partnerId: z.guid(), domainId: z.guid() }).strict()
  * timeout and retries, never inside the request that asked for it. The result is a row update
  * and a system entry the partner can see.
  */
-export const domainRecheckDeliverer = (sql: postgres.Sql, lookup: DnsLookup, now: () => Date = () => new Date(), cloudflare: CloudflareApi | null = null): Deliverer => ({
+export const domainRecheckDeliverer = (sql: postgres.Sql, lookup: DnsLookup, now: () => Date = () => new Date(), cloudflare: CloudflareApi | null = null, edgeZone: string | null = null): Deliverer => ({
   deliver: async (effect, signal) => {
     const parsed = payload.safeParse(effect.payload)
     if (!parsed.success) throw new Error('domain.recheck: bad payload')
     const domain = await withSystemScope(sql, (tx) => selectPartnerDomainById(tx, parsed.data.domainId))
     if (!domain || domain.partner_id !== parsed.data.partnerId) return
-    const records = await withSystemScope(sql, (tx) => selectDomainRecords(tx, domain.id))
-    const check = await checkRecords(domain.status, records, lookup, signal)
+    // The house partner's portal on the zone itself is served by store-proxy inside it: always live, nothing to look up (#2140).
+    const ownZone = domain.kind === 'portal' && edgeZone !== null && isOnEdgeZone(domain.host, edgeZone) && (await withSystemScope(sql, (tx) => selectIsHousePartner(tx, domain.partner_id)))
+    const records = ownZone ? [] : await withSystemScope(sql, (tx) => selectDomainRecords(tx, domain.id))
+    const check = ownZone ? { status: 'live' as const, found: null, records: [] } : await checkRecords(domain.status, records, lookup, signal, edgeZone === null ? {} : { pointer: edgeTargets(edgeZone).portal })
     const at = now()
     // Once DNS points at us, the portal host's state is Cloudflare's: verifying, issuing, live (SAAS §8).
-    if (domain.kind === 'portal' && check.status === 'live' && cloudflare) {
+    if (domain.kind === 'portal' && check.status === 'live' && cloudflare && !ownZone) {
       const registered = await registerHostname(cloudflare, domain.host, async () => (await withSystemScope(sql, (tx) => selectPartnerDomainById(tx, domain.id))) !== null)
       if (registered === null) return
       check.status = registered
