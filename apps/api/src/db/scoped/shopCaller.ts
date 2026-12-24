@@ -37,10 +37,11 @@ const storefrontColumns = (tx: ScopedSql) => tx`
   coalesce((select json_object_agg(sf.key, sf.enabled) from store_feature sf where sf.store_id = s.id), '{}'::json) as features
 `
 
-/** `{slug}` of `{slug}.<shopDomain>`, one label deep; a `-preview` name is the preview host's and `demo` the demos', never a live one. */
+/** `{slug}` of `{slug}.<shopDomain>`, one label deep; a `-preview` name is the preview host's, `demo` the demos' and a `-dev`
+ *  name dev's (#2139), never a live one. */
 export const liveSlugOf = (host: string, shopDomain: string | null): string | null => {
   const label = hostLabelUnder(host, shopDomain)
-  return label !== null && label !== demoLabel && !label.endsWith('-preview') ? label : null
+  return label !== null && label !== demoLabel && !label.endsWith('-preview') && !label.endsWith('-dev') ? label : null
 }
 /** `demo.<shopDomain>`: every template's demo, the template named by the visitor's choice (storefront PREVIEW.md §9). */
 export const demoLabel = 'demo'

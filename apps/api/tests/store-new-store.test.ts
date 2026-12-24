@@ -163,6 +163,7 @@ describe('creating another store', () => {
     expect(JSON.stringify(taken.body)).not.toMatch(/partner|theirs/i)
     expect((await create(session, 'admin')).body['code']).toBe('SUBDOMAIN_TAKEN')
     expect((await create(session, 'shop-preview')).body['code']).toBe('SUBDOMAIN_TAKEN')
+    expect((await create(session, 'shop-dev')).body['code']).toBe('SUBDOMAIN_TAKEN')
     expect((await create(session, 'Not ok!')).body).toEqual({ ok: false, code: 'INVALID_SUBDOMAIN' })
     expect((await post('/api/auth/new-store', { storeName: 'Kesari', subdomain: 'kesari-de', country: 'DE' }, session)).body).toEqual({ ok: false, code: 'COUNTRY_UNAVAILABLE' })
     expect((await post('/api/auth/new-store', { storeName: ' ', subdomain: 'kesari-blank', country: 'IN' }, session)).body).toEqual({ ok: false, code: 'NAME_REQUIRED' })

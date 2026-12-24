@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { graphql, type GraphQLSchema } from 'graphql'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { paymentModeOf } from '#apis/shop/access'
@@ -72,6 +73,23 @@ describe('store slugs (0354)', () => {
     await expect(db.sql`update store set slug = 'bad-preview' where id = ${t.storeA1}`).rejects.toThrow(/store_slug_check/)
   })
 
+  it('never makes a -dev slug, and refuses one a store inserts (#2139)', async () => {
+    const [dev] = await db.sql<{ slug: string }[]>`insert into store (partner_id, name, code) values (${t.partnerA}, 'Acme dev', 'acme-dev') returning slug`
+    expect(dev?.slug).toBe('acme-dev-store')
+    await expect(db.sql`update store set slug = 'bad-dev' where id = ${t.storeA1}`).rejects.toThrow(/store_slug_check/)
+  })
+
+  it('stops migration 0460 while a store holds a -dev slug (#2139)', async () => {
+    const migration = readFileSync(new URL('../migrations/0460_reserve_dev_slugs.sql', import.meta.url), 'utf8')
+    await db.sql`alter table store drop constraint store_slug_check`
+    const [before] = await db.sql<{ slug: string }[]>`select slug from store where id = ${t.storeA1}`
+    await db.sql`update store set slug = 'held-dev' where id = ${t.storeA1}`
+    await expect(db.sql.unsafe(migration)).rejects.toThrow(/slug ending in "-dev"/)
+    await db.sql`update store set slug = ${before?.slug ?? null} where id = ${t.storeA1}`
+    await db.sql`alter table store add constraint store_slug_check check (slug ~ '^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$' and slug !~ '-preview$')`
+    await db.sql.unsafe(migration)
+  })
+
   it('refuses a second store with a slug already taken, whatever its case', async () => {
     await expect(db.sql`update store set slug = ${slugs.a1.toUpperCase()} where id = ${t.storeA2}`).rejects.toThrow(/store_slug/)
   })
@@ -91,6 +109,7 @@ describe('finding the store on its live and preview hosts', () => {
     expect(await resolve(`nobody.${shopDomain}`)).toEqual({ kind: 'unknown' })
     expect(await resolve(`nobody.${shopDomain}`, { 'x-shop-key': publicKeys.a1 })).toEqual({ kind: 'unknown' })
     expect(await resolve(`nobody-preview.${shopDomain}`, { 'x-shop-key': publicKeys.a1 })).toEqual({ kind: 'unknown' })
+    expect(await resolve(`${slugs['a1']}-dev.${shopDomain}`)).toEqual({ kind: 'unknown' })
     expect(await resolve(`x.${liveHost('a1')}`)).toEqual({ kind: 'unknown' })
     expect(await resolve(`x.${previewHost('a1')}`)).toEqual({ kind: 'unknown' })
     expect(await resolve(shopDomain, { 'x-shop-key': publicKeys.a1 })).toEqual({ kind: 'found', shopper: expect.objectContaining({ preview: false }) })
