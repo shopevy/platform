@@ -2613,7 +2613,7 @@
       },
       "recordsLede": "Sign in where you manage DNS for {apex} (for example Cloudflare, GoDaddy or Route 53) and add exactly this. Keep this page open.",
       "apexWarning": "You entered a root domain. If {host} is also your website, the website will stop working. Use a subdomain instead unless you’re sure.",
-      "providerNote": "Some providers add your domain to the name for you. If yours does, enter only the part shown before it. Changes usually show up within an hour, and can take up to 48.",
+      "providerNote": "Names are shown without {zone}, which most providers add for you. If yours asks for the full name, add .{zone} to the end. Changes usually show up within an hour, and can take up to 48.",
       "checkNow": {
         "one": "I’ve added it. Check now",
         "other": "I’ve added them. Check now"

@@ -3512,6 +3512,7 @@ type StorefrontCatalogue {
 
 type StorefrontDnsRecord {
   found: String
+  host: String
   name: String
   type: String
   value: String

@@ -174,7 +174,7 @@ export const RecordsStep = ({ address, apex, busy, onCopy, onCheck }: RecordsSte
       </div>
       <RecordTable host={address.host} kind={address.kind} records={address.records} showFound={false} onCopy={onCopy} />
       {apex && <p className="df-add-warning">{fill(words.apexWarning, { host: address.host })}</p>}
-      <p className="df-muted">{words.providerNote}</p>
+      <p className="df-muted">{fill(words.providerNote, { zone: address.zone })}</p>
       <div className="df-add-actions">
         <span />
         <button type="button" className="df-button df-button--primary" disabled={busy} onClick={onCheck}>

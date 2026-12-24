@@ -7,7 +7,7 @@ import type { CustomDomainRow } from '#db/schema/saas'
 import { serialise, uniqueViolation, withScope, type ScopedSql } from '#db/scoped/index'
 import { insertCustomDomain } from '#db/scoped/stores'
 import { deleteStoreDomain, merchantHostTaken, selectStoreDomainForUpdate, selectStoreDomains, selectStoreSlug, setPrimaryDomain } from '#db/scoped/storefrontSettings'
-import { edgeTargets, isBareDomain, isDripfunnelHost, queueHostPurge, queueMerchantDomainRemoval, type MerchantHost } from '#saas/domains/index'
+import { edgeTargets, isBareDomain, isDripfunnelHost, queueHostPurge, queueMerchantDomainRemoval, recordHost, type MerchantHost } from '#saas/domains/index'
 import { planLimitFor } from '#saas/entitlements/index'
 import { queueSideEffect } from '#saas/outbox/index'
 
@@ -41,7 +41,7 @@ export interface DomainView {
   primary: boolean
   checkedAt: Date | null
   /** What to add where the domain was bought (SAAS §8 step 2): the pointer to this partner's edge and the ownership token. */
-  records: { type: 'CNAME' | 'TXT'; name: string; value: string; found: string | null }[]
+  records: { type: 'CNAME' | 'TXT'; name: string; host: string; value: string; found: string | null }[]
 }
 
 export interface DomainsView {
@@ -82,8 +82,8 @@ const viewOf = (d: CustomDomainRow): DomainView => ({
   primary: d.is_primary && live(d),
   checkedAt: d.checked_at,
   records: [
-    { type: 'CNAME', name: d.host, value: d.expected_cname, found: d.found_cname },
-    { type: 'TXT', name: `_df-verify.${d.host}`, value: d.ownership_token, found: d.ownership_found },
+    { type: 'CNAME', name: d.host, host: recordHost(d.host, d.host), value: d.expected_cname, found: d.found_cname },
+    { type: 'TXT', name: `_df-verify.${d.host}`, host: recordHost(`_df-verify.${d.host}`, d.host), value: d.ownership_token, found: d.ownership_found },
   ],
 })
 

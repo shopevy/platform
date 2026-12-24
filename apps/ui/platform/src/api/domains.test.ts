@@ -10,7 +10,7 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals())
 
 const pageInfo = { startCursor: null, endCursor: 'c1', hasPreviousPage: false, hasNextPage: true }
-const record = { purpose: 'dkim', type: 'CNAME', name: 'df1._domainkey.mail', value: 'df1.dkim.shopevy.com', found: null, matches: false }
+const record = { purpose: 'dkim', type: 'CNAME', name: 'df1._domainkey.mail.northstar.com', host: 'df1._domainkey.mail', value: 'df1.dkim.shopevy.com', found: null, matches: false }
 
 describe('loadDomains', () => {
   it('reads an added address with its records, one not added, the fallback sender and Add', async () => {

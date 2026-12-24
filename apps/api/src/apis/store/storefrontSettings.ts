@@ -120,6 +120,8 @@ export const registerStorefrontSettings = (builder: StoreBuilder, address: Retur
       // CNAME or TXT
       type: t.exposeString('type'),
       name: t.exposeString('name'),
+      // The name without the domain's zone, as DNS providers take it (#2143).
+      host: t.exposeString('host'),
       value: t.exposeString('value'),
       // What DNS answered at the last check; null until it answers.
       found: t.exposeString('found', { nullable: true }),

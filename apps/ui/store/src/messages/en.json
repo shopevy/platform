@@ -8606,6 +8606,8 @@
         "value": "Value",
         "copy": "Copy",
         "copyNamed": "Copy the {type} value",
+        "copyName": "Copy the {type} name",
+        "zoneNote": "Names are shown without {zone}, which most providers add for you. If yours asks for the full name, add .{zone} to the end.",
         "found": "DNS answers {found}",
         "copied": "Copied",
         "notCopied": "Couldn’t copy. Select the value and copy it yourself."
