@@ -45,6 +45,8 @@ export const nameToResolve = (host: string): string => (host.startsWith('*.') ? 
 export const edgeTargets = (zone: string) =>
   ({ portal: `portal.edge.${zone}`, shops: `shops.edge.${zone}` }) as const
 export const apexAddress: string | null = null
+/** A name on the environment's own zone (the house partner's `mystore.shopevy.com`): no CNAME and no custom hostname (#2140). */
+export const isOnEdgeZone = (host: string, edgeZone: string): boolean => host.toLowerCase().endsWith(`.${edgeZone.toLowerCase()}`)
 /** The email sender's records, on the sender domain SES sends from (SAAS §3.6). */
 export const emailRecords = (senderDomain: string) =>
   ({
@@ -95,15 +97,28 @@ export const recordsFor = (kind: DomainKind, host: string, apex: boolean, edgeZo
   }
 }
 
-const dripfunnelDomains = ['dripfunnel.ai', 'dripfunnel.net', 'dripfunnel-mail.com']
+const ownDomains = ['shopevy.com', 'dripfunnel.ai', 'dripfunnel.net', 'dripfunnel-mail.com']
 
-// Prod-only by design: the house partner is a production partner, so dev never gets a house zone (#907).
-const houseDomain = 'dripfunnel.ai'
-const reservedHouseHosts = [houseDomain, ...['admin', 'platform', 'hooks'].map((label) => `${label}.${houseDomain}`)]
-/** The names the house partner may add (SAAS §3.5): under dripfunnel.ai, not its apex, the hosts the platform serves (ARCHITECTURE §2) or the fallback origins under `edge.` on the environment's zone. */
+// Prod-only by design: the house partner is a production partner, and on dev no shopevy.com name passes this and devNameRefusal (#907, #2140).
+const houseDomain = 'shopevy.com'
+const reservedHouseHosts = [houseDomain, ...['www', 'admin', 'platform', 'hooks'].map((label) => `${label}.${houseDomain}`)]
+/** The names the house partner may add (SAAS §3.5): under shopevy.com, not its apex, the hosts the platform serves (ARCHITECTURE §2), dev's `-dev` hosts or the fallback origins under `edge.` on the environment's zone. */
 export const isHouseHost = (host: string, edgeZone: string): boolean => {
   const edge = `edge.${edgeZone}`
-  return host.endsWith(`.${houseDomain}`) && !reservedHouseHosts.includes(host) && host !== edge && !host.endsWith(`.${edge}`)
+  return host.endsWith(`.${houseDomain}`) && !reservedHouseHosts.includes(host) && !firstLabel(host).endsWith(devLabelSuffix) && host !== edge && !host.endsWith(`.${edge}`)
 }
 /** Shopevy's own names and the environment's zone, which no partner or merchant may claim (FIRST-RELEASE §9.2). */
-export const isDripfunnelHost = (host: string, edgeZone: string): boolean => [...dripfunnelDomains, edgeZone].some((d) => host === d || host.endsWith(`.${d}`))
+export const isDripfunnelHost = (host: string, edgeZone: string): boolean => [...ownDomains, edgeZone].some((d) => host === d || host.endsWith(`.${d}`))
+
+const devLabelSuffix = '-dev'
+const firstLabel = (host: string): string => host.slice(0, host.indexOf('.') === -1 ? host.length : host.indexOf('.'))
+
+/**
+ * Dev and production share shopevy.com's custom hostnames (SAAS §8, #2140): with SHOP_LABEL_SUFFIX set (dev), a host's first
+ * label must end in it; without it (production), a first label ending in `-dev` is dev's.
+ */
+export const devNameRefusal = (host: string, labelSuffix: string): 'DEV_NAME_REQUIRED' | 'DEV_NAME_RESERVED' | null => {
+  const label = firstLabel(host)
+  if (labelSuffix) return label.endsWith(labelSuffix) && label.length > labelSuffix.length ? null : 'DEV_NAME_REQUIRED'
+  return label.endsWith(devLabelSuffix) ? 'DEV_NAME_RESERVED' : null
+}

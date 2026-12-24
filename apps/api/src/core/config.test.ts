@@ -71,7 +71,8 @@ describe('parseConfig', () => {
     expect(parseConfig({ ...hosts, HOOKS_HOST: 'hooks.localhost', SHOP_DOMAIN: 'my-store.localhost' }).SHOP_DOMAIN).toBe('my-store.localhost')
     expect(() => parseConfig({ ...hosts, SHOP_DOMAIN: 'my-store.localhost' })).toThrow(/local development only/)
     expect(() => parseConfig({ ...hosts, SHOP_DOMAIN: 'https://my-store.one' })).toThrow(/must be a domain/)
-    expect(() => parseConfig({ ...hosts, SHOP_DOMAIN: 'shop.dripfunnel.ai' })).toThrow(/apart from the consoles/)
+    expect(() => parseConfig({ ...hosts, EDGE_ZONE: 'dripfunnel.ai', SHOP_DOMAIN: 'shop.dripfunnel.ai' })).toThrow(/apart from the consoles/)
+    expect(() => parseConfig({ ...hosts, SHOP_DOMAIN: 'shop.shopevy.com' })).toThrow(/apart from the consoles/)
     expect(() => parseConfig({ ...hosts, SHOP_DOMAIN: 'dripfunnel.ai' })).toThrow(/apart from the consoles/)
     expect(parseConfig(hosts).SHOP_DOMAIN).toBeUndefined()
   })
@@ -80,6 +81,15 @@ describe('parseConfig', () => {
     expect(parseConfig({ ...hosts, SHOP_DOMAIN: 'my-store.one', SHOP_LABEL_SUFFIX: '-dev' }).SHOP_LABEL_SUFFIX).toBe('-dev')
     expect(() => parseConfig({ ...hosts, SHOP_LABEL_SUFFIX: 'dev' })).toThrow(/SHOP_LABEL_SUFFIX/)
     expect(() => parseConfig({ ...hosts, SHOP_LABEL_SUFFIX: '-dev.x' })).toThrow(/SHOP_LABEL_SUFFIX/)
+  })
+
+  it('takes OLD_HOOKS_HOST apart from the consoles and HOOKS_HOST, and EDGE_ZONE defaults to shopevy.com (#2140)', () => {
+    const moved = { ADMIN_HOST: 'admin.shopevy.com', PLATFORM_HOST: 'platform.shopevy.com', HOOKS_HOST: 'hooks.shopevy.com' }
+    expect(parseConfig({ ...moved, OLD_HOOKS_HOST: 'hooks.dripfunnel.ai' }).OLD_HOOKS_HOST).toBe('hooks.dripfunnel.ai')
+    expect(parseConfig(moved).OLD_HOOKS_HOST).toBeUndefined()
+    for (const host of ['hooks.shopevy.com', 'admin.shopevy.com']) expect(() => parseConfig({ ...moved, OLD_HOOKS_HOST: host })).toThrow(/OLD_HOOKS_HOST/)
+    expect(parseConfig(moved).EDGE_ZONE).toBe('shopevy.com')
+    expect(parseConfig({ ...hosts, EDGE_ZONE: 'dripfunnel.ai' }).EDGE_ZONE).toBe('dripfunnel.ai')
   })
 
   it('asks for the suppression key with the email stand-in, as SES does', () => {

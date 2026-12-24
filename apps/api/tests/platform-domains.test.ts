@@ -33,8 +33,8 @@ const callerOf = (partnerId: string, role: PartnerRole): PartnerCaller => ({
   partner: { id: partnerId, name: 'Northstar Commerce', product: 'Northstar Shops', host: null, state: 'live' },
 })
 
-const run = async <T>(source: string, caller: PartnerCaller, variables: Record<string, unknown> = {}, localHosts = false, sender: string | null = senderDomain) => {
-  const domains = createPartnerDomainsService({ sql: db.sql, caller, facts, activity: activityLog, edgeZone, senderDomain: sender, localHosts, now: () => now })
+const run = async <T>(source: string, caller: PartnerCaller, variables: Record<string, unknown> = {}, localHosts = false, sender: string | null = senderDomain, labelSuffix = '') => {
+  const domains = createPartnerDomainsService({ sql: db.sql, caller, facts, activity: activityLog, edgeZone, senderDomain: sender, localHosts, shopDomain: { domain: 'my-store.one', suffix: labelSuffix }, now: () => now })
   const contextValue = { caller, console: null, plans: null, branding: null, stores: null, storeActions: null, dashboard: null, domains }
   const result = await graphql({ schema: platformSchema as GraphQLSchema, source, variableValues: variables, contextValue })
   const error = result.errors?.[0]
@@ -120,6 +120,16 @@ describe('adding an address', () => {
     expect((await run<Added>(add, callerOf(ids.fresh, 'partner-support'), { kind: 'portal', host: 'store.freshpartner.example' })).code).toBe('FORBIDDEN')
   })
 
+  it('keeps dev’s names apart from production’s on the shared custom hostnames: -dev required on dev, refused in production (#2140)', async () => {
+    const owner = callerOf(ids.fresh, 'partner-owner')
+    const reason = async (kind: string, host: string, suffix: string) => (await run<Added>(add, owner, { kind, host }, false, senderDomain, suffix)).data?.addPartnerDomain.reason
+    expect(await reason('portal', 'store.freshpartner.example', '-dev')).toBe('DEV_NAME_REQUIRED')
+    expect(await reason('email', 'mail.freshpartner.example', '-dev')).toBe('DEV_NAME_REQUIRED')
+    expect(await reason('portal', 'store-dev.freshpartner.example', '')).toBe('DEV_NAME_RESERVED')
+    expect(await reason('email', 'mail-dev.freshpartner.example', '')).toBe('DEV_NAME_RESERVED')
+    expect((await db.sql`select 1 from partner_domain where host in ('store-dev.freshpartner.example', 'mail-dev.freshpartner.example')`).length).toBe(0)
+  })
+
   it('refuses an email sender where email isn’t set up, and names no fallback address (#2137)', async () => {
     const owner = callerOf(ids.fresh, 'partner-owner')
     expect((await run<Added>(add, owner, { kind: 'email', host: 'mail.freshpartner.example' }, false, null)).data?.addPartnerDomain.reason).toBe('EMAIL_NOT_SET_UP')
@@ -127,22 +137,24 @@ describe('adding an address', () => {
     expect([ns?.fallbackSender, ns?.fallbackAddress]).toEqual([null, null])
   })
 
-  it('lets the house partner add a Shopevy host and nobody else', async () => {
+  it('lets the house partner add a shopevy.com host and nobody else (#2140)', async () => {
     const house = (await db.sql<{ id: string }[]>`select id from partner where is_house`)[0]?.id ?? ''
     const owner = callerOf(house, 'partner-owner')
-    expect((await run<Added>(add, callerOf(ids.fresh, 'partner-owner'), { kind: 'portal', host: 'store.dripfunnel.ai' })).data?.addPartnerDomain.reason).toBe('DRIPFUNNEL_DOMAIN')
+    for (const host of ['store.shopevy.com', 'store.dripfunnel.ai']) expect((await run<Added>(add, callerOf(ids.fresh, 'partner-owner'), { kind: 'portal', host })).data?.addPartnerDomain.reason).toBe('DRIPFUNNEL_DOMAIN')
     expect((await run<Added>(add, owner, { kind: 'email', host: 'mail.dripfunnel-mail.com' })).data?.addPartnerDomain.reason).toBe('DRIPFUNNEL_DOMAIN')
     expect((await run<Added>(add, owner, { kind: 'portal', host: 'store.dripfunnel.net' })).data?.addPartnerDomain.reason).toBe('DRIPFUNNEL_DOMAIN')
-    expect((await run<Added>(add, callerOf(house, 'partner-support'), { kind: 'portal', host: 'store.dripfunnel.ai' })).code).toBe('FORBIDDEN')
+    expect((await run<Added>(add, owner, { kind: 'portal', host: 'store.dripfunnel.ai' })).data?.addPartnerDomain.reason).toBe('DRIPFUNNEL_DOMAIN')
+    expect((await run<Added>(add, callerOf(house, 'partner-support'), { kind: 'portal', host: 'store.shopevy.com' })).code).toBe('FORBIDDEN')
     expect((await run<Added>(add, owner, { kind: 'portal', host: 'store.edge.example' })).data?.addPartnerDomain.reason).toBe('DRIPFUNNEL_DOMAIN')
-    for (const host of ['dripfunnel.ai', 'admin.dripfunnel.ai', 'platform.dripfunnel.ai', 'hooks.dripfunnel.ai']) {
+    for (const host of ['shopevy.com', 'www.shopevy.com', 'admin.shopevy.com', 'platform.shopevy.com', 'hooks.shopevy.com']) {
       expect((await run<Added>(add, owner, { kind: 'portal', host })).data?.addPartnerDomain.reason).toBe('DRIPFUNNEL_DOMAIN')
     }
+    expect((await run<Added>(add, owner, { kind: 'portal', host: 'store-dev.shopevy.com' })).data?.addPartnerDomain.reason).toBe('DEV_NAME_RESERVED')
     // Another file seeds the house partner's portal row; lift it with its records so the slot is free, then put it back.
     const records = await db.sql`delete from partner_domain_record where partner_id = ${house} returning *`
     const [seeded] = await db.sql`delete from partner_domain where partner_id = ${house} and kind = 'portal' returning *`
     try {
-      const added = (await run<Added>(add, owner, { kind: 'portal', host: 'store.dripfunnel.ai' })).data?.addPartnerDomain
+      const added = (await run<Added>(add, owner, { kind: 'portal', host: 'store.shopevy.com' })).data?.addPartnerDomain
       expect(added).toMatchObject({ ok: true })
       await db.sql`delete from partner_domain_record where domain_id = ${added?.id ?? ''}`
       await db.sql`delete from partner_domain where id = ${added?.id ?? ''}`
@@ -441,6 +453,37 @@ describe('the portal host and Cloudflare for SaaS', () => {
     }
     await recheck(id, lookupFor(), racing)
     expect(removed).toEqual(['store.racing.example'])
+  })
+
+  it('keeps a portal live whether DNS names the stored target or the current zone’s, and nothing else (#2140)', async () => {
+    const id = await addPortal('store.moving.example')
+    const current = edgeTargets('new.example').portal
+    const pointing = (target: string): DnsLookup => ({ resolve: async (host, type) => (host.startsWith('_shopevy.') ? lookupFor().resolve(host, type, new AbortController().signal) : [target]) })
+    const live = cloudflareWith(async () => hostnameOf('active', 'active'))
+    const moved = (lookup: DnsLookup) => domainRecheckDeliverer(db.sql, lookup, () => now, live, 'new.example').deliver({ payload: { partnerId: ids.proxied, domainId: id } } as never, new AbortController().signal)
+    await moved(pointing(edgeTargets(edgeZone).portal))
+    expect(await statusOf(id)).toBe('live')
+    await moved(pointing(current))
+    expect(await statusOf(id)).toBe('live')
+    await moved(pointing('portal.edge.elsewhere.example'))
+    expect(await statusOf(id)).toBe('broken')
+    await run(`mutation { removePartnerDomain(kind: "portal") { ok } }`, owner(), {})
+  })
+
+  it('keeps the house partner’s portal on the edge zone live with no lookup and no custom hostname (#2140)', async () => {
+    const house = (await db.sql<{ id: string }[]>`select id from partner where is_house`)[0]?.id ?? ''
+    const [before] = await db.sql<{ id: string; host: string; status: string }[]>`select id, host, status from partner_domain where partner_id = ${house} and kind = 'portal'`
+    const id = before?.id ?? (await db.sql<{ id: string }[]>`insert into partner_domain (partner_id, kind, host, status, record_type, expected) values (${house}, 'portal', 'mystore.shopevy.com', 'live', 'CNAME', 'portal.edge.dripfunnel.ai') returning id`)[0]?.id ?? ''
+    await db.sql`update partner_domain set host = 'mystore.shopevy.com', status = 'live' where id = ${id}`
+    try {
+      const counting = cloudflareWith(async () => hostnameOf('pending', 'initializing'))
+      const noDns: DnsLookup = { resolve: async () => { throw new Error('asked DNS') } }
+      await domainRecheckDeliverer(db.sql, noDns, () => now, counting, 'shopevy.com').deliver({ payload: { partnerId: house, domainId: id } } as never, new AbortController().signal)
+      expect([await statusOf(id), counting.ensured]).toEqual(['live', 0])
+    } finally {
+      if (before) await db.sql`update partner_domain set host = ${before.host}, status = ${before.status} where id = ${id}`
+      else await db.sql`delete from partner_domain where id = ${id}`
+    }
   })
 
   it('removes a removed host from Cloudflare and leaves one a partner has claimed since', async () => {

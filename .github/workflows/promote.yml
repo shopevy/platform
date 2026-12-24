@@ -168,10 +168,13 @@ jobs:
       - name: Health-check prod after promotion
         env:
           VERSION_ID: ${{ steps.container.outputs.version-id }}
+          # The partner console, not the admin one, which sits behind Cloudflare Access (§2); set to platform.shopevy.com
+          # at #2140's switch (docs/setup/prod.md §3.10 step 3).
+          PLATFORM_HOST: ${{ vars.PROD_PLATFORM_HOST || 'platform.dripfunnel.ai' }}
         run: |
-          # platform.dripfunnel.ai, not admin.dripfunnel.ai: admin sits behind Cloudflare Access (§2).
+          [[ "$PLATFORM_HOST" =~ ^[a-z0-9.-]+$ ]] || { echo "PROD_PLATFORM_HOST is not a hostname." >&2; exit 1; }
           for i in $(seq 1 10); do
-            body=$(curl -sf "https://platform.dripfunnel.ai/api/health" || echo '')
+            body=$(curl -sf "https://$PLATFORM_HOST/api/health" || echo '')
             if [ -n "$body" ] && echo "$body" | jq -e --arg v "$VERSION_ID" '.ok == true and .version == $v' > /dev/null 2>&1; then
               echo "Healthy on version $VERSION_ID (attempt $i)."
               exit 0

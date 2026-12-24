@@ -7,7 +7,8 @@
     "build": "wrangler deploy --dry-run --outdir dist",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "triggers:prod": "node scripts/prod-routes-guard.mjs && wrangler triggers deploy --env prod"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260926.1",
