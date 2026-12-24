@@ -11,7 +11,7 @@ It is deployed on every push and deleted when the branch goes. The workflow is
 [`.github/workflows/feature-env.yml`](../../.github/workflows/feature-env.yml). The tooling is in
 [`apps/api/scripts/feature-env/`](../../apps/api/scripts/feature-env/).
 
-Last updated: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`). Before: 2026-10-31 (#1071: the default branch is frozen, kept for feature environments). Before: 2026-09-29.
+Last updated: 2026-12-24 (#2148: no Cloudflare Access gate on dev or feature console hosts). Before: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`). Before: 2026-10-31 (#1071: the default branch is frozen, kept for feature environments). Before: 2026-09-29.
 
 ---
 
@@ -24,7 +24,7 @@ Last updated: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.
 | **A separate Neon project (`dripfunnel-dev`)**; each environment is a branch of its default branch (`production`), which holds seeded dummy data. It held the dev database until 2026-10-31 and is kept, frozen at that day's data, as every feature environment's starting copy (#1071) | Branching production; an empty database each time | No real personal data ever reaches a feature environment. A key scoped to that project can't reach production |
 | **Same shape as production**: three Cloudflare Pages projects for the SPAs, and one Worker serving `/api/*` on each SPA's hostname plus the hooks host | One Worker serving the SPAs as static assets | Feature environments exercise the production setup. This includes the unverified "Worker route on a Pages custom hostname" check in [../ARCHITECTURE.md](../ARCHITECTURE.md) §2, which the first deploy answers |
 | **Flat hostnames on a dev domain**: `<slug>-store.shopevy.com` and so on | Nested names (`admin.<slug>.dev…`); the production domain | Cloudflare's free certificate covers one level below the zone. Test cookies, email and search engines stay off the production domain |
-| **Cloudflare Access** in front of every feature hostname, for anyone `@softobotics.com` | Open links | Unfinished work and test data stay private |
+| **No Cloudflare Access** in front of feature or dev hostnames; each console's own sign-in is the gate (decided 2026-12-24, Kshitij, #2148) | Access for anyone `@softobotics.com` (until 2026-12-24) | Partners and other testers outside Softobotics reach the consoles directly. The accepted cost: anyone with a link reaches the sign-in pages and the public storefront data, so feature and dev data stay seeded dummy data only |
 | **Deleted when the branch is deleted, and after 14 days without a commit** | Deleting manually only | Forgotten branches don't use up Neon branches, Hyperdrive slots and Pages domains. Pushing again recreates the environment from the seed |
 | **Outside services use shared test accounts** (Stripe test mode, the SES sandbox, Razorpay test, a separate `dripfunnel-dev` GitHub org for storefront repos). Each environment tags what it creates with its slug | Fakes in feature environments | Real integration problems show up before staging. Applies as each integration is built; none exists yet |
 
@@ -98,19 +98,7 @@ removal starts only once this workflow is merged to `main`.
 
    Add more permissions as resources are added (Queues Edit, Workers R2 Storage Edit,
    Workers KV Storage Edit).
-3. **Cloudflare Access** (Zero Trust on the Shopevy account; login method: one-time PIN):
-   1. Self-hosted application on **`*-admin.shopevy.com`**, **`*-platform.shopevy.com`** and **`*-store.shopevy.com`**
-      (plus dev's `admin-dev`, `platform-dev`, `store-dev`), never `*.shopevy.com`, which would also lock
-      the production `www` and `mystore` hosts, with an **Allow** policy for emails
-      ending in `@softobotics.com`.
-   2. Self-hosted application **`*-hooks.shopevy.com`**, with dev's **`hooks-dev.shopevy.com`** as a
-      second domain (the wildcard doesn't match it), and a **Bypass** policy for
-      everyone, so providers' test webhooks get through. The webhooks verify their own
-      signatures.
-   3. After the first deploy, turn on **Access for preview deployments** in each of the three
-      `dripfunnel-feature-*` Pages projects. Otherwise the `*.pages.dev` branch aliases stay
-      public.
-4. **Neon.**
+3. **Neon.**
    1. Create a project `dripfunnel-dev`, on **Postgres 18.x** (confirmed 2026-09-30). Every
       branch of this project — feature and the CI test branch — inherits the
       project's major, so this is the version `REQUIRED_POSTGRES_MAJOR`
@@ -121,7 +109,7 @@ removal starts only once this workflow is merged to `main`.
       Since 2026-10-31 the dev database is on PlanetScale (#1071): the default branch is no longer
       written to, and is kept because feature environments branch from it. Never delete it.
    3. Create a **project-scoped** API key.
-5. **GitHub environment `feature`** in `dripfunnel/platform`:
+4. **GitHub environment `feature`** in `dripfunnel/platform`:
    - Deployment branches: `main` (for delete and nightly runs) and the pattern
      `#*/feature/*`.
    - Secrets: `CLOUDFLARE_API_TOKEN`, `NEON_API_KEY`.

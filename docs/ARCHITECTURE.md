@@ -7,7 +7,7 @@ decisions in §1 and are being brought in line.
 
 **Status: skeleton.** The layout below exists and passes every gate; no features yet.
 
-Last updated: 2026-12-23 (#2139: dev's shops on `*-dev.my-store.one`, §2). Before: 2026-12-23 (#2107: the dev database on Softobotics' own server dbpg01, through a Cloudflare Tunnel behind Access, §1, §2, §6, §7). Before: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-12-11 (#1986: the one third-party script exception in the SPAs, loading before consent outside India, §1). Before: 2026-11-19 (#1561: the file fetch names itself with a User-Agent, and locally an import reads a `.localhost` shop-asset photo link from the local Worker, §7). Before: 2026-11-17 (#1292: a storefront's `/shop-api/*` and the Delivery API reach the API's placed default `fetch`, §2, §6). Before: 2026-11-13 (a studio sample site's pictures fetched under §7's rules). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`). Before: 2026-11-01 (#1107: the API Worker placed next to the database, partner portal hosts through the default fetch, §1, §2, §6). Before: 2026-11-01 (#1086: the production database on PlanetScale, §1, §2, §6). Before: 2026-10-31 (promote.yml starts the promoted core's rollout, §6). Before: 2026-10-31 (#1071: the dev database on PlanetScale, §1, §2, §6). Before: 2026-10-23 (#839: the Delivery API built, answering only on a store's free address through `StorefrontEdge`, §1, §2). Before: 2026-10-22 (with Gaurav: the shop and delivery apps, one build per store, and the Delivery API on `{slug}.<SHOP_DOMAIN>`, §1–§3, proposed: api/DELIVERY.md, mobile-app/README.md). Before: 2026-10-18 (#790: the one secret a store repo reads is the org's `GHCR_PULL_TOKEN`, for the build image's pull). Before: 2026-10-15 (#744, #745: every store's free addresses on `SHOP_DOMAIN`, `{slug}.` live and
+Last updated: 2026-12-24 (#2148: no Cloudflare Access gate on dev or feature console hosts). Before: 2026-12-23 (#2139: dev's shops on `*-dev.my-store.one`, §2). Before: 2026-12-23 (#2107: the dev database on Softobotics' own server dbpg01, through a Cloudflare Tunnel behind Access, §1, §2, §6, §7). Before: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-12-11 (#1986: the one third-party script exception in the SPAs, loading before consent outside India, §1). Before: 2026-11-19 (#1561: the file fetch names itself with a User-Agent, and locally an import reads a `.localhost` shop-asset photo link from the local Worker, §7). Before: 2026-11-17 (#1292: a storefront's `/shop-api/*` and the Delivery API reach the API's placed default `fetch`, §2, §6). Before: 2026-11-13 (a studio sample site's pictures fetched under §7's rules). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`). Before: 2026-11-01 (#1107: the API Worker placed next to the database, partner portal hosts through the default fetch, §1, §2, §6). Before: 2026-11-01 (#1086: the production database on PlanetScale, §1, §2, §6). Before: 2026-10-31 (promote.yml starts the promoted core's rollout, §6). Before: 2026-10-31 (#1071: the dev database on PlanetScale, §1, §2, §6). Before: 2026-10-23 (#839: the Delivery API built, answering only on a store's free address through `StorefrontEdge`, §1, §2). Before: 2026-10-22 (with Gaurav: the shop and delivery apps, one build per store, and the Delivery API on `{slug}.<SHOP_DOMAIN>`, §1–§3, proposed: api/DELIVERY.md, mobile-app/README.md). Before: 2026-10-18 (#790: the one secret a store repo reads is the org's `GHCR_PULL_TOKEN`, for the build image's pull). Before: 2026-10-15 (#744, #745: every store's free addresses on `SHOP_DOMAIN`, `{slug}.` live and
 `{slug}-preview.` preview, §1 and §8; no per-store Cloudflare hostnames). Before: 2026-10-14 (#733: Workers logs only, no traces, §7). Before: 2026-10-13 (#637: the portal host lookup kept 60 s in the cache, §2). Before: 2026-10-12 (#496: the merchant mobile app's project, §1–§3). Before: 2026-10-11 (#317: store-proxy's `StorefrontEdge` entrypoint; before it #518: the Shop API answers on preview
 hosts by preview key). Before:
 2026-10-09 (with Gaurav: storefront builds in each store's public repo on GitHub
@@ -232,8 +232,8 @@ outbox rows ─▶ Queues ───────────▶ ┘   shop · hoo
 - **Pull requests and other branches**: the gates only; Turborepo builds and tests only what
   changed.
 - **Feature branches**: every push deploys the branch's complete environment (Worker, three
-  SPAs, Neon branch with migrations applied, `<slug>-*.shopevy.com` hostnames behind
-  Cloudflare Access). It is removed when the branch is deleted or after 14 days without a
+  SPAs, Neon branch with migrations applied, `<slug>-*.shopevy.com` hostnames, with no
+  Cloudflare Access in front). It is removed when the branch is deleted or after 14 days without a
   commit ([code/FEATURE-ENVIRONMENTS.md](code/FEATURE-ENVIRONMENTS.md)).
 - **Dev**: one long-lived environment, redeployed on every push to `dev`, so both tracks
   see their work running against a real database instead of only locally. Same shape as
@@ -244,13 +244,10 @@ outbox rows ─▶ Queues ───────────▶ ┘   shop · hoo
   `hooks-dev.shopevy.com` (decided 2026-10-01; moved from `dripfunnel.ai` to `actuateminds.com` 2026-10-26, to `dripfunnel.dev` 2026-11-12, #1441, then to `shopevy.com` 2026-12-21, #2107): dev runs on
   the "Shopevy" Cloudflare account, the same account as production, on `shopevy.com`; production's own hosts are on `dripfunnel.ai`.
   `www.shopevy.com` (the public site) and `mystore.shopevy.com` (a production portal host) are on that same zone, so dev's hosts end in `-dev`
-  and Access names dev's and feature hosts, never `*.shopevy.com`: it allows `@softobotics.com`
-  on `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com`,
-  and `hooks-dev` is named in the hooks Bypass beside `*-hooks.shopevy.com`, so providers' test webhooks
-  reach it; webhooks verify their own signatures. `hooks-dev.shopevy.com`'s DNS record and
+  and no Cloudflare Access gates dev's or feature console and hooks hosts (decided 2026-12-24, #2148; the database tunnel keeps its own): each console's own
+  sign-in is the gate, and webhooks verify their own signatures. `hooks-dev.shopevy.com`'s DNS record and
   certificate are provisioned by its `custom_domain: true` route in `wrangler.jsonc`
-  (`env.dev`), not by Access; the dashboard Access applications are what must gate the other
-  three. Dashboard state that does not yet match this rule is tracked on #106, not here. A
+  (`env.dev`). A
   feature slug
   always begins with its issue number, so dev's `admin-dev`, `platform-dev`, `store-dev` and `hooks-dev` can never collide with one
   ([code/FEATURE-ENVIRONMENTS.md](code/FEATURE-ENVIRONMENTS.md)). Seeded once on first
