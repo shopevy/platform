@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import type { LinkSigner } from '#auth/signedLink'
 import { isUuid } from '#core/ids'
@@ -73,7 +74,7 @@ export interface OrderInvoice {
 }
 
 /** The portal's order page (#1951): the same file the shopper opens, on the shop's host; null to a supplier or for none. */
-export const readOrderInvoice = async (deps: { sql: postgres.Sql; signer: LinkSigner; shopDomain: string | null; now: () => Date }, context: TenantContext, orderId: string): Promise<OrderInvoice | null> => {
+export const readOrderInvoice = async (deps: { sql: postgres.Sql; signer: LinkSigner; shopDomain: ShopDomain | null; now: () => Date }, context: TenantContext, orderId: string): Promise<OrderInvoice | null> => {
   if (context.sellerScope.kind === 'seller' || !isUuid(orderId)) return null
   const invoice = await withScope(deps.sql, context, (tx) => selectOrderInvoice(tx, context.storeId, orderId))
   if (!invoice) return null

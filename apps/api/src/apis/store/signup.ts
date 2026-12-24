@@ -1,3 +1,4 @@
+import type { ShopDomain } from '#core/shopHosts'
 import { z } from 'zod'
 import type { RequestFacts } from '#auth/activity'
 import { hashPassword, minPasswordLength } from '#auth/password'
@@ -119,6 +120,9 @@ export const openGoogleSignup = async (deps: StoreAuthDeps, google: { name: stri
   return open ? { ok: false, code: open } : { ok: true, token }
 }
 
+/** What step 3 shows a store's address with: `{web address}{shopLabelSuffix}.{shopDomain}` (core/shopHosts.ts). */
+export const shopAddressFields = (shops: ShopDomain | null) => ({ shopDomain: shops?.domain ?? null, shopLabelSuffix: shops?.suffix || null })
+
 /** Where a sign-up stands, for a portal coming back from Google: the step, who it is for, and what step 3 offers. */
 export const resumeSignup = async (request: Request, deps: StoreAuthDeps, cookie: string | null): Promise<Response> => {
   const outcome = await withSignup(deps, cookie, ['email', 'store', 'phone'], async (tx, s) => ({
@@ -126,7 +130,7 @@ export const resumeSignup = async (request: Request, deps: StoreAuthDeps, cookie
     name: s.name,
     email: s.email,
     ...(await countryChoice(tx, deps.partnerId, request)),
-    shopDomain: deps.shopDomain ?? null,
+    ...shopAddressFields(deps.shopDomain ?? null),
     codeChannels: await deps.codeChannels.forPartner(tx, deps.partnerId, null),
   }))
   return answer(outcome, isRefusal(outcome) ? {} : outcome)
@@ -167,7 +171,7 @@ export const verifySignupEmail = async (request: Request, deps: StoreAuthDeps, c
     const wrong = input ? await checkCode(tx, s, 'email', input.code, now, deps.codeCheck) : { code: 'WRONG_CODE' as const }
     if (wrong) return wrong
     await advanceSignup(tx, s.id, 'store')
-    return { ...(await countryChoice(tx, deps.partnerId, request)), shopDomain: deps.shopDomain ?? null }
+    return { ...(await countryChoice(tx, deps.partnerId, request)), ...shopAddressFields(deps.shopDomain ?? null) }
   })
   return answer(outcome, { step: 'store', ...(isRefusal(outcome) ? {} : outcome) })
 }

@@ -13,6 +13,10 @@ interface Env {
   OWN_ZONE: string
   PAGES_HOST: string
   SHOP_DOMAIN?: string | undefined
+  /** Ends every shop label on SHOP_DOMAIN, `-dev` on dev, so dev's shops share production's domain (#2139). */
+  SHOP_LABEL_SUFFIX?: string | undefined
+  /** `1`: every storefront answer asks search engines to stay away, so dev's test shops aren't listed (#2139). */
+  NOINDEX?: string | undefined
   PREVIEW_SESSION_KEY?: string | undefined
 }
 
@@ -30,10 +34,11 @@ const portal = (request: Request, url: URL, env: Env): Promise<Response> => {
   return fetch(new Request(url, request))
 }
 
-/** `{slug}-preview.<SHOP_DOMAIN>`, one label deep; anything else under the domain is no preview. */
-export const previewKeyOf = (host: string, domain: string | undefined): string | null => {
-  if (!domain || !host.endsWith(`.${domain}`)) return null
-  const label = host.slice(0, -domain.length - 1)
+/** `{slug}-preview{suffix}.<SHOP_DOMAIN>`, one label deep; anything else under the domain is no preview. */
+export const previewKeyOf = (host: string, domain: string | undefined, suffix = ''): string | null => {
+  const tail = `${suffix}.${domain ?? ''}`
+  if (!domain || !host.endsWith(tail)) return null
+  const label = host.slice(0, -tail.length)
   if (!label.endsWith('-preview')) return null
   const slug = label.slice(0, -'-preview'.length)
   return slugPattern.test(slug) ? slug : null
@@ -47,8 +52,8 @@ export const loggedPath = (pathname: string): string => {
 }
 
 const serveStorefront = async (request: Request, url: URL, env: Env, deps: Deps): Promise<Response> => {
-  if (isDemoHost(url.hostname, env.SHOP_DOMAIN)) return serveDemo(request, url, deps)
-  const key = previewKeyOf(url.hostname, env.SHOP_DOMAIN)
+  if (isDemoHost(url.hostname, env.SHOP_DOMAIN, env.SHOP_LABEL_SUFFIX)) return serveDemo(request, url, deps)
+  const key = previewKeyOf(url.hostname, env.SHOP_DOMAIN, env.SHOP_LABEL_SUFFIX)
   if (key !== null) return servePreview(request, url, key, deps)
   const found = await lookupHost(url.hostname, deps)
   // Any other name under the shop domain is no store: the closed 404, never a partner's portal.
@@ -59,12 +64,19 @@ const serveStorefront = async (request: Request, url: URL, env: Env, deps: Deps)
   return serveLive(request, url, found, deps)
 }
 
+const noIndex = (response: Response): Response => {
+  const out = new Response(response.body, response)
+  out.headers.set('x-robots-tag', 'noindex, nofollow')
+  return out
+}
+
 export const route = async (request: Request, env: Env, deps: Deps | null): Promise<Response> => {
   const url = new URL(request.url)
   if (isOwnHost(url.hostname, env.OWN_ZONE)) return fetch(request)
   if (!deps) return portal(request, url, env)
   try {
-    return await serveStorefront(request, url, env, deps)
+    const response = await serveStorefront(request, url, env, deps)
+    return env.NOINDEX === '1' ? noIndex(response) : response
   } catch {
     // The API or R2 couldn't answer: nothing is cached from it, and the next request tries again.
     return new Response(null, { status: 503, headers: { 'retry-after': '5', 'cache-control': 'no-store' } })
@@ -83,6 +95,8 @@ const sessionsFor = (env: Env): Promise<SessionSeal> | null => {
 export const configProblem = (env: Env): string | null => {
   if (!domainPattern.test(env.OWN_ZONE)) return 'OWN_ZONE'
   if (env.SHOP_DOMAIN !== undefined && (!domainPattern.test(env.SHOP_DOMAIN) || isOwnHost(env.SHOP_DOMAIN, env.OWN_ZONE))) return 'SHOP_DOMAIN'
+  if (env.SHOP_LABEL_SUFFIX !== undefined && !/^-[a-z0-9]+$/.test(env.SHOP_LABEL_SUFFIX)) return 'SHOP_LABEL_SUFFIX'
+  if (env.NOINDEX !== undefined && env.NOINDEX !== '1') return 'NOINDEX'
   if (env.PREVIEW_SESSION_KEY !== undefined && !/^[A-Za-z0-9+/]{43}=$/.test(env.PREVIEW_SESSION_KEY)) return 'PREVIEW_SESSION_KEY'
   if ((env.EDGE === undefined) !== (env.SITES === undefined)) return 'EDGE'
   return null

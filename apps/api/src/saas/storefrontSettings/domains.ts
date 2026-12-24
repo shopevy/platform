@@ -1,3 +1,4 @@
+import { isUnderShopDomain, shopHost, type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
 import { parseHostname } from '#core/hostname'
@@ -60,7 +61,7 @@ export interface StoreDomainsDeps {
   /** `*.localhost` names are accepted where the local DNS stand-in answers them (DNS_LOCAL). */
   localHosts: boolean
   /** The domain of every store's free address, `{slug}.<SHOP_DOMAIN>`; null where none is set. */
-  shopDomain: string | null
+  shopDomain: ShopDomain | null
   now: () => Date
 }
 
@@ -119,11 +120,11 @@ export const createStoreDomainsService = ({ sql, context, actor, activity, facts
     }
   }
 
-  /** `{slug}.<SHOP_DOMAIN>`, the store's free address. */
+  /** The store's free address (core/shopHosts.ts). */
   const freeHost = async (): Promise<string | null> => {
     if (!shopDomain) return null
     const slug = await withScope(sql, context, (tx) => selectStoreSlug(tx, storeId))
-    return slug ? `${slug}.${shopDomain}` : null
+    return slug ? shopHost(shopDomain, slug) : null
   }
 
   const domains = async (): Promise<DomainsView> => {
@@ -138,7 +139,7 @@ export const createStoreDomainsService = ({ sql, context, actor, activity, facts
     const typed = parseHostname(raw.trim().replace(/^https?:\/\//i, '').replace(/[/?#].*$/, ''), { localhost: localHosts })
     if (!typed.ok || typed.wildcard) return Promise.resolve({ ok: false, reason: 'INVALID_HOSTNAME' })
     const host = typed.host
-    if (isDripfunnelHost(host, edgeZone) || (shopDomain !== null && (host === shopDomain || host.endsWith(`.${shopDomain}`)))) return Promise.resolve({ ok: false, reason: 'DRIPFUNNEL_DOMAIN' })
+    if (isDripfunnelHost(host, edgeZone) || (shopDomain !== null && (host === shopDomain.domain || isUnderShopDomain(host, shopDomain)))) return Promise.resolve({ ok: false, reason: 'DRIPFUNNEL_DOMAIN' })
     // An apex can't take a CNAME and there is no fixed address to give yet (SAAS §8 "Verify before building: Apex").
     if (isBareDomain(host)) return Promise.resolve({ ok: false, reason: 'APEX_NOT_AVAILABLE', suggested: `www.${host}` })
     return run(async (tx) => {

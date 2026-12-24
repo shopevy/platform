@@ -1,3 +1,4 @@
+import { shopDomainOf, type ShopDomain } from '#core/shopHosts'
 import { deliveryOfferDeliverer } from '#jobs/queues/deliverers/deliveryOffer'
 import { sweepDispatch, offerKind, etaKind } from '#engine/modules/ownDelivery/index'
 import type postgres from 'postgres'
@@ -391,11 +392,11 @@ const deliverersFor = (sql: postgres.Sql, config: Config, assets: R2Bucket | nul
   return {
     [collectionsRecomputeKind]: collectionsRecomputeDeliverer(sql),
     ...(assets ? { [uploadDeleteKind]: uploadDeleteDeliverer(sql, assets) } : {}),
-    ...(ses ? { email: emailDeliverer(sql, ses.api, { hosts: { adminHost: config.ADMIN_HOST, platformHost: config.PLATFORM_HOST, shopDomain: config.SHOP_DOMAIN ?? null, downloadLinks, invoiceLinks: assets ? downloadLinks : null }, senderDomain: ses.senderDomain, suppressionKey: ses.suppressionKey }) } : {}),
+    ...(ses ? { email: emailDeliverer(sql, ses.api, { hosts: { adminHost: config.ADMIN_HOST, platformHost: config.PLATFORM_HOST, shopDomain: shopDomainOf(config), downloadLinks, invoiceLinks: assets ? downloadLinks : null }, senderDomain: ses.senderDomain, suppressionKey: ses.suppressionKey }) } : {}),
     // A cart reminder is decided as email is sent, so it waits with it until SES is configured.
     ...(ses ? { [cartRemindKind]: cartRemindDeliverer(sql, ses.suppressionKey, whatsapp?.accounts ?? null) } : {}),
     ...(ses ? { [wishlistRemindKind]: wishlistRemindDeliverer(sql, ses.suppressionKey) } : {}),
-    ...(whatsapp && ses ? { [whatsappKind]: whatsappDeliverer(sql, whatsapp.accounts, whatsapp.sender, ses.suppressionKey, config.SHOP_DOMAIN ?? null) } : {}),
+    ...(whatsapp && ses ? { [whatsappKind]: whatsappDeliverer(sql, whatsapp.accounts, whatsapp.sender, ses.suppressionKey, shopDomainOf(config)) } : {}),
     ...(sms ? { [smsKind]: smsDeliverer(sql, sms.accounts, sms.senders) } : {}),
     ...(push ? { [pushKind]: pushDeliverer(sql, push), [pushReceiptsKind]: pushReceiptsDeliverer(sql, push) } : {}),
     'domain.recheck': domainRecheckDeliverer(sql, lookup, () => new Date(), cloudflare),
@@ -406,7 +407,7 @@ const deliverersFor = (sql: postgres.Sql, config: Config, assets: R2Bucket | nul
     'export.activity': activityExportDeliverer(sql),
     'export.report': reportExportDeliverer(sql),
     'export.stores': storesExportDeliverer(sql),
-    'export.catalog': catalogExportDeliverer(sql, undefined, config.SHOP_DOMAIN ?? null),
+    'export.catalog': catalogExportDeliverer(sql, undefined, shopDomainOf(config)),
     [offerKind]: deliveryOfferDeliverer(sql, activityLog),
     [etaKind]: deliveryEtaDeliverer(sql, routesFor(config)),
     [courierTrackKind]: courierTrackDeliverer(sql, couriersOf(sql, config, secrets), activityLog),
@@ -434,7 +435,7 @@ const deliverersFor = (sql: postgres.Sql, config: Config, assets: R2Bucket | nul
           [storefrontUpgradePushKind]: storefrontUpgradePushDeliverer(sql, publishing.repos, publishing.drafts),
           [storefrontRepoPushKind]: storefrontRepoPushDeliverer(sql, publishing.repos),
           ...(publishing.upgrade ? { [storefrontUpgradeKind]: storefrontUpgradeDeliverer(publishing.upgrade) } : {}),
-          [storefrontIndexNowKind]: indexNowDeliverer(sql, publishing.sites, indexNowClient(), config.SHOP_DOMAIN ?? null),
+          [storefrontIndexNowKind]: indexNowDeliverer(sql, publishing.sites, indexNowClient(), shopDomainOf(config)),
         }
       : {}),
     ...(config.CF_CACHE_PURGE_TOKEN && config.CF_SAAS_ZONE_ID ? { [cachePurgeKind]: cachePurgeDeliverer(cachePurgeClient({ token: config.CF_CACHE_PURGE_TOKEN, zoneId: config.CF_SAAS_ZONE_ID })) } : {}),
@@ -555,7 +556,7 @@ const handleAdmin = async (
       partners: caller
         ? createPartnersService({ sql, staff: caller.staff, reauthFresh: caller.reauthFresh, facts: factsOf(request), activity: activityLog, isAssigned: assigned, platformHost: config.PLATFORM_HOST, localHosts: config.DNS_LOCAL === '1', now: () => new Date() })
         : null,
-      stores: caller ? createStoresService({ sql, staff: caller.staff, facts: factsOf(request), activity: activityLog, isAssigned: assigned, shopDomain: config.SHOP_DOMAIN ?? null, stripe: stripeFor(config), now: () => new Date() }) : null,
+      stores: caller ? createStoresService({ sql, staff: caller.staff, facts: factsOf(request), activity: activityLog, isAssigned: assigned, shopDomain: shopDomainOf(config), stripe: stripeFor(config), now: () => new Date() }) : null,
       provisioning: caller ? createProvisioningService({ sql, staff: caller.staff, facts: factsOf(request), activity: activityLog, now: () => new Date() }) : null,
       staffSessions: caller
         ? createStaffSessionsService({ sql, staff: caller.staff, facts: factsOf(request), activity: activityLog, reauthFresh: caller.reauthFresh, platformHost: config.PLATFORM_HOST, now: () => new Date() })
@@ -567,7 +568,7 @@ const handleAdmin = async (
       storeCategories: caller
         ? createStoreCategoryAdminService({ sql, staff: caller.staff, facts: factsOf(request), activity: activityLog, now: () => new Date(), photos: { assets: env.ASSETS ?? null, lookup: lookupFor(sql, config) } })
         : null,
-      templates: caller ? createTemplateAdminService({ sql, staff: caller.staff, activity: activityLog, facts: factsOf(request), shopDomain: config.SHOP_DOMAIN ?? null, now: () => new Date() }) : null,
+      templates: caller ? createTemplateAdminService({ sql, staff: caller.staff, activity: activityLog, facts: factsOf(request), shopDomain: shopDomainOf(config), now: () => new Date() }) : null,
       dashboard: caller ? createDashboardService({ sql, staff: caller.staff, now: () => new Date() }) : null,
       messaging: caller
         ? createPlatformMessagingService({
@@ -650,9 +651,10 @@ const previewLinksFor = (config: Config): Promise<PreviewLinks> | null => {
   return previewKey.links
 }
 /** "Open preview" needs both the preview domain and the link's key (storefront PREVIEW.md §5 step 1, §8). */
-const previewFor = async (config: Config): Promise<{ domain: string; links: PreviewLinks } | null> => {
+const previewFor = async (config: Config): Promise<{ domain: ShopDomain; links: PreviewLinks } | null> => {
   const links = previewLinksFor(config)
-  return config.SHOP_DOMAIN && links ? { domain: config.SHOP_DOMAIN, links: await links } : null
+  const domain = shopDomainOf(config)
+  return domain && links ? { domain, links: await links } : null
 }
 
 let linkKey: { key: string; signer: Promise<LinkSigner> } | undefined
@@ -713,7 +715,7 @@ const handlePlatform = async (request: Request, url: URL, config: Config, env: E
   return withConnection(hyperdrive, ctx, async (sql) => {
     const caller = await resolvePartner(sql, request, new Date(), activityLog)
     const stripe = stripeFor(config)
-    return servers.platform.fetch(request, platformContextFor(caller, { sql, facts: factsOf(request), activity: activityLog, secrets, sessionId: readCookie(cookies, partnerCookieName), stripe, billingStripe: stripe, stripePublishableKey: config.STRIPE_PUBLISHABLE_KEY ?? null, edgeZone: config.EDGE_ZONE, senderDomain: emailFor(config)?.senderDomain ?? null, shopDomain: config.SHOP_DOMAIN ?? null, localHosts: config.DNS_LOCAL === '1', aiOauth: aiOauthFor(sql, secrets, config), ...(config.SMS_LOCAL === '1' ? { checkSms: localSmsCheck, checkWhatsApp: localWhatsAppCheck } : {}), checkMaps: mapsCheckFor(config), ourSms: ourSmsOf(config, secrets), ourWhatsApp: ourWhatsAppOf(config, secrets), hooksHost: config.HOOKS_HOST, now: () => new Date() }))
+    return servers.platform.fetch(request, platformContextFor(caller, { sql, facts: factsOf(request), activity: activityLog, secrets, sessionId: readCookie(cookies, partnerCookieName), stripe, billingStripe: stripe, stripePublishableKey: config.STRIPE_PUBLISHABLE_KEY ?? null, edgeZone: config.EDGE_ZONE, senderDomain: emailFor(config)?.senderDomain ?? null, shopDomain: shopDomainOf(config), localHosts: config.DNS_LOCAL === '1', aiOauth: aiOauthFor(sql, secrets, config), ...(config.SMS_LOCAL === '1' ? { checkSms: localSmsCheck, checkWhatsApp: localWhatsAppCheck } : {}), checkMaps: mapsCheckFor(config), ourSms: ourSmsOf(config, secrets), ourWhatsApp: ourWhatsAppOf(config, secrets), hooksHost: config.HOOKS_HOST, now: () => new Date() }))
   })
 }
 
@@ -754,12 +756,12 @@ const handleStore = async (request: Request, url: URL, config: Config, env: Env,
     if (isStoreGooglePath(url.pathname)) {
       const limiter = env.SIGN_IN_RATE_LIMITER
       if (!limiter) return misconfigured('SIGN_IN_RATE_LIMITER')
-      return handleStoreGoogle(request, { sql, activity: activityLog, partnerId, host: url.host, shopDomain: config.SHOP_DOMAIN ?? null, secrets, now: () => new Date(), allowAttempt: async (key) => (await limiter.limit({ key })).success, codeCheck: config.CODE_CHECK, codeChannels: codeChannelsOf(config, secrets), google: googleFor(config), local: config.GOOGLE_SIGN_IN_LOCAL === '1' })
+      return handleStoreGoogle(request, { sql, activity: activityLog, partnerId, host: url.host, shopDomain: shopDomainOf(config), secrets, now: () => new Date(), allowAttempt: async (key) => (await limiter.limit({ key })).success, codeCheck: config.CODE_CHECK, codeChannels: codeChannelsOf(config, secrets), google: googleFor(config), local: config.GOOGLE_SIGN_IN_LOCAL === '1' })
     }
     if (isStoreAuthPath(url.pathname)) {
       const limiter = env.SIGN_IN_RATE_LIMITER
       if (!limiter) return misconfigured('SIGN_IN_RATE_LIMITER')
-      return handleStoreAuth(request, { sql, activity: activityLog, partnerId, host: url.host, shopDomain: config.SHOP_DOMAIN ?? null, secrets, now: () => new Date(), allowAttempt: async (key) => (await limiter.limit({ key })).success, codeCheck: config.CODE_CHECK, codeChannels: codeChannelsOf(config, secrets) })
+      return handleStoreAuth(request, { sql, activity: activityLog, partnerId, host: url.host, shopDomain: shopDomainOf(config), secrets, now: () => new Date(), allowAttempt: async (key) => (await limiter.limit({ key })).success, codeCheck: config.CODE_CHECK, codeChannels: codeChannelsOf(config, secrets) })
     }
     const facts = factsOf(request)
     if (machineCredentialOf(request) !== null) {
@@ -943,7 +945,7 @@ const handleShop = async (request: Request, url: URL, config: Config, env: Env, 
   // Keyed per address, never pooled, as sign-in is; Cloudflare sets the header on all real traffic.
   if (!facts.ip || !(await limiter.limit({ key: `shop:${url.hostname}:${facts.ip}` })).success) return shopRefusal(429, 'RATE_LIMITED', 'Too many requests. Try again in a minute.')
   return withConnection(hyperdrive, ctx, async (sql) => {
-    const found = await resolveShopper(sql, request, url.hostname, config.SHOP_DOMAIN ?? null)
+    const found = await resolveShopper(sql, request, url.hostname, shopDomainOf(config))
     if (found.kind === 'key-mismatch') return shopRefusal(403, 'WRONG_STORE_KEY', 'This key is for another shop.')
     if (found.kind === 'unknown') return notFound()
     const shopSecrets = await (secretsFor(config) ?? null)
@@ -971,7 +973,7 @@ const handleDelivery = async (request: Request, url: URL, config: Config, env: E
   const sql = getClient(hyperdrive)
   const deferred: Promise<unknown>[] = []
   try {
-    const caller = await resolveRider(sql, request, url.hostname, config.SHOP_DOMAIN ?? null, new Date())
+    const caller = await resolveRider(sql, request, url.hostname, shopDomainOf(config), new Date())
     if (!caller) return notFound()
     const context: DeliveryContext = { sql, caller, activity: activityLog, facts, allowAttempt: async (key) => (env.SIGN_IN_RATE_LIMITER ? (await env.SIGN_IN_RATE_LIMITER.limit({ key })).success : false), codeCheck: config.CODE_CHECK, defer: (work) => deferred.push(work), files: env.ASSETS ?? null, secrets: await (secretsFor(config) ?? null), now: () => new Date() }
     if (url.pathname === riderAssetsPath) return await handleRiderAsset(request, context)
@@ -1020,7 +1022,7 @@ const studioPiecesFor = async (config: Config, env: Env, sql: postgres.Sql, secr
   studio: studioFor(env),
   design: designFor(config, env, sql, secrets),
   designRuns: designRunsFor(env),
-  domains: { edgeZone: config.EDGE_ZONE, localHosts: config.DNS_LOCAL === '1', shopDomain: config.SHOP_DOMAIN ?? null },
+  domains: { edgeZone: config.EDGE_ZONE, localHosts: config.DNS_LOCAL === '1', shopDomain: shopDomainOf(config) },
 })
 
 const designRunsFor = (env: Env): DesignRuns | null => {
@@ -1084,7 +1086,7 @@ const studioFrame = async (request: Request, config: Config, env: Env, ctx: Exec
   return withConnection(config.HYPERDRIVE, ctx, (sql) =>
     handleStudioFrame(request, {
       sql,
-      previewDomain: config.SHOP_DOMAIN ?? null,
+      previewDomain: shopDomainOf(config),
       studioFor: (storeId) => {
         const stub = studioForJob(namespace, storeId)
         return { check: (forStore, session) => stub.check(forStore, session), fetch: (r) => stub.fetch(r) }
@@ -1566,7 +1568,7 @@ export class StorefrontEdge extends WorkerEntrypoint<Env> {
 
   /** Thrown, never answered as unknown, when the database can't be asked: the edge then caches nothing. */
   liveHost(host: string): Promise<LiveHost> {
-    return edgeQuery(this.env, this.ctx, (sql, config) => lookupLiveHost(sql, host, { localhost: isLocalhost(config.HOOKS_HOST), shopDomain: config.SHOP_DOMAIN ?? null }))
+    return edgeQuery(this.env, this.ctx, (sql, config) => lookupLiveHost(sql, host, { localhost: isLocalhost(config.HOOKS_HOST), shopDomain: shopDomainOf(config) }))
   }
 
   /** The renamed addresses of the store its hostname named (storefront ARCHITECTURE §8), as one list the edge caches. */

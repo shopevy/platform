@@ -119,3 +119,18 @@ describe('the demo host', () => {
     expect(edge.calls.filter((c) => c === 'demoSite thread')).toHaveLength(2)
   })
 })
+
+describe('dev’s demo host (#2139)', () => {
+  const dev = { ...env, SHOP_LABEL_SUFFIX: '-dev', NOINDEX: '1' }
+  const devGet = (target: string) => route(new Request(target), dev, deps)
+
+  it('is demo-dev.<SHOP_DOMAIN>, asking search engines to stay away', async () => {
+    const response = await devGet('https://demo-dev.my-store.one/?theme=thread')
+    expect(await response.text()).toBe('<p>Thread</p>')
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+  })
+
+  it('is never production’s demo host', async () => {
+    expect((await devGet('https://demo.my-store.one/?theme=thread')).status).toBe(404)
+  })
+})

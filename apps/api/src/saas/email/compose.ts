@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import { merchantRoles, merchantRolePermissions } from '#auth/storePermissions'
 import { supportExtensionMs, supportSessionMs } from '#saas/support/index'
 import { dispatchNotice, dispatchRecipients } from '#db/scoped/dispatch'
@@ -44,7 +45,7 @@ import type { Brand, EmailContent } from './render'
 export interface EmailHosts {
   adminHost: string
   /** The domain of every store's free address (SHOP_DOMAIN); null where none is set. */
-  shopDomain: string | null
+  shopDomain: ShopDomain | null
   platformHost: string
   /** Signs a paid order's download links (auth/signedLink.ts); null where CREDENTIALS_KEK isn't set. */
   downloadLinks?: LinkSigner | null

@@ -69,7 +69,7 @@ afterAll(async () => {
 
 const contextOf = async (token: string | null): Promise<ShopContext> => {
   const headers: Record<string, string> = token ? { 'x-shop-cart': token } : {}
-  const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers }), host, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers }), host, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   return {
     sql: db.sql,

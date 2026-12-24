@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { logEvent } from '#core/log'
 import { SmsRefused } from '#core/sms'
@@ -43,7 +44,7 @@ const deliverCode = async (sql: postgres.Sql, accounts: PartnerWhatsAppAccounts,
 }
 
 /** `suppressionKey`: EMAIL_SUPPRESSION_KEY, for a reminder that falls back to email. */
-export const whatsappDeliverer = (sql: postgres.Sql, accounts: PartnerWhatsAppAccounts, sender: (account: PartnerWhatsAppAccount) => WhatsAppSender, suppressionKey: string, shopDomain: string | null, now: () => Date = () => new Date()): Deliverer => ({
+export const whatsappDeliverer = (sql: postgres.Sql, accounts: PartnerWhatsAppAccounts, sender: (account: PartnerWhatsAppAccount) => WhatsAppSender, suppressionKey: string, shopDomain: ShopDomain | null, now: () => Date = () => new Date()): Deliverer => ({
   // A code's number and digits leave the row once it is sent, dropped or dead; a reminder's row is kept as it was.
   redact: (payload) => {
     const reminder = whatsappPayloadSchema.safeParse(payload)

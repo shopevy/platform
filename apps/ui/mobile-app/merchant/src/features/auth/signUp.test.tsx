@@ -79,6 +79,12 @@ describe('the store step', () => {
     expect(hasText(renderer, t('auth.signUp.phoneTitle'))).toBe(true)
   })
 
+  it('shows dev’s address with its label suffix (#2139)', async () => {
+    const renderer = await open({ shopDomain: 'my-store.one', shopLabelSuffix: '-dev' })
+    await type(renderer, t('auth.signUp.storeName'), 'Juniper & Co.')
+    expect(hasText(renderer, t('auth.signUp.addressHelp', { address: 'juniper-co-dev.my-store.one' }))).toBe(true)
+  })
+
   it('creates the store here while WhatsApp is off, and opens the Owner’s session', async () => {
     mockNetwork.answer = () => made
     const renderer = await open({ channels: { whatsapp: false, sms: true } })

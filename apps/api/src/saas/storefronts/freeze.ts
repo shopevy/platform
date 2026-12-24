@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { withSystemScope, type ScopedSql } from '#db/scoped/index'
 import { markDispatched, selectAssetsBuild, selectBuildInput, selectSnapshotSource, unmarkDispatched } from '#db/scoped/publishing'
@@ -31,7 +32,7 @@ export interface FreezeDeps {
   /** The public asset host (LIVE-SHOP §2 `storefront-assets`), whose build folder the pages load their JS and CSS from. */
   assetOrigin: string | null
   /** The domain of every store's free address (SHOP_DOMAIN); without it a store has no address to build for. */
-  shopDomain: string | null
+  shopDomain: ShopDomain | null
   /** The hooks host, whose "Pin on map" frame the checkout and account pages may show (hooks/mapFrame.ts); null without a Maps key. */
   mapsFrameOrigin: string | null
   /** Starts the locked workflow (integrations/github `dispatchBuild`); false when GitHub has no such repo. */
@@ -57,7 +58,7 @@ const hex = (buffer: ArrayBuffer) => [...new Uint8Array(buffer)].map((b) => b.to
 const sha256 = async (bytes: ArrayBuffer) => hex(await crypto.subtle.digest('SHA-256', bytes))
 
 /** core's `catalogueSnapshotSchema` (storefront ARCHITECTURE §4.2, `./guard`): the store as the Shop API answers it. */
-const snapshotOf = async (tx: ScopedSql, storeId: string, assetsBuildId: string, origins: { asset: string | null; mapsFrame: string | null }, shopDomain: string | null, now: Date): Promise<unknown> => {
+const snapshotOf = async (tx: ScopedSql, storeId: string, assetsBuildId: string, origins: { asset: string | null; mapsFrame: string | null }, shopDomain: ShopDomain | null, now: Date): Promise<unknown> => {
   const assetOrigin = origins.asset
   const store = await selectShopStore(tx, storeId)
   const source = await selectSnapshotSource(tx, storeId, shopDomain)

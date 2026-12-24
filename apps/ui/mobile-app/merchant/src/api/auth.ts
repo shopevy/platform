@@ -47,6 +47,8 @@ const resumeAnswer = z.object({
   countries: z.array(countrySchema),
   suggestedCountry: z.string().nullable(),
   shopDomain: z.string().nullable(),
+  /** `-dev` on dev, whose shops share production's domain (#2139). */
+  shopLabelSuffix: z.string().nullable().optional(),
   codeChannels: codeChannelsSchema,
 })
 export type SignupStanding = z.infer<typeof resumeAnswer>

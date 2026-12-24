@@ -76,6 +76,12 @@ describe('parseConfig', () => {
     expect(parseConfig(hosts).SHOP_DOMAIN).toBeUndefined()
   })
 
+  it('takes SHOP_LABEL_SUFFIX as a hyphen and letters or digits (#2139)', () => {
+    expect(parseConfig({ ...hosts, SHOP_DOMAIN: 'my-store.one', SHOP_LABEL_SUFFIX: '-dev' }).SHOP_LABEL_SUFFIX).toBe('-dev')
+    expect(() => parseConfig({ ...hosts, SHOP_LABEL_SUFFIX: 'dev' })).toThrow(/SHOP_LABEL_SUFFIX/)
+    expect(() => parseConfig({ ...hosts, SHOP_LABEL_SUFFIX: '-dev.x' })).toThrow(/SHOP_LABEL_SUFFIX/)
+  })
+
   it('asks for the suppression key with the email stand-in, as SES does', () => {
     expect(() => parseConfig({ ...hosts, HOOKS_HOST: 'hooks.localhost', EMAIL_LOCAL: '1' })).toThrow(/EMAIL_LOCAL needs EMAIL_SUPPRESSION_KEY/)
   })

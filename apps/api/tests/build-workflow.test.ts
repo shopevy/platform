@@ -28,7 +28,7 @@ const deps = (): FreezeDeps => ({
   sql: db.sql,
   drafts: fakeSites(),
   assetOrigin: null,
-  shopDomain: 'shop.example',
+  shopDomain: { domain: 'shop.example', suffix: '' },
   mapsFrameOrigin: null,
   dispatch: async (repo) => (ran.push(workflowOf(repo)), true),
   workflowIntact: async (repo, known) => sameWorkflow(repos, repo, known, (await repos.head(repo)) ?? ''),

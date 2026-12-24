@@ -5,7 +5,7 @@ Who uses the platform, where each of them signs in, and which hostnames exist. *
 "brand" they mean a **partner**'s white-label identity, and where they say "DF Admin" they
 mean the admin console at `admin.dripfunnel.ai`.
 
-Last updated: 2026-12-23 (#2139: slugs ending in `-dev` reserved, §2). Before: 2026-12-07 (partners sign up themselves and go Live once the go-live checks pass, no approval, §3). Before: 2026-11-26 (#1732: the templates' demos on `demo.my-store.one`, and `demo` reserved, §2). Before: 2026-11-09 (#1344: staff impersonating keep the store's card and billing, never its payment gateways; support once allowed may set the store up, §4.1, §4.2). Before: 2026-11-08 (#1340: support makes changes without asking until the store's own domain connects, and never sees shoppers' details, §4.1). Before: 2026-11-06 (#1328: a partner support session lasts 90 minutes, extendable once by 30, §4.1). Before: 2026-11-05 (#1293: support may set up a new store before its Owner accepts, §4.1). Before: 2026-11-05 (#1289: a staff impersonation lasts 90 minutes, §4.2). Before: 2026-10-22 (riders, a sixth kind of user, §1, with Gaurav; api/DELIVERY.md). Before: 2026-10-15 (every store's free addresses on `my-store.one`: `{slug}.my-store.one` live,
+Last updated: 2026-12-23 (#2139: slugs ending in `-dev` reserved; dev's shops on `{slug}-dev.my-store.one`, §2). Before: 2026-12-07 (partners sign up themselves and go Live once the go-live checks pass, no approval, §3). Before: 2026-11-26 (#1732: the templates' demos on `demo.my-store.one`, and `demo` reserved, §2). Before: 2026-11-09 (#1344: staff impersonating keep the store's card and billing, never its payment gateways; support once allowed may set the store up, §4.1, §4.2). Before: 2026-11-08 (#1340: support makes changes without asking until the store's own domain connects, and never sees shoppers' details, §4.1). Before: 2026-11-06 (#1328: a partner support session lasts 90 minutes, extendable once by 30, §4.1). Before: 2026-11-05 (#1293: support may set up a new store before its Owner accepts, §4.1). Before: 2026-11-05 (#1289: a staff impersonation lasts 90 minutes, §4.2). Before: 2026-10-22 (riders, a sixth kind of user, §1, with Gaurav; api/DELIVERY.md). Before: 2026-10-15 (every store's free addresses on `my-store.one`: `{slug}.my-store.one` live,
 `{slug}-preview.my-store.one` preview; the partner's shop domain retired; built on #744, #745, `SHOP_DOMAIN` replaces `PREVIEW_DOMAIN`). Before: 2026-10-09
 (previews moved to `{key}.webpreview.store`; §5's checks answered).
 
@@ -61,8 +61,10 @@ its stores are on `my-store.one` like every other partner's.
 | **`{slug}` is the store's `slug`**: unique across the platform, set at signup from the "web address" field (filled in from the store name, editable), never changed afterwards ([api/DATA-MODEL.md](api/DATA-MODEL.md) §2.1) | Reusing `store.code` (unique per partner only); a slug made silently from the name; a slug the merchant can change | One domain for every partner needs a name unique across all of them. A slug that never changes needs no redirect, reservation or rebuild. A merchant who wants another address connects their own domain. |
 | **Reserved slugs**: any ending in `-preview` or `-dev` (#2139), `demo` (#1732), and signup's reserved names ([api/SAAS.md](api/SAAS.md) §4.1) | — | `acme-preview` would take over `acme`'s preview host, `demo` the templates' demos, and a `-dev` name a host dev's shops answer on `my-store.one` (#2139). |
 
-Dev uses a second domain of its own with the same pattern, `my-shop.dev`, and local development uses
-`my-store.localhost` (setup/local.md), so neither shares cookies with live shops.
+Dev's shops share `my-store.one`, every label ending in `-dev` (#2139, decided 2026-12-23 with Kshitij; `my-shop.dev` before):
+`{slug}-dev.my-store.one`, previews `{slug}-preview-dev.my-store.one`. Production refuses `-dev` slugs, and dev's edge Worker
+holds only `*-dev.my-store.one/*`, so neither serves the other's shops; no cookie names a parent domain, so they don't share
+cookies either. Dev's shops ask search engines not to index them. Local development uses `my-store.localhost` (setup/local.md).
 
 **One portal host per partner** (decided): a partner has exactly one brand, one look and one
 portal host.

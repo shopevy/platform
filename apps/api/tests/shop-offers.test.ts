@@ -35,7 +35,7 @@ let market: string | null = null
 const shop = async (source: string, cart: string | null = null, o: { noLimiter?: boolean; on?: string; language?: string } = {}) => {
   const on = o.on ?? host
   const headers: Record<string, string> = { ...(cart ? { 'x-shop-cart': cart } : {}), ...(session ? { 'x-shop-session': session } : {}), ...(o.language ? { 'x-shop-language': o.language } : {}), ...(market ? { 'x-shop-market': market } : {}) }
-  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers }), on, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers }), on, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   const allowCodeAttempt = async (key: string) => {
     attempts.keys.push(key)
