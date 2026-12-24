@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import worker, { cronGroups, guarded, PortalProxy, wakeOutbox } from './index'
 
 const env = {
@@ -254,6 +254,30 @@ describe('worker', () => {
     expect((await call('https://platform.dripfunnel.ai/shop-api')).status).toBe(404)
     expect((await call('https://store.dripfunnel.ai/')).status).toBe(404)
     expect((await call('https://hooks.dripfunnel.ai/stripe')).status).toBe(404)
+  })
+})
+
+describe('the old hooks host (#2140)', () => {
+  const moved = { ...env, ADMIN_HOST: 'admin.shopevy.com', PLATFORM_HOST: 'platform.shopevy.com', HOOKS_HOST: 'hooks.shopevy.com' }
+  const hook = async (href: string, o: Record<string, unknown>) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    try {
+      const response = await worker.fetch(new Request(href, { headers: { 'cf-ray': 'ray-1' } }) as Parameters<typeof worker.fetch>[0], { ...moved, ...o } as never, ctx)
+      return { status: response.status, lines: log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('old_hooks_host')) }
+    } finally {
+      log.mockRestore()
+    }
+  }
+
+  it('answers on OLD_HOOKS_HOST as on HOOKS_HOST, and logs each call there with its kind and no payload', async () => {
+    expect(await hook('https://hooks.shopevy.com/maps/pin.js', { OLD_HOOKS_HOST: 'hooks.dripfunnel.ai' })).toEqual({ status: 200, lines: [] })
+    const old = await hook('https://hooks.dripfunnel.ai/maps/pin.js?key=secret', { OLD_HOOKS_HOST: 'hooks.dripfunnel.ai' })
+    expect(old.status).toBe(200)
+    expect(old.lines.map((l) => JSON.parse(l))).toEqual([{ event: 'old_hooks_host', requestId: 'ray-1', api: 'hooks', code: 'maps' }])
+  })
+
+  it('answers nothing on the old host once OLD_HOOKS_HOST is unset', async () => {
+    expect(await hook('https://hooks.dripfunnel.ai/maps/pin.js', {})).toEqual({ status: 404, lines: [] })
   })
 })
 

@@ -7,7 +7,7 @@ export const devPartnerConsoleUrl = 'http://localhost:5174'
 // `pnpm dev:https` serves the console behind Caddy (docs/setup/local.md), where the agent is signed in.
 export const caddyPartnerConsoleUrl = 'https://platform.localhost'
 
-export const productionPartnerConsoleUrl = 'https://platform.dripfunnel.ai'
+export const productionPartnerConsoleUrl = 'https://platform.shopevy.com'
 
 // Where the agent goes when its session is over (#1112): under vite dev the console beside this
 // portal, otherwise the build's VITE_PLATFORM_URL (https only) or production.

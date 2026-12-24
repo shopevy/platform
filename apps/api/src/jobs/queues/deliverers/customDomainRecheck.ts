@@ -5,7 +5,7 @@ import { markStoreDomainConnected, partnerOfStore, selectCustomDomainById, selec
 import type { CloudflareApi } from '#integrations/cloudflare/api'
 import type { DnsLookup } from '#integrations/dns/doh'
 import { activityLog } from '#saas/activity/index'
-import { judge, queueHostPurge, registerHostname } from '#saas/domains/index'
+import { edgeTargets, judge, queueHostPurge, registerHostname } from '#saas/domains/index'
 import type { Deliverer } from '../outbox-relay'
 
 const payload = z.object({ storeId: z.guid(), customDomainId: z.guid() }).strict()
@@ -14,7 +14,7 @@ const payload = z.object({ storeId: z.guid(), customDomainId: z.guid() }).strict
  * `custom_domain.recheck`: a merchant's own hostname (SAAS.md §8). The CNAME to our edge decides
  * until it passes; from then on the state is Cloudflare for SaaS's, as for a portal host.
  */
-export const customDomainRecheckDeliverer = (sql: postgres.Sql, lookup: DnsLookup, now: () => Date = () => new Date(), cloudflare: CloudflareApi | null = null): Deliverer => ({
+export const customDomainRecheckDeliverer = (sql: postgres.Sql, lookup: DnsLookup, now: () => Date = () => new Date(), cloudflare: CloudflareApi | null = null, edgeZone: string | null = null): Deliverer => ({
   deliver: async (effect, signal) => {
     const parsed = payload.safeParse(effect.payload)
     if (!parsed.success) throw new Error('custom_domain.recheck: bad payload')
@@ -27,7 +27,8 @@ export const customDomainRecheckDeliverer = (sql: postgres.Sql, lookup: DnsLooku
     if (!found) return
     const { domain, partnerId } = found
     const [cnames, txts] = await Promise.all([lookup.resolve(domain.host, 'CNAME', signal), lookup.resolve(`_df-verify.${domain.host}`, 'TXT', signal)])
-    const cname = judge(domain.status, domain.expected_cname, cnames)
+    // The stored target, or the environment's current one, so a merchant who re-points from an older zone stays live (#2140).
+    const cname = judge(domain.status, edgeZone === null ? [domain.expected_cname] : [domain.expected_cname, edgeTargets(edgeZone).shops], cnames)
     const ownership = txts.find((t) => t === domain.ownership_token) ?? null
     let status = cname.status
     if (status === 'live' && cloudflare) {

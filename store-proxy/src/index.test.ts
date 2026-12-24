@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { configProblem, previewKeyOf, route } from './index'
+import { configProblem, isDevHost, previewKeyOf, route } from './index'
 
 const seen: string[] = []
 const api = { fetch: async (r: Request) => (seen.push(`api ${r.url}`), new Response('api')) } as unknown as Fetcher
@@ -36,6 +36,46 @@ describe('store proxy', () => {
     stubFetch()
     await route(new Request('https://evilshopevy.com/'), env, null)
     expect(seen).toEqual(['net https://store.pages.dev/'])
+  })
+
+  describe('production on shopevy.com (#2140)', () => {
+    const devProxy = { fetch: async (r: Request) => (seen.push(`dev ${r.url}`), new Response('dev')) } as unknown as Fetcher
+    const prod = { ...env, OWN_ZONE: 'shopevy.com,dripfunnel.ai', OWN_ZONE_PORTALS: 'mystore.shopevy.com', DEV_PROXY: devProxy }
+
+    it('serves mystore.shopevy.com as a portal host, and passes every other host of its zones through', async () => {
+      stubFetch()
+      await route(new Request('https://mystore.shopevy.com/api/graphql'), prod, null)
+      await route(new Request('https://mystore.shopevy.com/sign-in'), prod, null)
+      await route(new Request('https://admin.dripfunnel.ai/partners'), prod, null)
+      await route(new Request('https://store-dev.shopevy.com/'), prod, null)
+      expect(seen).toEqual(['api https://mystore.shopevy.com/api/graphql', 'net https://store.pages.dev/sign-in', 'net https://admin.dripfunnel.ai/partners', 'net https://store-dev.shopevy.com/'])
+    })
+
+    it('hands a host outside its zones whose first label ends in -dev to dev’s proxy, untouched', async () => {
+      stubFetch()
+      await route(new Request('https://kshitijshop-dev.gauravkunal.com/api/graphql'), prod, null)
+      await route(new Request('https://kshitijshop.gauravkunal.com/api/graphql'), prod, null)
+      await route(new Request('https://www.shop-dev.example.com/'), prod, null)
+      expect(seen).toEqual(['dev https://kshitijshop-dev.gauravkunal.com/api/graphql', 'api https://kshitijshop.gauravkunal.com/api/graphql', 'net https://store.pages.dev/'])
+    })
+
+    it('forwards nothing without DEV_PROXY, as on dev', async () => {
+      stubFetch()
+      await route(new Request('https://kshitijshop-dev.gauravkunal.com/api/graphql'), { ...env, OWN_ZONE_PORTALS: 'mystore.shopevy.com' }, null)
+      expect(seen).toEqual(['api https://kshitijshop-dev.gauravkunal.com/api/graphql'])
+      expect(isDevHost('a-dev.example.com')).toBe(true)
+      expect(isDevHost('a.b-dev.example.com')).toBe(false)
+    })
+
+    it('checks its zones and portals: each a domain, each portal inside a zone and not a zone itself', () => {
+      expect(configProblem(prod)).toBeNull()
+      expect(configProblem({ ...prod, OWN_ZONE: 'shopevy.com,' })).toBeNull()
+      expect(configProblem({ ...prod, OWN_ZONE: ',' })).toBe('OWN_ZONE')
+      expect(configProblem({ ...prod, OWN_ZONE: 'shopevy.com,not a zone' })).toBe('OWN_ZONE')
+      expect(configProblem({ ...prod, OWN_ZONE_PORTALS: 'portal.partner.com' })).toBe('OWN_ZONE_PORTALS')
+      expect(configProblem({ ...prod, OWN_ZONE_PORTALS: 'shopevy.com' })).toBe('OWN_ZONE_PORTALS')
+      expect(configProblem({ ...prod, SHOP_DOMAIN: 'shops.dripfunnel.ai' })).toBe('SHOP_DOMAIN')
+    })
   })
 
   it('checks its configuration: a preview domain apart from our zone, a 32-byte key, and the edge with its bucket', () => {

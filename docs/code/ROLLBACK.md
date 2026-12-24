@@ -5,7 +5,7 @@
 `prod.yml` only uploads a Worker version (`wrangler versions upload`); it does not put it live
 and does not deploy the SPAs. The run summary prints the version ID. To go live, run the
 **promote** workflow (`workflow_dispatch` on `promote.yml`) with that `version_id`, the
-store-proxy's `proxy_version_id`, the commit's `commit_sha` and the run summary's `studio_digest`. It promotes both Workers to 100%, then runs `wrangler deploy --containers-rollout immediate` once from that commit (only `deploy` applies the studio's container image, #881), which makes a **new version of the same code**: the one that ends up live, health-checked and named in the log. It checks that version's message names the commit. Then it health-checks the live prod host and —
+store-proxy's `proxy_version_id`, the commit's `commit_sha` and the run summary's `studio_digest`. It promotes both Workers to 100%, then runs `wrangler deploy --containers-rollout immediate` once from that commit (only `deploy` applies the studio's container image, #881), which makes a **new version of the same code**: the one that ends up live, health-checked and named in the log. It checks that version's message names the commit. Then it health-checks the live prod host (the repo variable `PROD_PLATFORM_HOST`, `platform.dripfunnel.ai` when unset; `platform.shopevy.com` from setup/prod.md §3.10 step 3) and —
 only if that succeeds — builds and deploys all three SPAs from that same commit. If you'd rather
 promote by hand instead (from `apps/api`, with `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` for
 the prod account):
@@ -78,6 +78,14 @@ back to its frozen Neon database:
 3. Revert #1086's change to `env.prod` in a pull request, before anything else merges to `main`.
 
 Everything written on PlanetScale since the cut-over stays there and is not on Neon.
+
+## Backing out the move to `shopevy.com` (#2140)
+
+Each step of setup/prod.md §3.10 has its own way back in its table. For a check not fixed in 15 minutes: set
+`ADMIN_HOST`, `PLATFORM_HOST` and `HOOKS_HOST` back in one dialog (and delete `PROD_PLATFORM_HOST`), turn the
+`dripfunnel.ai` redirect rules off, promote the previous version as above, put the GitHub App and Stripe URLs back,
+and switch the `mystore` record to DNS-only. The database (PlanetScale), the keys and the merchant domains are never
+touched by the move, so nothing else needs undoing.
 
 ## Data corruption from a bad migration
 
