@@ -68,8 +68,8 @@ export const runPublishWorkflow = async (env: PublishStorefrontEnv, connect: Con
       shopDomain,
       mapsFrameOrigin: api,
       dispatch: (repo: string, buildId: string) => repos.dispatchBuild(repo, { build_id: buildId, api }),
-      // The stand-in's repos aren't on github.com, so a push there has nothing to fetch.
-      ...(config.GITHUB_LOCAL === '1' ? {} : { fetchSource: (repo: string, commit: string) => fetchCommitBundle(config.GITHUB_STORE_ORG, repo, commit) }),
+      // The stand-in's repos aren't on github.com, so a push there has nothing to fetch and a build no run to ask about.
+      ...(config.GITHUB_LOCAL === '1' ? {} : { fetchSource: (repo: string, commit: string) => fetchCommitBundle(config.GITHUB_STORE_ORG, repo, commit), runEnded: repos.runEnded }),
       workflowIntact: async (repo: string, known: string) => {
         const main = await repos.head(repo)
         return main !== null && sameWorkflow(repos, repo, known, main)

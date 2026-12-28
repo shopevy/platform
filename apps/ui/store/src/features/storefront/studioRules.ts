@@ -126,8 +126,12 @@ export const publishProgress = (step: PublishStep): { text: string; percent: num
 
 export const failedWords = (run: PublishRun): string[] => run.checks.filter((c) => !c.passed && c.words).map((c) => c.words ?? '')
 
+// The build ended or went quiet without a verdict (LIVE-SHOP §4 step 1), so nothing on the site is to blame.
+const stoppedErrors: ReadonlySet<string> = new Set(['build_stopped', 'report_timed_out', 'upload_timed_out'])
+
 /** A refused publish in plain words: what failed, whether a repair was tried, and that the live site is unchanged. */
 export const refusedText = (run: PublishRun): string => {
+  if (run.error !== null && stoppedErrors.has(run.error)) return `${words.publish.stopped} ${words.publish.unchanged}`
   const what = failedWords(run)
   return [what.length > 0 ? what.join(' ') : words.publish.refusedFallback, ...(run.repairAttempts > 0 ? [words.publish.tried] : []), words.publish.unchanged].join(' ')
 }

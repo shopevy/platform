@@ -407,6 +407,94 @@ describe('the dispatch', () => {
   })
 })
 
+describe('a build whose GitHub run ends without its call (#2154)', () => {
+  let clock: number
+  let asked: string[]
+  let waits: { name: string; minutes: number }[]
+  let checks: string[]
+  beforeEach(() => {
+    clock = Date.now()
+    asked = []
+    waits = []
+    checks = []
+  })
+  const pass = (buildId: string) => withSystemScope(db.sql, (tx) => recordGate(tx, { buildId, gate: { passed: true, checks: [{ name: 'axe', passed: true }] }, digest: 'd'.repeat(64), passed: true, at: new Date(clock) }))
+  const stopping = (runEnded: NonNullable<PublishDeps['runEnded']>): PublishDeps => ({
+    ...deps(),
+    now: () => new Date(clock),
+    runEnded: async (repo, run) => {
+      asked.push(`${repo} ${run}`)
+      return runEnded(repo, run)
+    },
+  })
+  /** Every wait passes in full with no event; `dispatched` plays what the build did after its dispatch. */
+  const silent = (dispatched: () => Promise<unknown>) => ({
+    do: async (name: string, work: () => Promise<string>) => {
+      const answer = await work()
+      if (name === 'dispatch') await dispatched()
+      if (name.endsWith(':check')) checks.push(`${name} ${answer}`)
+      return answer
+    },
+    waitFor: async (name: string, _: string, minutes: number) => {
+      waits.push({ name, minutes })
+      clock += minutes * 60_000
+      throw new Error('waitForEvent timed out')
+    },
+  })
+  const bind = (runId: string) => db.sql`update publish_run set github_run_id = 777001 where id = ${runId}`
+
+  it('fails the publish at the next check when no report came, with no repair and the live site as it was', async () => {
+    const before = await live(t.storeA1)
+    const runId = await start(t.storeA1, 'design', 31)
+    let repairs = 0
+    const d = { ...stopping(async () => true), repair: async () => ((repairs += 1), null) }
+    expect(await runPublish(d, { runId, storeId: t.storeA1 }, silent(() => bind(runId)))).toBe('failed')
+    expect(await runOf(runId)).toMatchObject({ state: 'failed', error: 'build_stopped' })
+    expect(waits).toEqual([{ name: 'report:1', minutes: 3 }])
+    expect(asked).toEqual(['sf-a1a1a1a1a1 777001'])
+    expect(repairs).toBe(0)
+    expect(await live(t.storeA1)).toBe(before)
+  })
+
+  it('fails the publish at the next check when it passed but never uploaded', async () => {
+    const runId = await start(t.storeA1, 'design', 32)
+    expect(await runPublish(stopping(async () => true), { runId, storeId: t.storeA1 }, silent(async () => (await bind(runId), pass(runId))))).toBe('failed')
+    expect(await runOf(runId)).toMatchObject({ state: 'failed', error: 'build_stopped' })
+    expect(waits).toEqual([{ name: 'upload:1', minutes: 3 }])
+  })
+
+  it('uses a report that lands just as the run ends', async () => {
+    const runId = await start(t.storeA1, 'design', 33)
+    let calls = 0
+    const reporting = stopping(async () => {
+      calls += 1
+      if (calls === 1) await pass(runId)
+      return true
+    })
+    expect(await runPublish(reporting, { runId, storeId: t.storeA1 }, silent(() => bind(runId)))).toBe('failed')
+    // The report was taken, so the publish went on to wait for the upload, which never came.
+    expect(checks).toEqual(['report:1:check arrived', 'upload:1:check stopped'])
+  })
+
+  it('keeps waiting for a run still going, while GitHub doesn’t answer, and before the run’s first call, until the 2 hours', async () => {
+    const cases: [NonNullable<PublishDeps['runEnded']>, boolean][] = [
+      [async () => false, true],
+      [async () => Promise.reject(new GitHubUnavailable(noAnswer)), true],
+      [async () => true, false],
+    ]
+    for (const [i, [runEnded, bound]] of cases.entries()) {
+      waits = []
+      asked = []
+      const runId = await start(t.storeA1, 'design', 34 + i)
+      expect(await runPublish(stopping(runEnded), { runId, storeId: t.storeA1 }, silent(async () => (bound ? bind(runId) : undefined)))).toBe('failed')
+      expect(await runOf(runId)).toMatchObject({ state: 'failed', error: 'report_timed_out' })
+      expect(waits.reduce((sum, w) => sum + w.minutes, 0)).toBe(120)
+      expect(new Set(waits.map((w) => w.name)).size).toBe(waits.length)
+      expect(asked).toHaveLength(bound ? waits.length : 0)
+    }
+  })
+})
+
 describe('"Publish now"’s allowance', () => {
   it('is never used by a refused or failed publish', async () => {
     const since = new Date(Date.now() - 60_000)

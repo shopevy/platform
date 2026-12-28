@@ -45,6 +45,8 @@ export interface StoreRepos {
   reaches: (name: string, head: string, commit: string) => Promise<boolean>
   /** Starts the locked workflow on `main` (storefront LIVE-SHOP §4 step 4); a repo GitHub doesn't know is false. */
   dispatchBuild: (name: string, inputs: { build_id: string; api: string }) => Promise<boolean>
+  /** Whether a workflow run has ended, however it ended; a run GitHub doesn't know hasn't. */
+  runEnded: (name: string, runId: string) => Promise<boolean>
   /** The id of `.github`'s tree at `commit`, which changes with any file under it; null when there is none. */
   lockedTree: (name: string, commit: string) => Promise<string | null>
 }
@@ -71,6 +73,7 @@ const treeSchema = z.object({ sha, truncated: z.boolean().optional(), tree: z.ar
 const blobSchema = z.object({ content: z.string() }).loose()
 const created = z.object({ sha }).loose()
 const compareSchema = z.object({ status: z.string() }).loose()
+const runSchema = z.object({ status: z.string().nullable() }).loose()
 const entriesSchema = z.object({ tree: z.array(z.object({ path: z.string(), type: z.string(), sha }).loose()) }).loose()
 
 // The platform's own name on every commit; never a merchant's (AI-STUDIO.md §6).
@@ -190,6 +193,10 @@ export const storeRepos = (call: GitHubCall, org: string): StoreRepos => {
       return answer.status !== 404 && ['ahead', 'identical'].includes(read(compareSchema, answer.body).status)
     },
     dispatchBuild: async (name, inputs) => (await call('POST', `${repo(name)}/actions/workflows/${buildWorkflow}/dispatches`, { ref: 'main', inputs }, [404], { once: true })).status !== 404,
+    runEnded: async (name, runId) => {
+      const answer = await call('GET', `${repo(name)}/actions/runs/${encodeURIComponent(runId)}`, undefined, [404])
+      return answer.status !== 404 && read(runSchema, answer.body).status === 'completed'
+    },
     lockedTree: async (name, commit) => {
       const root = read(commitSchema, (await call('GET', `${repo(name)}/git/commits/${commit}`)).body).tree.sha
       const entries = read(entriesSchema, (await call('GET', `${repo(name)}/git/trees/${root}`)).body).tree
