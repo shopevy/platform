@@ -139,7 +139,7 @@ checking, deploying, live, failed, rolled back).
    waits for its "uploaded" for the same 2 hours at most (`upload_timed_out`), is verified and copied (step 9, built on
    #517), and only a verified build is switched. *Since #2154* both waits ask GitHub every 3 minutes whether the build's
    run has ended: one that ended without its call fails the publish as `build_stopped`, with no repair, while no answer from
-   GitHub, or a run that never made its first call, waits out the 2 hours. Any failure leaves the run failed with a code and the live build as
+   GitHub (logged as `storefront_build_check_failed`), or a run that never made its first call, waits out the 2 hours. Any failure leaves the run failed with a code and the live build as
    it was.
 2. **Nothing reaches GitHub yet.** A design publish builds the draft's head commit from the
    store's private draft (AI-STUDIO §6); a push's publish builds the pushed commit, read once from GitHub ("A push to

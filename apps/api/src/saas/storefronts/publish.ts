@@ -502,7 +502,12 @@ type Arrival = (deps: PublishDeps, storeId: string, buildId: string) => Promise<
 const buildCheck = async (deps: PublishDeps, runEnded: StoreRepos['runEnded'], storeId: string, buildId: string, deadline: string, arrival: Arrival): Promise<'arrived' | 'stopped' | 'expired' | 'waiting'> => {
   if ((await arrival(deps, storeId, buildId)) !== 'waiting') return 'arrived'
   const run = await withSystemScope(deps.sql, (tx) => selectBuildRun(tx, storeId, buildId))
-  if (run && (await runEnded(run.repo, run.run_id).catch(() => false))) {
+  const unread = (error: unknown): false => {
+    const status = error instanceof Error && 'status' in error && typeof error.status === 'number' ? { status: error.status } : {}
+    logEvent({ event: 'storefront_build_check_failed', api: 'system', storeId, ...status, code: failureCode(error) })
+    return false
+  }
+  if (run && (await runEnded(run.repo, run.run_id).catch(unread))) {
     // Its last call may have landed since the read above, and none can follow a run that ended.
     return (await arrival(deps, storeId, buildId)) === 'waiting' ? 'stopped' : 'arrived'
   }

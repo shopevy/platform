@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { withSystemScope } from '#db/scoped/index'
 import { allowanceUsed } from '#db/scoped/publishing'
 import { recordGate } from '#db/scoped/builds'
@@ -492,6 +492,27 @@ describe('a build whose GitHub run ends without its call (#2154)', () => {
       expect(new Set(waits.map((w) => w.name)).size).toBe(waits.length)
       expect(asked).toHaveLength(bound ? waits.length : 0)
     }
+  })
+
+  it('logs a check GitHub didn’t answer, with its status and never its words', async () => {
+    const lines: string[] = []
+    const spy = vi.spyOn(console, 'log').mockImplementation((line: unknown) => void lines.push(String(line)))
+    const runId = await start(t.storeA1, 'design', 38)
+    let calls = 0
+    const flaky = stopping(async () => {
+      calls += 1
+      if (calls === 1) throw new GitHubUnavailable('GitHub answered 503', 503)
+      return true
+    })
+    try {
+      expect(await runPublish(flaky, { runId, storeId: t.storeA1 }, silent(() => bind(runId)))).toBe('failed')
+    } finally {
+      spy.mockRestore()
+    }
+    expect(lines.filter((l) => l.includes('storefront_build_check_failed')).map((l) => JSON.parse(l) as unknown)).toEqual([
+      { event: 'storefront_build_check_failed', api: 'system', storeId: t.storeA1, status: 503, code: 'GitHubUnavailable' },
+    ])
+    expect(await runOf(runId)).toMatchObject({ state: 'failed', error: 'build_stopped' })
   })
 })
 
