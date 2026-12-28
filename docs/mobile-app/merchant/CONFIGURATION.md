@@ -7,7 +7,7 @@ the code that reads these values is in [ARCHITECTURE.md](ARCHITECTURE.md).
 **Status: built for the `dev` partner (#496).** `app.config.ts`, `partners/dev.env`, `.env.example` and
 `eas.json`'s `dev` profile exist. Other partners' files and profiles are added when their apps are set up.
 
-Last updated: 2026-12-21 (#2107: dev moved to `shopevy.com`, its hosts `*-dev`). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`). Before: 2026-10-29 (#878: `CRASH_REPORTING` from a build profile, §2). Before: 2026-10-28 (#878: crash reports, §2, §3). Before: 2026-10-12 (#496: how the file is read). Before: 2026-10-09 (#493: the `dev` profile).
+Last updated: 2026-12-24 (#2148: no Cloudflare Access gate on dev or feature console hosts). Before: 2026-12-21 (#2107: dev moved to `shopevy.com`, its hosts `*-dev`). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`). Before: 2026-10-29 (#878: `CRASH_REPORTING` from a build profile, §2). Before: 2026-10-28 (#878: crash reports, §2, §3). Before: 2026-10-12 (#496: how the file is read). Before: 2026-10-09 (#493: the `dev` profile).
 
 ---
 
@@ -55,8 +55,7 @@ Last updated: 2026-12-21 (#2107: dev moved to `shopevy.com`, its hosts `*-dev`).
 **The development target is a `dev` partner profile**, `partners/dev.env` with
 `PARTNER_DOMAIN=store-dev.shopevy.com`, the dev environment's portal host (docs/setup/dev.md)
 (decided 2026-10-09: an exception to AGENTS.md "Working with the user" rule 3 for the mobile app
-only). Cloudflare Access gates that host (docs/setup/dev.md §1), so the app's API calls are
-refused there until that is solved on its own card.
+only).
 
 Images are downloaded from `partner_branding` into `partners/<partner>/` before a build. The
 store listing's text and screenshots are kept in the same folder and entered by hand
