@@ -46,8 +46,8 @@ const ready: StorefrontBrand = { ...firstVisit, brandReady: true, logoAssetId: '
 const seo: StorefrontSeo = { title: 'Kesari Threads', description: 'Handloom from Jaipur', shareImageAssetId: null }
 const free = { id: null, host: 'kesari.shops.example.com', kind: 'free' as const, checkedAt: null, records: [] }
 const records = [
-  { type: 'CNAME', name: 'www.kesari.in', value: 'shops.edge.example.com', found: null },
-  { type: 'TXT', name: '_df-verify.www.kesari.in', value: 'df-verify=abc', found: null },
+  { type: 'CNAME', name: 'www.kesari.in', host: 'www', value: 'shops.edge.example.com', found: null },
+  { type: 'TXT', name: '_df-verify.www.kesari.in', host: '_df-verify.www', value: 'df-verify=abc', found: null },
 ]
 const onlyFree: StorefrontDomains = { customDomainAllowed: true, domains: [{ ...free, status: 'live', primary: true }] }
 const waiting: StorefrontDomains = { customDomainAllowed: true, domains: [{ ...free, status: 'live', primary: true }, { id: 'd1', host: 'www.kesari.in', kind: 'custom', status: 'waiting', primary: false, checkedAt: null, records }] }
@@ -1021,6 +1021,13 @@ describe('site settings › domains', () => {
     fireEvent.click(domains.getByRole('button', { name: fill(d.records.copyNamed, { type: 'CNAME' }) }))
     await settle()
     expect(writeText).toHaveBeenCalledWith('shops.edge.example.com')
+    // #2143: names as DNS providers take them, without the domain, each with its own Copy.
+    const names = [...screen.getByRole('region', { name: d.title }).querySelectorAll('code.df-dns-name')].map((n) => n.textContent)
+    expect(names).toEqual(['www', '_df-verify.www'])
+    fireEvent.click(domains.getByRole('button', { name: fill(d.records.copyName, { type: 'TXT' }) }))
+    await settle()
+    expect(writeText).toHaveBeenCalledWith('_df-verify.www')
+    expect(domains.getByText(fill(d.records.zoneNote, { zone: 'kesari.in' }))).toBeTruthy()
     expect(screen.getByText(d.records.copied)).toBeTruthy()
 
     fireEvent.click(domains.getByRole('button', { name: d.check }))

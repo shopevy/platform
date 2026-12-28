@@ -81,6 +81,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Names wrap at their dots (DnsName); a label splits only if it can't fit at all (#2143). */
+.df-dns code.df-dns-name {
+  overflow-wrap: break-word;
+}
+
 .df-dns-copy {
   display: flex;
   flex-wrap: wrap;

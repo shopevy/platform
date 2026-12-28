@@ -16,6 +16,8 @@ const RecordType = builder.objectRef<Record>('PartnerDomainRecord').implement({
     purpose: t.exposeString('purpose'),
     type: t.exposeString('type'),
     name: t.exposeString('name'),
+    // The name without the address's zone, as DNS providers take it (#2143).
+    host: t.exposeString('host'),
     value: t.exposeString('value'),
     found: t.exposeString('found', { nullable: true }),
     matches: t.exposeBoolean('matches'),

@@ -14,8 +14,8 @@ const portal: Extract<Address, { added: true }> = {
   since,
   checkedAt: checked,
   records: [
-    { purpose: 'pointer', type: 'CNAME', name: 'store', value: 'portal.edge.dripfunnel.net', found: 'portal.edge.dripfunnel.net', matches: true },
-    { purpose: 'ownership', type: 'TXT', name: '_shopevy.store', value: 'shopevy-verify=a1b2c3', found: 'shopevy-verify=a1b2c3', matches: true },
+    { purpose: 'pointer', type: 'CNAME', name: 'store.northstar.com', host: 'store', value: 'portal.edge.dripfunnel.net', found: 'portal.edge.dripfunnel.net', matches: true },
+    { purpose: 'ownership', type: 'TXT', name: '_shopevy.store.northstar.com', host: '_shopevy.store', value: 'shopevy-verify=a1b2c3', found: 'shopevy-verify=a1b2c3', matches: true },
   ],
 }
 const email: Extract<Address, { added: true }> = {
@@ -27,9 +27,9 @@ const email: Extract<Address, { added: true }> = {
   since,
   checkedAt: checked,
   records: [
-    { purpose: 'spf', type: 'TXT', name: 'mail', value: 'v=spf1 include:spf.shopevy.com ~all', found: null, matches: false },
-    { purpose: 'dkim', type: 'CNAME', name: 'df1._domainkey.mail', value: 'df1.dkim.shopevy.com', found: null, matches: false },
-    { purpose: 'dmarc', type: 'TXT', name: '_dmarc.mail', value: 'v=DMARC1; p=quarantine', found: null, matches: false },
+    { purpose: 'spf', type: 'TXT', name: 'mail.northstar.com', host: 'mail', value: 'v=spf1 include:spf.shopevy.com ~all', found: null, matches: false },
+    { purpose: 'dkim', type: 'CNAME', name: 'df1._domainkey.mail.northstar.com', host: 'df1._domainkey.mail', value: 'df1.dkim.shopevy.com', found: null, matches: false },
+    { purpose: 'dmarc', type: 'TXT', name: '_dmarc.mail.northstar.com', host: '_dmarc.mail', value: 'v=DMARC1; p=quarantine', found: null, matches: false },
   ],
 }
 

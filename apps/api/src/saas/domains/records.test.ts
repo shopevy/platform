@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DnsLookup } from '#integrations/dns/doh'
 import { checkRecords } from './check'
-import { devNameRefusal, edgeTargets, emailRecords, isBareDomain, isDripfunnelHost, isHouseHost, isOnEdgeZone, ownershipRecord, recordMatches, recordsFor, senderLabel, zoneOf } from './records'
+import { devNameRefusal, edgeTargets, emailRecords, isBareDomain, isDripfunnelHost, isHouseHost, isOnEdgeZone, ownershipRecord, recordHost, recordMatches, recordsFor, senderLabel, zoneOf } from './records'
 
 describe('the partner addresses (#518: no preview kind, #745: no shops kind)', () => {
   it('points the portal address at its edge target, and a merchant domain at shops.edge', () => {
@@ -61,6 +61,17 @@ describe('zoneOf', () => {
     ['mail.northstar.com.au', 'northstar.com.au'],
     ['northstar.com', 'northstar.com'],
   ])('%s → %s', (host, zone) => expect(zoneOf(host)).toBe(zone))
+})
+
+describe('recordHost: the name as a DNS provider takes it, without the zone (#2143)', () => {
+  it.each([
+    ['kshitijshop.gauravkunal.com', 'kshitijshop.gauravkunal.com', 'kshitijshop'],
+    ['df1._domainkey.mail.northstar.com', 'mail.northstar.com', 'df1._domainkey.mail'],
+    ['_shopevy.store.northstar.co.uk', 'store.northstar.co.uk', '_shopevy.store'],
+    ['northstar.com', 'northstar.com', '@'],
+    ['_df-verify.www.juniper.example', 'www.juniper.example', '_df-verify.www'],
+    ['*.shops.northstar.com', '*.shops.northstar.com', '*.shops'],
+  ])('%s (address %s) → %s', (name, address, host) => expect(recordHost(name, address)).toBe(host))
 })
 
 describe('isBareDomain', () => {
