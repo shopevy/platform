@@ -876,6 +876,19 @@ describe('the Home screen', () => {
         expect((liveButton() as HTMLButtonElement).disabled).toBe(false)
       })
 
+      it('stops and blames us, not the site, when the build ended without a verdict', async () => {
+        await made()
+        studioApi.publishDesign.mockResolvedValue('r1')
+        studioApi.loadPublishRun.mockResolvedValue({ ...run('failed'), error: 'build_stopped' })
+        await act(async () => {
+          fireEvent.click(liveButton())
+        })
+        await settle()
+        const { stopped, unchanged } = messages.storefront.studio.publish
+        expect(setupRegion().getByRole('alert').textContent).toContain(`${stopped} ${unchanged}`)
+        expect((liveButton() as HTMLButtonElement).disabled).toBe(false)
+      })
+
       it('says why a publish can’t start', async () => {
         await made()
         studioApi.publishDesign.mockRejectedValue(new ApiError('STUDIO_QUEUED', 'x'))

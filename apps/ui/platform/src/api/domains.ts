@@ -17,6 +17,8 @@ export interface DnsRecord {
   purpose: RecordPurpose
   type: string
   name: string
+  // The name without the zone, as DNS providers take it; shown and copied (#2143).
+  host: string
   value: string
   // What DNS returned last, and whether it is what we asked for.
   found: string | null
@@ -51,7 +53,7 @@ export interface DomainsPage {
   merchants: { items: readonly MerchantDomain[]; pageInfo: PageInfo }
 }
 
-const recordSchema = z.object({ purpose: z.enum(recordPurposes), type: z.string(), name: z.string(), value: z.string(), found: z.string().nullable(), matches: z.boolean() })
+const recordSchema = z.object({ purpose: z.enum(recordPurposes), type: z.string(), name: z.string(), host: z.string(), value: z.string(), found: z.string().nullable(), matches: z.boolean() })
 
 const addressSchema = z
   .object({
@@ -74,7 +76,7 @@ const partnerSchema = z
   .object({ addresses: z.array(addressSchema), fallbackSender: z.string().nullable(), fallbackAddress: z.string().nullable(), add: z.object({ allowed: z.boolean() }) })
   .transform((p): PartnerDomains => ({ addresses: p.addresses, fallbackSender: p.fallbackSender, fallbackAddress: p.fallbackAddress, canAdd: p.add.allowed }))
 
-const partnerFields = `partnerDomains { addresses { kind added host zone status since checkedAt records { purpose type name value found matches } } fallbackSender fallbackAddress add { allowed } }`
+const partnerFields = `partnerDomains { addresses { kind added host zone status since checkedAt records { purpose type name host value found matches } } fallbackSender fallbackAddress add { allowed } }`
 
 const pageInfoSchema = z.object({ startCursor: z.string().nullable(), endCursor: z.string().nullable(), hasPreviousPage: z.boolean(), hasNextPage: z.boolean() })
 

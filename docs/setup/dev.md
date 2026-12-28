@@ -7,7 +7,7 @@ redeploys. How to set it up once, how values get onto it, and how to deploy and 
 > dev environment on `shopevy.com`, which needs the org's accounts. Everything runs on your machine with
 > [local.md](local.md).
 
-Last updated: 2026-12-24 (#2140: production's store-proxy holds `shopevy.com`'s `*/*` and forwards dev's `-dev` custom hostnames; dev's has no route there, §2.11 step 1). Before: 2026-12-23 (#2139: dev's shops on `{slug}-dev.my-store.one`, §2.8, §2.12, §3). Before: 2026-12-23 (#2137: the `spf.` and `df1.dkim.` records partners' email senders point at, §3). Before: 2026-12-23 (#2107: dbpg01's Postgres on port 5432, shared with other projects' databases, §1, §2.3). Before: 2026-12-23 (#2107: the dev database on dbpg01, through a Cloudflare Tunnel behind Access, §1, §2.3–§2.5, §2.11). Before: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-12-06 (a pointer to local.md for contributors outside Shopevy). Before: 2026-12-03 (#1869: `PUBLISH_CHECKS=off` still refuses a build that wrote no site, §3). Before: 2026-11-25 (#1719: `UNSPLASH_ACCESS_KEY`, and `unsplash` in `AI_PHOTO_SOURCES`, §3). Before: 2026-11-18 (#1563: the DesignRun Workflow `dripfunnel-design-run-dev`, created by the first deploy, §2.8). Before: 2026-11-17 (#1543: Shopevy's test SMS and WhatsApp accounts are entered in the admin console and enabled per partner; the `MSG91_*`, `TWILIO_*`, `SNS_*` and `SMS_ROUTE_*` Worker values are gone, §2.8 item 6, §3, §6). Before: 2026-11-17 (#1542: partners' own SMS accounts send with no Shopevy SMS values, §6). Before: 2026-11-16 (#1018: a partner's own SMS account is entered in the console's SMS panel, §2.8 item 6). Before: 2026-11-16 (#1017 part 2: AWS SNS and the SMS routes, §2.8 item 6, §3, §6). Before: 2026-11-16 (#1017: Shopevy's own test SMS accounts are Worker values, §2.8 item 6, §3, §6). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`, §2.9 restored and §2.10 added). Before: 2026-11-06 (#1308: `AI_PHOTO_SOURCES` sets the AI's photo sources as named, §3). Before: 2026-11-05 (#1301: `RELAY_KEY`, §3). Before: 2026-11-05 (#1244: `AI_PHOTOS` on by default and `AI_PHOTO_SOURCES` only Openverse and Commons, §3). Before: 2026-11-02 (#1169: the asset host's Cache Rule, §2.8 item 1). Before: 2026-11-02 (#1164: `PUBLISH_CHECKS`, §3, §4). Before: 2026-11-02 (#1002: `CODE_CHECK` skips text codes only, §3). Before: 2026-11-01 (#1112: `VITE_PLATFORM_URL`, §3). Before: 2026-10-31 (#1071: the dev database on PlanetScale, §1, §2.3, §2.4). Before: 2026-10-21 (#428: `shops.edge` in the `EDGE_ZONE` row). Before: 2026-10-20 (#809: the asset host is `sf-assets.my-shop.dev`, §2.8 item 1). Before: 2026-10-18 (#790: the dev studio's image and the `GHCR_PULL_TOKEN` org secret, §2.8 items 3 and 4). Before: 2026-10-17 (the `templates` workflow uploads the dev templates, §2.8). Before: 2026-10-15 (#744: `SHOP_DOMAIN` `my-shop.dev` replaces the preview domain, §2.8 items 2 and 8). Before: 2026-10-14 (#733: Workers Logs on, invocation logs and traces off, §4). Before: 2026-10-14 (#730: the dev storefront buckets, Workflows and studio Durable Objects bound, the one-off template upload, §2.8). Before: 2026-10-12 (#638: the studio cap is the `STUDIO_MAX_RUNNING` variable; the `STUDIO_CAPACITY` binding keeps its name). Before: 2026-10-11 (#317: the storefront buckets' names and bindings, the asset host, `CF_CACHE_PURGE_TOKEN` read; #518: `PREVIEW_DOMAIN` read). Before: 2026-10-09 (#520: storefront setup: `webpreview.store`, R2 upload credential, the App's permissions; #493: the merchant mobile app's `dev` profile).
+Last updated: 2026-12-28 (#2152: the API signs store builds’ upload credentials itself, `R2_STOREFRONT_API_TOKEN` gone, §2.8). Before: 2026-12-24 (#2148: no Cloudflare Access gate on dev or feature console hosts). Before: 2026-12-24 (#2140: production's store-proxy holds `shopevy.com`'s `*/*` and forwards dev's `-dev` custom hostnames; dev's has no route there, §2.11 step 1). Before: 2026-12-23 (#2139: dev's shops on `{slug}-dev.my-store.one`, §2.8, §2.12, §3). Before: 2026-12-23 (#2137: the `spf.` and `df1.dkim.` records partners' email senders point at, §3). Before: 2026-12-23 (#2107: dbpg01's Postgres on port 5432, shared with other projects' databases, §1, §2.3). Before: 2026-12-23 (#2107: the dev database on dbpg01, through a Cloudflare Tunnel behind Access, §1, §2.3–§2.5, §2.11). Before: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-12-06 (a pointer to local.md for contributors outside Shopevy). Before: 2026-12-03 (#1869: `PUBLISH_CHECKS=off` still refuses a build that wrote no site, §3). Before: 2026-11-25 (#1719: `UNSPLASH_ACCESS_KEY`, and `unsplash` in `AI_PHOTO_SOURCES`, §3). Before: 2026-11-18 (#1563: the DesignRun Workflow `dripfunnel-design-run-dev`, created by the first deploy, §2.8). Before: 2026-11-17 (#1543: Shopevy's test SMS and WhatsApp accounts are entered in the admin console and enabled per partner; the `MSG91_*`, `TWILIO_*`, `SNS_*` and `SMS_ROUTE_*` Worker values are gone, §2.8 item 6, §3, §6). Before: 2026-11-17 (#1542: partners' own SMS accounts send with no Shopevy SMS values, §6). Before: 2026-11-16 (#1018: a partner's own SMS account is entered in the console's SMS panel, §2.8 item 6). Before: 2026-11-16 (#1017 part 2: AWS SNS and the SMS routes, §2.8 item 6, §3, §6). Before: 2026-11-16 (#1017: Shopevy's own test SMS accounts are Worker values, §2.8 item 6, §3, §6). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`, §2.9 restored and §2.10 added). Before: 2026-11-06 (#1308: `AI_PHOTO_SOURCES` sets the AI's photo sources as named, §3). Before: 2026-11-05 (#1301: `RELAY_KEY`, §3). Before: 2026-11-05 (#1244: `AI_PHOTOS` on by default and `AI_PHOTO_SOURCES` only Openverse and Commons, §3). Before: 2026-11-02 (#1169: the asset host's Cache Rule, §2.8 item 1). Before: 2026-11-02 (#1164: `PUBLISH_CHECKS`, §3, §4). Before: 2026-11-02 (#1002: `CODE_CHECK` skips text codes only, §3). Before: 2026-11-01 (#1112: `VITE_PLATFORM_URL`, §3). Before: 2026-10-31 (#1071: the dev database on PlanetScale, §1, §2.3, §2.4). Before: 2026-10-21 (#428: `shops.edge` in the `EDGE_ZONE` row). Before: 2026-10-20 (#809: the asset host is `sf-assets.my-shop.dev`, §2.8 item 1). Before: 2026-10-18 (#790: the dev studio's image and the `GHCR_PULL_TOKEN` org secret, §2.8 items 3 and 4). Before: 2026-10-17 (the `templates` workflow uploads the dev templates, §2.8). Before: 2026-10-15 (#744: `SHOP_DOMAIN` `my-shop.dev` replaces the preview domain, §2.8 items 2 and 8). Before: 2026-10-14 (#733: Workers Logs on, invocation logs and traces off, §4). Before: 2026-10-14 (#730: the dev storefront buckets, Workflows and studio Durable Objects bound, the one-off template upload, §2.8). Before: 2026-10-12 (#638: the studio cap is the `STUDIO_MAX_RUNNING` variable; the `STUDIO_CAPACITY` binding keeps its name). Before: 2026-10-11 (#317: the storefront buckets' names and bindings, the asset host, `CF_CACHE_PURGE_TOKEN` read; #518: `PREVIEW_DOMAIN` read). Before: 2026-10-09 (#520: storefront setup: `webpreview.store`, R2 upload credential, the App's permissions; #493: the merchant mobile app's `dev` profile).
 
 Why dev looks the way it does is decided in [ARCHITECTURE.md §6](../ARCHITECTURE.md). What
 each value is for and how to make it is in [THIRD-PARTY-ACCESS.md §8](../code/THIRD-PARTY-ACCESS.md).
@@ -26,8 +26,8 @@ Feature environments (one per `feature` branch) are a separate setup:
 | Hosts | `admin-dev.shopevy.com`, `platform-dev.shopevy.com`, `store-dev.shopevy.com` (each `/api/*` routes to the Worker), `hooks-dev.shopevy.com` (the Worker's own custom domain) |
 | Consoles | Pages projects `dripfunnel-admin-dev`, `dripfunnel-platform-dev`, `dripfunnel-store-dev` |
 | Database | Postgres 18 on Softobotics' own server dbpg01 (container `pgserver18`, `10.7.1.4:5432`, VPN only), database `shopevy`, reached through a Cloudflare Tunnel behind Access and Hyperdrive (#2107); on PlanetScale until the switch-over (#1071), on Neon before 2026-10-31 |
-| Gate | Cloudflare Access: `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com` allow `@softobotics.com` (never `*.shopevy.com`: `www` and `mystore` are production); `hooks-dev.shopevy.com` and `*-hooks.shopevy.com` are bypassed so providers' test webhooks arrive |
-| Merchant mobile app | Its `dev` profile points at `store-dev.shopevy.com` ([mobile-app/merchant/CONFIGURATION.md §2](../mobile-app/merchant/CONFIGURATION.md), #493); the Access gate above refuses the app's API calls until its own card solves that |
+| Gate | None on the consoles (decided 2026-12-24, Kshitij, #2148): no Cloudflare Access on dev or feature console hosts; each console's own sign-in is the only gate, and `admin-dev` stays staff-only through Entra SSO (§3). The Pages projects' `*.pages.dev` aliases are public too. The database's tunnel keeps its own Access application (§2.3) |
+| Merchant mobile app | Its `dev` profile points at `store-dev.shopevy.com` ([mobile-app/merchant/CONFIGURATION.md §2](../mobile-app/merchant/CONFIGURATION.md), #493) |
 | Deploys | `.github/workflows/dev.yml`, on every push to `dev`, or by hand |
 | Third parties | Test mode everywhere: Stripe test keys, the SES sandbox or a test identity, the Entra registration's dev redirect |
 
@@ -53,14 +53,13 @@ What one run of `dev.yml` does, in order:
 Done once, by whoever holds the Cloudflare, Neon and GitHub admin rights, with dbpg01's
 administrator for §2.3. Each step can be checked off.
 
-### 2.1 Cloudflare account, zone and Access
+### 2.1 Cloudflare account and zone
 
-1. On the Shopevy account, use `shopevy.com`, set SSL to Full (strict), and create the two
-   Access applications: [FEATURE-ENVIRONMENTS.md §4](../code/FEATURE-ENVIRONMENTS.md) steps 1
-   and 3. Dev and feature environments share all of this.
-2. Check that the Access applications cover `admin`, `platform` and `store`, and
-   that `hooks` falls under the hooks Bypass. Dashboard state that doesn't match yet is
-   tracked on #106.
+1. On the Shopevy account, use `shopevy.com` and set SSL to Full (strict)
+   ([FEATURE-ENVIRONMENTS.md §4](../code/FEATURE-ENVIRONMENTS.md) step 1). Dev and feature
+   environments share this.
+2. No Access application covers a dev or feature console or hooks host (§1 "Gate"). Delete any left from before
+   2026-12-24.
 
 ### 2.2 Cloudflare API token for deploys
 
@@ -193,10 +192,9 @@ then. Where each value is kept is THIRD-PARTY-ACCESS §8.
    `*-dev.my-store.one/*` route never runs for it (LIVE-SHOP §5 step 7); `dev.yml` refuses to deploy the proxy without it (#2139). They are bound in `apps/api/wrangler.jsonc`'s `env.dev`
    (`STOREFRONT_SITES`, `STOREFRONT_ASSETS`, `STOREFRONT_DRAFTS`) with the five Workflows (`DESIGN_RUN` since #1563) and the studio's `STUDIO_SESSION` and `STUDIO_CAPACITY` Durable Objects as in `env.local` (#730; the deploy
    token needs *Workflows: Edit*). Create the buckets first: a binding to a missing bucket fails the deploy. Until the release uploads the templates (ARCHITECTURE §2.3), the `templates` workflow fills the sites bucket on a push to `dev` that touches `templates/storefront/**` and after each `release` run, naming the newest `-dev.N` core in the registry (set `R2_STOREFRONT_ACCESS_KEY_ID` and `R2_STOREFRONT_SECRET_ACCESS_KEY` as secrets and `STOREFRONT_SITES_BUCKET` as a variable on the `dev` environment; the account id is its `CLOUDFLARE_ACCOUNT_ID` variable). By hand: `pnpm --filter @shopevy/storefront-core build && pnpm --filter ./apps/api exec tsx --env-file=.env.local scripts/local/seed-templates.ts --remote --core <version>` (the bundle reads core's built guard, #1239) (reads `R2_STOREFRONT_*` and `STOREFRONT_SITES_BUCKET` from `.env.local`; `--core` defaults to `packages/storefront-core`'s version, which dev never publishes; the previews are each theme's real bundle, built from `apps/sandbox`'s `bundle()`). Create the R2 storefront
-   upload credential (*Object Read & Write* on those three buckets only, able to create temporary
-   credentials) → `R2_STOREFRONT_ACCOUNT_ID`, `R2_STOREFRONT_ACCESS_KEY_ID`,
-   `R2_STOREFRONT_SECRET_ACCESS_KEY` and the token's value → `R2_STOREFRONT_API_TOKEN`, with the bucket names
-   `STOREFRONT_SITES_BUCKET` and `STOREFRONT_DRAFTS_BUCKET` (all six or none, #517), and a cache purge token → `CF_CACHE_PURGE_TOKEN`
+   upload credential (*Object Read & Write* on those three buckets only) → `R2_STOREFRONT_ACCOUNT_ID`, `R2_STOREFRONT_ACCESS_KEY_ID`,
+   `R2_STOREFRONT_SECRET_ACCESS_KEY`, with the bucket names
+   `STOREFRONT_SITES_BUCKET` and `STOREFRONT_DRAFTS_BUCKET` (all five or none, #517), and a cache purge token → `CF_CACHE_PURGE_TOKEN`
    (`../storefront/LIVE-SHOP.md` §2, §9). No Pages project per store.
 2. **Shop domain**: dev's shops share production's `my-store.one` (#2139), every label ending in `-dev`: a store is at
    `{slug}-dev.my-store.one`, its preview at `{slug}-preview-dev.my-store.one`, the demos at `demo-dev.my-store.one`. Production's
@@ -288,9 +286,7 @@ Hyperdrive can't be moved between accounts: they are made again on the new one.
    `shopevy.com` (`dev.yml` refuses one), dev's partner portals and merchant domains must end their first label in
    `-dev` (`DEV_NAME_REQUIRED`), and the Worker-less routes are now `shopevy.com/*`, `www.`, `admin.`, `platform.`
    and `*-dev.shopevy.com/*`, which `pnpm triggers:prod` checks.
-2. Access (Zero Trust on the account, one-time PIN): Allow `@softobotics.com` on
-   `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com`; Bypass on
-   `hooks-dev.shopevy.com` and `*-hooks.shopevy.com`. Never `*.shopevy.com`.
+2. No Access applications on dev or feature console and hooks hosts (§1 "Gate"); the database tunnel's is §2.3.
 3. A new deploy token on this account (§2.2, zone `shopevy.com`), and the feature one
    (FEATURE-ENVIRONMENTS.md §4). Put them in the GitHub `dev` and `feature` environments with
    the new `CLOUDFLARE_ACCOUNT_ID`, `FEATURE_DOMAIN=shopevy.com` and `FEATURE_ZONE_ID`.
@@ -368,8 +364,7 @@ Never reuse a value from local or production.
 | `STRIPE_CONNECT_CLIENT_ID` | Text | the test-mode `ca_…` | §2.8 item 5. Read since #309 |
 | `STRIPE_PUBLISHABLE_KEY` | Text | the test-mode `pk_test_…` | Stripe (test mode) › Developers › API keys. Without it Stripe isn't offered at checkout, and Settings › Payout and payment in the partner console says the provider isn't switched on |
 | `R2_STOREFRONT_ACCOUNT_ID` | Text | the Cloudflare account id | §2.8 item 1 |
-| `R2_STOREFRONT_ACCESS_KEY_ID`, `R2_STOREFRONT_SECRET_ACCESS_KEY` | Secret | the upload credential's key pair | Shown once when the R2 token is created (§2.8 item 1) |
-| `R2_STOREFRONT_API_TOKEN` | Secret | the same R2 token's value | Shown once with the key pair (§2.8 item 1). Read since #517 with the five values beside it: without all six a store build's calls don't exist |
+| `R2_STOREFRONT_ACCESS_KEY_ID`, `R2_STOREFRONT_SECRET_ACCESS_KEY` | Secret | the upload credential's key pair | Shown once when the R2 token is created (§2.8 item 1). Read since #517 with the three values beside them: without all five a store build's calls don't exist |
 | `STOREFRONT_SITES_BUCKET`, `STOREFRONT_DRAFTS_BUCKET` | Text | `storefront-sites-dev`, `storefront-drafts-dev` | The buckets of §2.8 item 1, by name: the build's credential and links name them (#517) |
 | `CF_CACHE_PURGE_TOKEN` | Secret | a *Zone › Cache Purge* token on the `shopevy.com` zone | Profile › API Tokens (§2.8 item 1). Read since #317 with `CF_SAAS_ZONE_ID`: purges the store proxy's cached host lookups after a publish, a domain or a state change; without it they expire within 60 seconds |
 | `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` | Text | the provisioning App's ids | §2.8 item 4 |
@@ -403,8 +398,7 @@ spent support link's "Back to the partner console" points at production's partne
 2. Watch the run. A failure at **Guard rails** means the `ALLOWED_*` variables are wrong; at
    **Gates**, a test failed; at **Migrations**, a migration failed (see
    [ROLLBACK.md](../code/ROLLBACK.md) before trying again).
-3. Check the API. Access gates the hosts, so open this in a browser where you're signed in to
-   Access:
+3. Check the API:
    `https://platform-dev.shopevy.com/api/health` → `{"ok":true,"area":"platform","db":"ok","dbLatencyMs":…,…}`.
    `db: "missing"` means the Hyperdrive binding was lost; a 500 usually means a required value
    (§3) is missing.
@@ -429,7 +423,7 @@ spent support link's "Back to the partner console" points at production's partne
 
 ## 6. Checklist
 
-- [ ] Cloudflare Shopevy account, `shopevy.com`, SSL Full (strict), Access applications (§2.1)
+- [ ] Cloudflare Shopevy account, `shopevy.com`, SSL Full (strict) (§2.1)
 - [ ] Deploy token (§2.2)
 - [x] dbpg01's `shopevy` database, migration and app roles, tunnel `dbpg01-dev`, Access application `db-dev` and its two service tokens (§2.3)
 - [ ] The dev data restored on dbpg01 on the switch-over day, and its daily backup (§2.3 items 1 and 4)

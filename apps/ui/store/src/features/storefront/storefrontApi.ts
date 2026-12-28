@@ -94,7 +94,9 @@ export const sampleApi = (state: StorefrontState): StorefrontApi => {
     },
     loadDomains: () => Promise.resolve(domains),
     connectDomain: (host) => {
-      const added = { id: `sample-${host}`, host, kind: 'custom' as const, status: 'waiting' as const, primary: false, checkedAt: null, records: [{ type: 'CNAME', name: host, value: 'shops.edge.dripfunnel.ai', found: null }, { type: 'TXT', name: `_df-verify.${host}`, value: 'df-verify=sample', found: null }] }
+      // Sample data: a merchant's domain is a subdomain, so its first label is the name to add.
+      const label = host.split('.')[0] ?? host
+      const added = { id: `sample-${host}`, host, kind: 'custom' as const, status: 'waiting' as const, primary: false, checkedAt: null, records: [{ type: 'CNAME', name: host, host: label, value: 'shops.edge.dripfunnel.ai', found: null }, { type: 'TXT', name: `_df-verify.${host}`, host: `_df-verify.${label}`, value: 'df-verify=sample', found: null }] }
       domains = { ...domains, domains: [...domains.domains, added] }
       return Promise.resolve(added)
     },

@@ -40,6 +40,13 @@ describe('the two addresses', () => {
     // Each Copy names its record, so a screen reader tells them apart.
     const html = await domains(domainsPages.mixed)
     expect(html).toContain('aria-label="Copy the value of the CNAME record df1._domainkey.mail"')
+    // #2143: names as DNS providers take them, without the zone, each with its own Copy.
+    const names = html.replace(/<wbr\/>|<!-- -->/g, '')
+    expect(names).toContain('<code class="df-dns-name">df1._domainkey.mail</code>')
+    expect(names).not.toContain('df1._domainkey.mail.northstar.com')
+    // It wraps only after a dot.
+    expect(html.replace(/<!-- -->/g, '')).toContain('df1.<wbr/>_domainkey.<wbr/>mail')
+    expect(html).toContain('aria-label="Copy the name of the CNAME record df1._domainkey.mail"')
     expect(text).toContain(words.purposes.pointer.portal)
     expect(text).toContain(words.records.nothing)
     expect(text).toContain(words.records.mismatch)
@@ -118,6 +125,7 @@ describe('the three steps', () => {
     const records = textOf(await render(<RecordsStep address={addresses.email} apex={false} busy={false} onCopy={noop} onCheck={noop} />))
     expect(records).toContain('Add these 3 records at your DNS provider')
     expect(records).toContain('Sign in where you manage DNS for northstar.com')
+    expect(records).toContain('Names are shown without northstar.com, which most providers add for you. If yours asks for the full name, add .northstar.com to the end.')
     const uk = textOf(await render(<RecordsStep address={{ ...addresses.email, host: 'mail.northstar.co.uk', zone: 'northstar.co.uk' }} apex={false} busy={false} onCopy={noop} onCheck={noop} />))
     expect(uk).toContain('Sign in where you manage DNS for northstar.co.uk')
     expect(records).toContain('I’ve added them. Check now')

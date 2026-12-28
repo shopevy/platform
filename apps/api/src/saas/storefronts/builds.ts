@@ -242,9 +242,7 @@ export const issueCredentials = (deps: BuildDeps, token: string, buildId: string
   withBuild(deps, token, buildId, async (tx, build) => {
     if (build.state !== 'deploying' || build.gate?.['passed'] !== true || build.uploaded_at !== null) throw new BuildRefused('wrong_state')
     const prefix = stagingFolder(build.store_id, build.id)
-    const credential = await deps.r2.mintPrefix(deps.buckets.sites, prefix, handoutSeconds).catch(() => {
-      throw new BuildUnavailable('r2_unavailable')
-    })
+    const credential = await deps.r2.mintPrefix(deps.buckets.sites, prefix, handoutSeconds, deps.now())
     await record(tx, build, build.runId, 'storefront.build_credentials_issued', 'success', null)
     return { endpoint: deps.r2.endpoint, bucket: deps.buckets.sites, prefix, ...credential, expiresAt: expiresAt(deps.now()) }
   })

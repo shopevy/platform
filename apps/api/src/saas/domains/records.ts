@@ -35,6 +35,12 @@ export const zoneOf = (host: string): string => {
   return bare.split('.').slice(-registrableLabels(bare)).join('.')
 }
 
+/** A record's name as DNS providers take it, without the address's zone: "df1._domainkey.mail", "@" for the zone itself. */
+export const recordHost = (name: string, address: string): string => {
+  const zone = zoneOf(address)
+  return name === zone ? '@' : name.endsWith(`.${zone}`) ? name.slice(0, -zone.length - 1) : name
+}
+
 /** A registrable domain itself, with no subdomain: "northstar.com", "northstar.co.uk". */
 export const isBareDomain = (host: string): boolean => host.split('.').length <= registrableLabels(host)
 

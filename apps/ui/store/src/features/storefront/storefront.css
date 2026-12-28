@@ -460,6 +460,20 @@
   word-break: break-all;
 }
 
+.df-sf-dns-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Names wrap at their dots (DnsName); a label splits only if it can't fit at all (#2143). */
+.df-sf-dns .df-dns-name {
+  font-family: var(--df-font-mono);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
 .df-sf-dns td:first-child {
   border-left: 1px solid var(--df-color-border);
   border-radius: 8px 0 0 8px;

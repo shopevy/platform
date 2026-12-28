@@ -43,13 +43,13 @@ const run = async <T>(source: string, caller: PartnerCaller, variables: Record<s
 }
 
 const overview = `{ partnerDomains { fallbackSender fallbackAddress add { allowed }
-  addresses { kind added host zone status since checkedAt records { purpose type name value found matches } } } }`
+  addresses { kind added host zone status since checkedAt records { purpose type name host value found matches } } } }`
 type Overview = {
   partnerDomains: {
     fallbackSender: string | null
     fallbackAddress: string | null
     add: { allowed: boolean }
-    addresses: { kind: string; added: boolean; host: string | null; zone: string | null; status: string | null; records: { purpose: string; type: string; name: string; value: string; matches: boolean }[] }[]
+    addresses: { kind: string; added: boolean; host: string | null; zone: string | null; status: string | null; records: { purpose: string; type: string; name: string; host: string; value: string; matches: boolean }[] }[]
   }
 }
 const add = `mutation($kind: String!, $host: String!) { addPartnerDomain(kind: $kind, host: $host) { ok reason id apex } }`
@@ -88,6 +88,10 @@ describe('the two addresses', () => {
       ['dkim', 'CNAME', true],
       ['dmarc', 'TXT', true],
     ])
+    // #2143: the name as a DNS provider takes it; `name` stays full, since the check resolves it.
+    const email = ns?.addresses.find((a) => a.kind === 'email')
+    expect(email?.records.map((r) => [r.name, r.host])).toEqual(email?.records.map((r) => [r.name, r.name.slice(0, -'.northstar.example'.length)]))
+    expect(email?.records.every((r) => !r.host.endsWith('northstar.example'))).toBe(true)
     expect(ns?.fallbackSender).toBeNull()
     expect(ns?.add).toEqual({ allowed: false })
     // Until the sender is live, mail goes from the sender domain (SAAS §3.6).

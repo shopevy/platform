@@ -50,8 +50,8 @@ export const sampleSeo = (state: StorefrontState): StorefrontSeo =>
 const free = { id: null, host: 'kesari-threads.shops.dripfunnel.ai', kind: 'free' as const, checkedAt: null, records: [] }
 const own = { id: 'sample-own', host: 'www.kesarithreads.in', kind: 'custom' as const }
 const records = (found: string | null) => [
-  { type: 'CNAME', name: 'www.kesarithreads.in', value: 'shops.edge.dripfunnel.ai', found },
-  { type: 'TXT', name: '_df-verify.www.kesarithreads.in', value: 'df-verify=3f9c2a71', found: null },
+  { type: 'CNAME', name: 'www.kesarithreads.in', host: 'www', value: 'shops.edge.dripfunnel.ai', found },
+  { type: 'TXT', name: '_df-verify.www.kesarithreads.in', host: '_df-verify.www', value: 'df-verify=3f9c2a71', found: null },
 ]
 
 export const sampleDomains = (state: StorefrontState): StorefrontDomains => {

@@ -46,8 +46,8 @@ const ready: StorefrontBrand = { ...firstVisit, brandReady: true, logoAssetId: '
 const seo: StorefrontSeo = { title: 'Kesari Threads', description: 'Handloom from Jaipur', shareImageAssetId: null }
 const free = { id: null, host: 'kesari.shops.example.com', kind: 'free' as const, checkedAt: null, records: [] }
 const records = [
-  { type: 'CNAME', name: 'www.kesari.in', value: 'shops.edge.example.com', found: null },
-  { type: 'TXT', name: '_df-verify.www.kesari.in', value: 'df-verify=abc', found: null },
+  { type: 'CNAME', name: 'www.kesari.in', host: 'www', value: 'shops.edge.example.com', found: null },
+  { type: 'TXT', name: '_df-verify.www.kesari.in', host: '_df-verify.www', value: 'df-verify=abc', found: null },
 ]
 const onlyFree: StorefrontDomains = { customDomainAllowed: true, domains: [{ ...free, status: 'live', primary: true }] }
 const waiting: StorefrontDomains = { customDomainAllowed: true, domains: [{ ...free, status: 'live', primary: true }, { id: 'd1', host: 'www.kesari.in', kind: 'custom', status: 'waiting', primary: false, checkedAt: null, records }] }
@@ -764,10 +764,20 @@ describe('the Publish now bar', () => {
     expect(screen.getByRole('alert').textContent).toBe(fill(pn.failedBecause, { reason: o.rolledBackReasons.check_payment }))
   })
 
+  it('says a press failed our checks when the build was refused, never to just try again', async () => {
+    api.loadMeters.mockResolvedValue({ catalogue: waitingCatalogue, usage })
+    api.publishNow.mockResolvedValue('r1')
+    studio.loadPublishRun.mockResolvedValue({ id: 'r1', step: 'failed', error: 'gate_failed', version: null, repairAttempts: 0, checks: [{ name: 'validator', passed: false, words: 'A problem.' }], bisectMessageId: null })
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: pn.button }))
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe(fill(pn.failedBecause, { reason: o.rolledBackReasons.gate_failed }))
+  })
+
   it('asks to try again when a press failed for no reason it can word', async () => {
     api.loadMeters.mockResolvedValue({ catalogue: waitingCatalogue, usage })
     api.publishNow.mockResolvedValue('r1')
-    studio.loadPublishRun.mockResolvedValue({ id: 'r1', step: 'failed', error: 'gate_failed', version: null, repairAttempts: 0, checks: [{ name: 'typecheck', passed: false, words: 'Type errors.' }], bisectMessageId: null })
+    studio.loadPublishRun.mockResolvedValue({ id: 'r1', step: 'failed', error: 'report_timed_out', version: null, repairAttempts: 0, checks: [], bisectMessageId: null })
     await show()
     fireEvent.click(screen.getByRole('button', { name: pn.button }))
     await settle()
@@ -1021,6 +1031,13 @@ describe('site settings › domains', () => {
     fireEvent.click(domains.getByRole('button', { name: fill(d.records.copyNamed, { type: 'CNAME' }) }))
     await settle()
     expect(writeText).toHaveBeenCalledWith('shops.edge.example.com')
+    // #2143: names as DNS providers take them, without the domain, each with its own Copy.
+    const names = [...screen.getByRole('region', { name: d.title }).querySelectorAll('code.df-dns-name')].map((n) => n.textContent)
+    expect(names).toEqual(['www', '_df-verify.www'])
+    fireEvent.click(domains.getByRole('button', { name: fill(d.records.copyName, { type: 'TXT' }) }))
+    await settle()
+    expect(writeText).toHaveBeenCalledWith('_df-verify.www')
+    expect(domains.getByText(fill(d.records.zoneNote, { zone: 'kesari.in' }))).toBeTruthy()
     expect(screen.getByText(d.records.copied)).toBeTruthy()
 
     fireEvent.click(domains.getByRole('button', { name: d.check }))

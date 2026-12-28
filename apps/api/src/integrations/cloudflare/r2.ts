@@ -1,23 +1,14 @@
-import { z } from 'zod'
+import { SignJWT } from 'jose'
 
 // The R2 storefront upload credential (THIRD-PARTY-ACCESS.md §2.1): the parent from which the API mints a store build's
 // 15-minute credential and signs its 15-minute read links (storefront LIVE-SHOP.md §4 steps 3 and 8). Only this Worker
 // holds it; nothing here logs, keeps or returns the parent's values.
 
-const apiBase = 'https://api.cloudflare.com/client/v4'
-const timeoutMs = 10_000
-
-export class R2Unavailable extends Error {
-  override name = 'R2Unavailable'
-}
-
 export interface R2Parent {
   accountId: string
-  /** The parent R2 token's access key id, and its S3 secret, which signs the read links. */
+  /** The parent R2 token's access key id, and its S3 secret, which signs the credentials and the read links. */
   accessKeyId: string
   secretAccessKey: string
-  /** The same token's value, which asks Cloudflare's API for temporary credentials. */
-  apiToken: string
 }
 
 export interface TemporaryCredential {
@@ -29,16 +20,11 @@ export interface TemporaryCredential {
 export interface StorefrontR2 {
   /** S3's endpoint for the account: the runner uploads there with a temporary credential. */
   endpoint: string
-  /** Read and write under `prefix` in `bucket` only, for `ttlSeconds`. */
-  mintPrefix: (bucket: string, prefix: string, ttlSeconds: number) => Promise<TemporaryCredential>
+  /** Read and write under `prefix` in `bucket` only, for `ttlSeconds` from `now`. */
+  mintPrefix: (bucket: string, prefix: string, ttlSeconds: number, now: Date) => Promise<TemporaryCredential>
   /** A GET link to one object, good for `expiresSeconds` from `now`. */
   readLink: (bucket: string, key: string, expiresSeconds: number, now: Date) => Promise<string>
 }
-
-const envelope = z.object({
-  success: z.literal(true),
-  result: z.object({ accessKeyId: z.string().min(1), secretAccessKey: z.string().min(1), sessionToken: z.string().min(1) }).loose(),
-})
 
 const encoder = new TextEncoder()
 const hex = (buffer: ArrayBuffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('')
@@ -78,27 +64,23 @@ export const presignGet = async (o: { host: string; path: string; accessKeyId: s
   return `https://${o.host}${path}?${query}&X-Amz-Signature=${hex(await hmac(key, toSign))}`
 }
 
-export const storefrontR2 = (parent: R2Parent, fetchImpl: typeof fetch = fetch): StorefrontR2 => {
+export const storefrontR2 = (parent: R2Parent): StorefrontR2 => {
   const host = `${parent.accountId}.r2.cloudflarestorage.com`
   return {
     endpoint: `https://${host}`,
-    mintPrefix: async (bucket, prefix, ttlSeconds) => {
-      let response: Response
-      try {
-        response = await fetchImpl(`${apiBase}/accounts/${parent.accountId}/r2/temp-access-credentials`, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${parent.apiToken}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ bucket, parentAccessKeyId: parent.accessKeyId, permission: 'object-read-write', ttlSeconds, prefixes: [prefix] }),
-          signal: AbortSignal.timeout(timeoutMs),
-        })
-      } catch {
-        throw new R2Unavailable('no answer')
-      }
-      if (!response.ok) throw new R2Unavailable(`answered ${response.status}`)
-      const parsed = envelope.safeParse(await response.json().catch(() => null))
-      if (!parsed.success) throw new R2Unavailable('answered in a shape we do not read')
-      const { accessKeyId, secretAccessKey, sessionToken } = parsed.data.result
-      return { accessKeyId, secretAccessKey, sessionToken }
+    // Signed here, as Cloudflare documents (developers.cloudflare.com/r2/api/s3/temporary-credentials): its REST API
+    // refuses a token limited to some buckets, which is what the parent is.
+    mintPrefix: async (bucket, prefix, ttlSeconds, now) => {
+      const at = Math.floor(now.getTime() / 1000)
+      const jwt = await new SignJWT({ bucket, scope: 'object-read-write', paths: { prefixPaths: [prefix], objectPaths: [] } })
+        .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+        .setSubject(parent.accountId)
+        .setIssuer(parent.accessKeyId)
+        .setAudience(host)
+        .setIssuedAt(at)
+        .setExpirationTime(at + ttlSeconds)
+        .sign(encoder.encode(parent.secretAccessKey))
+      return { accessKeyId: parent.accessKeyId, secretAccessKey: await sha256Hex(jwt), sessionToken: btoa(`jwt/${jwt}`) }
     },
     readLink: (bucket, key, expiresSeconds, now) =>
       presignGet({ host, path: `/${bucket}/${key}`, accessKeyId: parent.accessKeyId, secretAccessKey: parent.secretAccessKey, region: 'auto', expiresSeconds, now }),

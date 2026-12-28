@@ -757,6 +757,11 @@ describe('publishing from the studio', () => {
     expect(onRun).toHaveBeenCalledWith(null)
   })
 
+  it.each(['build_stopped', 'report_timed_out', 'upload_timed_out'])('blames us, not the site, when the build ended without a verdict (%s)', async (error) => {
+    await show({ loadPublishRun: vi.fn().mockResolvedValue(runOf('failed', { error, repairAttempts: 1 })) }, 'r1')
+    expect(within(screen.getByRole('alert')).getByText(`${p.stopped} ${p.unchanged}`)).toBeTruthy()
+  })
+
   it('offers nothing to publish before when no one change is to blame', async () => {
     await show({ loadPublishRun: vi.fn().mockResolvedValue(runOf('failed')) }, 'r1')
     expect(within(screen.getByRole('alert')).getByText(`${p.refusedFallback} ${p.unchanged}`)).toBeTruthy()

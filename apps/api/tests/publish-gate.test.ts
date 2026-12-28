@@ -2,14 +2,15 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { withSystemScope } from '#db/scoped/index'
 import { allowanceUsed } from '#db/scoped/publishing'
 import { recordGate } from '#db/scoped/builds'
+import { selectGuardContext } from '#db/scoped/studio'
 import { createGitHubApp, GitHubRefused, GitHubUnavailable, noAnswer, storeRepos } from '#integrations/github/index'
 import { localGitHub } from '#integrations/local/github'
-import { attachCatalogue, digestOf, dispatchBuild, freezeBuild, maxCatalogueVersionPages, pruneCatalogue, recordCatalogueBase, recordCatalogueProducts, runPublish, startPublish, type CatalogueRecorder, type PublishDeps } from '#saas/storefronts/index'
-import { draftBundle, snapshotFile, sourceBundle, stagingFolder } from '#saas/storefronts/layout'
+import { attachCatalogue, digestOf, dispatchBuild, freezeBuild, guardContextFor, maxCatalogueVersionPages, pruneCatalogue, recordCatalogueBase, recordCatalogueProducts, runPublish, startPublish, type CatalogueRecorder, type PublishDeps } from '#saas/storefronts/index'
+import { draftBundle, snapshotFile, sourceBundle, stagingFolder, upgradeBundle } from '#saas/storefronts/layout'
 import { testProbe } from './support/edgeProbe'
 import { createTestDatabase, type TestDatabase } from './support/database'
 import { seedTenants, type Tenants } from './support/fixtures'
@@ -100,7 +101,7 @@ describe('a publish’s build', () => {
       store: { name: store?.name, mainLanguage: store?.main_language, language: store?.main_language },
       csp: { assetOrigin: 'https://sf-assets.my-store.one', mediaOrigins: [], analytics: [], payments: [] },
       assetBase: `https://sf-assets.my-store.one/stores/${t.storeA1}/builds/${runId}/assets/`,
-      guard: { usedPaths: [], brand: { name: store?.name } },
+      guard: { usedPaths: [], brand: { name: '-' } },
     })
     // No report within the build id's 2 hours: the publish fails and the live site is as it was.
     expect(await runOf(runId)).toMatchObject({ state: 'failed', error: 'report_timed_out' })
@@ -293,6 +294,31 @@ describe('a publish’s build', () => {
     await runPublish(deps(), { runId: manual, storeId: t.storeA1 }, noReport)
     expect(await (await drafts.get(sourceBundle(t.storeA1, manual)))?.text()).toBe('live source')
   })
+
+  // Card #2150: a shop renamed to words its live theme already says could never publish again.
+  it('leaves a renamed shop’s name out of what every kind of publish checks, while its pages and the studio read it', async () => {
+    const renamed = 'Crafted for the Stage'
+    const [was] = await db.sql<{ name: string }[]>`select name from store where id = ${t.storeA1}`
+    await drafts.put(sourceBundle(t.storeA1, (await live(t.storeA1)) ?? ''), bundleBytes('live source'), { sha256: await hexOf('live source') })
+    await drafts.put(upgradeBundle(t.storeA1, commit(30)), bundleBytes('upgraded'), { sha256: await hexOf('upgraded') })
+    await db.sql`update store set name = ${renamed} where id = ${t.storeA1}`
+    try {
+      for (const kind of ['design', 'manual', 'automatic', 'upgrade', 'repo'] as const) {
+        const started = await withSystemScope(db.sql, (tx) =>
+          startPublish(tx, { storeId: t.storeA1, kind, commit: commit(30), template: 'linen', coreVersion: '1.0.0', usesAllowance: false, startedBy: { kind: 'system', id: null }, at: new Date() }),
+        )
+        const runId = started.ok ? started.runId : ''
+        await freezeBuild({ ...deps(), fetchSource: async () => bundleBytes('pushed') }, t.storeA1, runId)
+        const snapshot = JSON.parse((await (await drafts.get(snapshotFile(t.storeA1, runId)))?.text()) ?? '{}') as Record<string, unknown>
+        expect(snapshot, kind).toMatchObject({ store: { name: renamed }, guard: { brand: { name: '-' } } })
+        await db.sql`update publish_run set state = 'failed' where id = ${runId}`
+      }
+      const row = await withSystemScope(db.sql, (tx) => selectGuardContext(tx, t.storeA1))
+      expect(row && guardContextFor(row, []).brand.name).toBe(renamed)
+    } finally {
+      await db.sql`update store set name = ${was?.name ?? ''} where id = ${t.storeA1}`
+    }
+  })
 })
 
 describe('the dispatch', () => {
@@ -378,6 +404,115 @@ describe('the dispatch', () => {
     }
     expect(await runPublish(deps(), { runId, storeId: t.storeA1 }, claimedLate)).toBe('failed')
     expect(waits).toEqual([10])
+  })
+})
+
+describe('a build whose GitHub run ends without its call (#2154)', () => {
+  let clock: number
+  let asked: string[]
+  let waits: { name: string; minutes: number }[]
+  let checks: string[]
+  beforeEach(() => {
+    clock = Date.now()
+    asked = []
+    waits = []
+    checks = []
+  })
+  const pass = (buildId: string) => withSystemScope(db.sql, (tx) => recordGate(tx, { buildId, gate: { passed: true, checks: [{ name: 'axe', passed: true }] }, digest: 'd'.repeat(64), passed: true, at: new Date(clock) }))
+  const stopping = (runEnded: NonNullable<PublishDeps['runEnded']>): PublishDeps => ({
+    ...deps(),
+    now: () => new Date(clock),
+    runEnded: async (repo, run) => {
+      asked.push(`${repo} ${run}`)
+      return runEnded(repo, run)
+    },
+  })
+  /** Every wait passes in full with no event; `dispatched` plays what the build did after its dispatch. */
+  const silent = (dispatched: () => Promise<unknown>) => ({
+    do: async (name: string, work: () => Promise<string>) => {
+      const answer = await work()
+      if (name === 'dispatch') await dispatched()
+      if (name.endsWith(':check')) checks.push(`${name} ${answer}`)
+      return answer
+    },
+    waitFor: async (name: string, _: string, minutes: number) => {
+      waits.push({ name, minutes })
+      clock += minutes * 60_000
+      throw new Error('waitForEvent timed out')
+    },
+  })
+  const bind = (runId: string) => db.sql`update publish_run set github_run_id = 777001 where id = ${runId}`
+
+  it('fails the publish at the next check when no report came, with no repair and the live site as it was', async () => {
+    const before = await live(t.storeA1)
+    const runId = await start(t.storeA1, 'design', 31)
+    let repairs = 0
+    const d = { ...stopping(async () => true), repair: async () => ((repairs += 1), null) }
+    expect(await runPublish(d, { runId, storeId: t.storeA1 }, silent(() => bind(runId)))).toBe('failed')
+    expect(await runOf(runId)).toMatchObject({ state: 'failed', error: 'build_stopped' })
+    expect(waits).toEqual([{ name: 'report:1', minutes: 3 }])
+    expect(asked).toEqual(['sf-a1a1a1a1a1 777001'])
+    expect(repairs).toBe(0)
+    expect(await live(t.storeA1)).toBe(before)
+  })
+
+  it('fails the publish at the next check when it passed but never uploaded', async () => {
+    const runId = await start(t.storeA1, 'design', 32)
+    expect(await runPublish(stopping(async () => true), { runId, storeId: t.storeA1 }, silent(async () => (await bind(runId), pass(runId))))).toBe('failed')
+    expect(await runOf(runId)).toMatchObject({ state: 'failed', error: 'build_stopped' })
+    expect(waits).toEqual([{ name: 'upload:1', minutes: 3 }])
+  })
+
+  it('uses a report that lands just as the run ends', async () => {
+    const runId = await start(t.storeA1, 'design', 33)
+    let calls = 0
+    const reporting = stopping(async () => {
+      calls += 1
+      if (calls === 1) await pass(runId)
+      return true
+    })
+    expect(await runPublish(reporting, { runId, storeId: t.storeA1 }, silent(() => bind(runId)))).toBe('failed')
+    // The report was taken, so the publish went on to wait for the upload, which never came.
+    expect(checks).toEqual(['report:1:check arrived', 'upload:1:check stopped'])
+  })
+
+  it('keeps waiting for a run still going, while GitHub doesn’t answer, and before the run’s first call, until the 2 hours', async () => {
+    const cases: [NonNullable<PublishDeps['runEnded']>, boolean][] = [
+      [async () => false, true],
+      [async () => Promise.reject(new GitHubUnavailable(noAnswer)), true],
+      [async () => true, false],
+    ]
+    for (const [i, [runEnded, bound]] of cases.entries()) {
+      waits = []
+      asked = []
+      const runId = await start(t.storeA1, 'design', 34 + i)
+      expect(await runPublish(stopping(runEnded), { runId, storeId: t.storeA1 }, silent(async () => (bound ? bind(runId) : undefined)))).toBe('failed')
+      expect(await runOf(runId)).toMatchObject({ state: 'failed', error: 'report_timed_out' })
+      expect(waits.reduce((sum, w) => sum + w.minutes, 0)).toBe(120)
+      expect(new Set(waits.map((w) => w.name)).size).toBe(waits.length)
+      expect(asked).toHaveLength(bound ? waits.length : 0)
+    }
+  })
+
+  it('logs a check GitHub didn’t answer, with its status and never its words', async () => {
+    const lines: string[] = []
+    const spy = vi.spyOn(console, 'log').mockImplementation((line: unknown) => void lines.push(String(line)))
+    const runId = await start(t.storeA1, 'design', 38)
+    let calls = 0
+    const flaky = stopping(async () => {
+      calls += 1
+      if (calls === 1) throw new GitHubUnavailable('GitHub answered 503', 503)
+      return true
+    })
+    try {
+      expect(await runPublish(flaky, { runId, storeId: t.storeA1 }, silent(() => bind(runId)))).toBe('failed')
+    } finally {
+      spy.mockRestore()
+    }
+    expect(lines.filter((l) => l.includes('storefront_build_check_failed')).map((l) => JSON.parse(l) as unknown)).toEqual([
+      { event: 'storefront_build_check_failed', api: 'system', storeId: t.storeA1, status: 503, code: 'GitHubUnavailable' },
+    ])
+    expect(await runOf(runId)).toMatchObject({ state: 'failed', error: 'build_stopped' })
   })
 })
 

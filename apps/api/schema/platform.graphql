@@ -599,6 +599,7 @@ type PartnerDomainAddPermission {
 
 type PartnerDomainRecord {
   found: String
+  host: String
   matches: Boolean
   name: String
   purpose: String

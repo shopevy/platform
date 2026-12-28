@@ -41,7 +41,7 @@ import {
   type QueuedRun,
   type RunRow,
 } from '#db/scoped/publishing'
-import { isUploaded, isVerified } from '#db/scoped/builds'
+import { isUploaded, isVerified, selectBuildRun } from '#db/scoped/builds'
 import { adoptRepoHead, selectRepoHead } from '#db/scoped/storefronts'
 import { copyRepoImage, type AssetStore } from '#engine/modules/catalog/index'
 import type { StoreRepos } from '#integrations/github/index'
@@ -157,6 +157,8 @@ export interface PublishDeps extends FreezeDeps {
   catalogue?: CatalogueRecorder
   /** Absent until the designer's model reaches the Workflow (#318): a failing design publish then goes straight to bisect. */
   repair?: PublishRepair
+  /** Whether a build's GitHub run has ended (LIVE-SHOP §4 step 1); absent, a stopped build waits out its deadline. */
+  runEnded?: StoreRepos['runEnded']
   sites: SitesBucket
   /** The public bucket the verified JS and CSS are copied into (LIVE-SHOP §4 step 9). */
   assets: SitesBucket
@@ -459,7 +461,7 @@ export const rollBackLive = async (tx: ScopedSql, input: { storeId: string; runI
   return 'rolled_back'
 }
 
-const errorCodes: Record<string, string> = { Busy: 'busy', BuildMissing: 'build_missing', UploadTimedOut: 'upload_timed_out', ReportTimedOut: 'report_timed_out', GateFailed: 'gate_failed', Bisected: 'bisected' }
+const errorCodes: Record<string, string> = { Busy: 'busy', BuildMissing: 'build_missing', UploadTimedOut: 'upload_timed_out', ReportTimedOut: 'report_timed_out', BuildStopped: 'build_stopped', GateFailed: 'gate_failed', Bisected: 'bisected' }
 // A step's error may come back from the Workflow runtime as a plain Error, so a refusal's code travels as its message.
 const codeOf = (error: unknown): string => {
   if (!(error instanceof Error)) return 'deploy_failed'
@@ -472,6 +474,10 @@ class UploadTimedOut extends Error {
 }
 class ReportTimedOut extends Error {
   override name = 'ReportTimedOut'
+}
+/** The build's GitHub run ended without the call the publish waits for (#2154). */
+class BuildStopped extends Error {
+  override name = 'BuildStopped'
 }
 class GateFailed extends Error {
   override name = 'GateFailed'
@@ -487,6 +493,46 @@ const deadlineOf = (deps: PublishDeps, storeId: string, buildId: string): Promis
 
 const minutesBefore = (deps: PublishDeps, deadline: string) => Math.max(1, Math.ceil((new Date(deadline).getTime() - deps.now().getTime()) / 60_000))
 
+// How often a waiting publish asks GitHub about its build.
+const runCheckMinutes = 3
+
+type Arrival = (deps: PublishDeps, storeId: string, buildId: string) => Promise<string>
+
+/** What a wait that brought nothing means; GitHub not answering never ends a build (LIVE-SHOP §4 step 1). */
+const buildCheck = async (deps: PublishDeps, runEnded: StoreRepos['runEnded'], storeId: string, buildId: string, deadline: string, arrival: Arrival): Promise<'arrived' | 'stopped' | 'expired' | 'waiting'> => {
+  if ((await arrival(deps, storeId, buildId)) !== 'waiting') return 'arrived'
+  const run = await withSystemScope(deps.sql, (tx) => selectBuildRun(tx, storeId, buildId))
+  const unread = (error: unknown): false => {
+    const status = error instanceof Error && 'status' in error && typeof error.status === 'number' ? { status: error.status } : {}
+    logEvent({ event: 'storefront_build_check_failed', api: 'system', storeId, ...status, code: failureCode(error) })
+    return false
+  }
+  if (run && (await runEnded(run.repo, run.run_id).catch(unread))) {
+    // Its last call may have landed since the read above, and none can follow a run that ended.
+    return (await arrival(deps, storeId, buildId)) === 'waiting' ? 'stopped' : 'arrived'
+  }
+  return deps.now().getTime() >= new Date(deadline).getTime() ? 'expired' : 'waiting'
+}
+
+/** Waits for the build's call until its deadline, or until its GitHub run ends without it; `expired` is the deadline's error. */
+const awaitBuild = async (deps: PublishDeps, steps: PublishSteps, build: { storeId: string; buildId: string; deadline: string }, name: string, event: BuildEvent, arrival: Arrival, expired: () => Error): Promise<void> => {
+  const { runEnded } = deps
+  if (!runEnded) {
+    await steps.waitFor(name, event, minutesBefore(deps, build.deadline)).catch(() => {
+      throw expired()
+    })
+    return
+  }
+  for (let n = 1; ; n += 1) {
+    // The database decides, not the wait: a wake may be an earlier build's.
+    await steps.waitFor(`${name}:${n}`, event, Math.min(runCheckMinutes, minutesBefore(deps, build.deadline))).catch(() => undefined)
+    const found = await steps.do(`${name}:${n}:check`, () => buildCheck(deps, runEnded, build.storeId, build.buildId, build.deadline, arrival))
+    if (found === 'arrived') return
+    if (found === 'stopped') throw new BuildStopped('the build ended without its call')
+    if (found === 'expired') throw expired()
+  }
+}
+
 /** One build through the gate: frozen, dispatched, then its report; `label` keeps each build's steps apart. */
 const gateBuild = async (deps: PublishDeps, steps: PublishSteps, storeId: string, buildId: string, label: string): Promise<boolean> => {
   await steps.do(`${label}freeze`, () => freezeBuild(deps, storeId, buildId))
@@ -500,9 +546,7 @@ const gateBuild = async (deps: PublishDeps, steps: PublishSteps, storeId: string
   const deadline = await steps.do(`${label}deadline`, () => deadlineOf(deps, storeId, buildId))
   // The build's "report" and "uploaded" calls wake this run; a DB check comes first, so one that came early isn't missed.
   if ((await steps.do(`${label}reported`, () => reportedStep(deps, storeId, buildId))) === 'waiting') {
-    await steps.waitFor(`${label}report`, 'reported', minutesBefore(deps, deadline)).catch(() => {
-      throw new ReportTimedOut('no report within the build id’s lifetime')
-    })
+    await awaitBuild(deps, steps, { storeId, buildId, deadline }, `${label}report`, 'reported', reportedStep, () => new ReportTimedOut('no report within the build id’s lifetime'))
   }
   return (await steps.do(`${label}verdict`, () => reportedStep(deps, storeId, buildId))) === 'passed'
 }
@@ -604,9 +648,7 @@ export const runPublish = async (deps: PublishDeps, p: PublishParams, steps: Pub
     } else if ((await steps.do('checked', () => checkedStep(deps, p))) === 'checked') return 'checked'
     if ((await steps.do('uploaded', () => uploadedStep(deps, p.storeId, liveId))) === 'waiting') {
       const deadline = await steps.do('upload-deadline', () => deadlineOf(deps, p.storeId, liveId))
-      await steps.waitFor('upload', 'uploaded', minutesBefore(deps, deadline)).catch(() => {
-        throw new UploadTimedOut('no upload within the build id’s lifetime')
-      })
+      await awaitBuild(deps, steps, { storeId: p.storeId, buildId: liveId, deadline }, 'upload', 'uploaded', uploadedStep, () => new UploadTimedOut('no upload within the build id’s lifetime'))
     }
     await steps.do('verify', () => verifyStep(deps, p.storeId, liveId, !render))
     if (render) await inheritSteps(deps, p, steps)

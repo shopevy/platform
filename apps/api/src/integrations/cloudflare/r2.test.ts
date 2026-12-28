@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
+import { jwtVerify } from 'jose'
 import { describe, expect, it } from 'vitest'
-import { presignGet, R2Unavailable, storefrontR2 } from './r2'
+import { presignGet, storefrontR2 } from './r2'
 
-// INF 2b (#517): the R2 storefront upload credential's two uses, against a fake Cloudflare API.
+// INF 2b (#517): the R2 storefront upload credential's two uses.
 
-const parent = { accountId: 'a'.repeat(32), accessKeyId: 'b'.repeat(32), secretAccessKey: 'c'.repeat(64), apiToken: 'parent-token-value-xyz' }
+const parent = { accountId: 'a'.repeat(32), accessKeyId: 'b'.repeat(32), secretAccessKey: 'c'.repeat(64) }
 
 describe('presignGet', () => {
   it('signs as AWS’s own presigned-URL example does', async () => {
@@ -24,39 +26,30 @@ describe('presignGet', () => {
 })
 
 describe('storefrontR2', () => {
-  it('asks for a read-and-write credential on one prefix of one bucket, for the time given, with the parent token', async () => {
-    const asked: { url: string; auth: string | null; body: unknown }[] = []
-    const fake = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      asked.push({ url: String(input), auth: new Headers(init?.headers).get('authorization'), body: JSON.parse(String(init?.body)) })
-      return Response.json({ success: true, errors: [], result: { accessKeyId: 'tmp-id', secretAccessKey: 'tmp-secret', sessionToken: 'tmp-session' } })
-    }) as typeof fetch
-    const r2 = storefrontR2(parent, fake)
-    expect(await r2.mintPrefix('storefront-sites', 'stores/s1/uploads/b1/', 900)).toEqual({ accessKeyId: 'tmp-id', secretAccessKey: 'tmp-secret', sessionToken: 'tmp-session' })
-    expect(asked).toEqual([
-      {
-        url: `https://api.cloudflare.com/client/v4/accounts/${parent.accountId}/r2/temp-access-credentials`,
-        auth: `Bearer ${parent.apiToken}`,
-        body: { bucket: 'storefront-sites', parentAccessKeyId: parent.accessKeyId, permission: 'object-read-write', ttlSeconds: 900, prefixes: ['stores/s1/uploads/b1/'] },
-      },
-    ])
+  it('signs a read-and-write credential on one prefix of one bucket, for the time given, as R2 documents', async () => {
+    const r2 = storefrontR2(parent)
+    const now = new Date('2026-10-11T10:00:00Z')
+    const credential = await r2.mintPrefix('storefront-sites', 'stores/s1/uploads/b1/', 900, now)
+    const session = atob(credential.sessionToken)
+    expect(session.startsWith('jwt/')).toBe(true)
+    const jwt = session.slice('jwt/'.length)
+    const { payload, protectedHeader } = await jwtVerify(jwt, new TextEncoder().encode(parent.secretAccessKey), { currentDate: now })
+    expect(protectedHeader).toEqual({ alg: 'HS256', typ: 'JWT' })
+    const at = now.getTime() / 1000
+    expect(payload).toEqual({
+      bucket: 'storefront-sites',
+      scope: 'object-read-write',
+      paths: { prefixPaths: ['stores/s1/uploads/b1/'], objectPaths: [] },
+      sub: parent.accountId,
+      iss: parent.accessKeyId,
+      aud: `${parent.accountId}.r2.cloudflarestorage.com`,
+      iat: at,
+      exp: at + 900,
+    })
+    expect(credential.accessKeyId).toBe(parent.accessKeyId)
+    expect(credential.secretAccessKey).toBe(createHash('sha256').update(jwt).digest('hex'))
+    expect(`${JSON.stringify(credential)}${session}`).not.toContain(parent.secretAccessKey)
     expect(r2.endpoint).toBe(`https://${parent.accountId}.r2.cloudflarestorage.com`)
-  })
-
-  it('says Cloudflare is unavailable for a refusal, a strange answer or no answer, and never repeats the token', async () => {
-    const answers = [
-      async () => new Response('no', { status: 403 }),
-      async () => Response.json({ success: true, result: {} }),
-      async () => {
-        throw new TypeError('fetch failed')
-      },
-    ]
-    for (const answer of answers) {
-      const error = await storefrontR2(parent, answer as unknown as typeof fetch)
-        .mintPrefix('storefront-sites', 'stores/s1/uploads/b1/', 900)
-        .catch((e: unknown) => e)
-      expect(error).toBeInstanceOf(R2Unavailable)
-      expect(String((error as Error).message)).not.toContain(parent.apiToken)
-    }
   })
 
   it('links one object for the time given, signed with the parent key id and never its secret', async () => {
