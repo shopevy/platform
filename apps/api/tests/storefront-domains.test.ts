@@ -79,6 +79,9 @@ describe('connecting a domain', () => {
     expect(await refused('*.juniper.example')).toEqual(['INVALID_HOSTNAME', null])
     expect(await refused('127.0.0.1')).toEqual(['INVALID_HOSTNAME', null])
     expect(await refused('shop.dripfunnel.ai')).toEqual(['DRIPFUNNEL_DOMAIN', null])
+    expect(await refused('shop.shopevy.com')).toEqual(['DRIPFUNNEL_DOMAIN', null])
+    // Production's rule here (no SHOP_LABEL_SUFFIX): a first label ending in -dev is dev's on the shared custom hostnames (#2140).
+    expect(await refused('www-dev.juniper.example')).toEqual(['DEV_NAME_RESERVED', null])
     expect(await refused('shop.dripfunnel.example')).toEqual(['DRIPFUNNEL_DOMAIN', null])
     expect(await refused(`${await codeOf(t.storeA2)}.shop.example`)).toEqual(['DRIPFUNNEL_DOMAIN', null])
     expect(await refused('shop.example')).toEqual(['DRIPFUNNEL_DOMAIN', null])
@@ -176,5 +179,22 @@ describe('a connected domain', () => {
     expect(again.code).toBeUndefined()
     expect((await op('owner', 'removeDomain', String((again.data?.['connectDomain'] as { id: string }).id))).data?.['removeDomain']).toBe(true)
     expect(await db.sql`select 1 from custom_domain where store_id = ${t.storeA1}`).toHaveLength(0)
+  })
+})
+
+describe('a domain whose merchant re-points it at the current zone (#2140)', () => {
+  it('stays live on either target, and only on those', async () => {
+    const r = await connect('owner', 'www.moving-juniper.example')
+    const id = String((r.data?.['connectDomain'] as { id: string }).id)
+    await goLive(t.storeA1, id)
+    const pointing = (target: string): DnsLookup => ({ resolve: async (_host, type) => (type === 'CNAME' ? [target] : []) })
+    const recheck = (target: string) => customDomainRecheckDeliverer(db.sql, pointing(target), now, null, 'shopevy.example').deliver({ payload: { storeId: t.storeA1, customDomainId: id } } as never, new AbortController().signal)
+    const statusOf = async () => (await db.sql<{ status: string }[]>`select status from custom_domain where id = ${id}`)[0]?.status
+    await recheck('shops.edge.shopevy.example')
+    expect(await statusOf()).toBe('live')
+    await recheck(edge)
+    expect(await statusOf()).toBe('live')
+    await recheck('portal.edge.elsewhere.example')
+    expect(await statusOf()).toBe('broken')
   })
 })

@@ -10,7 +10,7 @@ export type Entry = 'public' | 'portal' | 'edge'
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`)
 
-// The zone the Worker's own routes sit on: dripfunnel.ai, shopevy.com on dev, or localhost locally.
+// The zone the Worker’s own routes sit on: shopevy.com (dripfunnel.ai until #2140’s switch), or localhost locally.
 const ownZoneOf = (adminHost: string) => adminHost.slice(adminHost.indexOf('.') + 1)
 
 const storefrontPath = (pathname: string) => under(pathname, '/shop-api') || under(pathname, '/delivery-api') || pathname === deliveryApkPath
@@ -28,8 +28,11 @@ export const entryOf = (url: URL, config: Pick<Config, 'ADMIN_HOST' | 'SHOP_DOMA
   return storefrontPath(url.pathname) && (!ours || isUnderShopDomain(url.hostname, shopDomainOf(config))) ? 'edge' : entry
 }
 
-export const resolveArea = (url: URL, config: Pick<Config, 'ADMIN_HOST' | 'PLATFORM_HOST' | 'HOOKS_HOST' | 'SHOP_DOMAIN' | 'SHOP_LABEL_SUFFIX'>, entry: Entry): Area | undefined => {
-  const ownHost = url.hostname === config.HOOKS_HOST || url.hostname === config.ADMIN_HOST || url.hostname === config.PLATFORM_HOST
+/** The hooks area answers on HOOKS_HOST and on a retired OLD_HOOKS_HOST (#2140). */
+export const isHooksHost = (hostname: string, config: Pick<Config, 'HOOKS_HOST' | 'OLD_HOOKS_HOST'>): boolean => hostname === config.HOOKS_HOST || (config.OLD_HOOKS_HOST !== undefined && hostname === config.OLD_HOOKS_HOST)
+
+export const resolveArea = (url: URL, config: Pick<Config, 'ADMIN_HOST' | 'PLATFORM_HOST' | 'HOOKS_HOST' | 'OLD_HOOKS_HOST' | 'SHOP_DOMAIN' | 'SHOP_LABEL_SUFFIX'>, entry: Entry): Area | undefined => {
+  const ownHost = isHooksHost(url.hostname, config) || url.hostname === config.ADMIN_HOST || url.hostname === config.PLATFORM_HOST
   if (entry === 'portal') return !ownHost && under(url.pathname, '/api') ? 'store' : undefined
   if (entry === 'edge') {
     if (ownHost) return undefined
@@ -40,7 +43,7 @@ export const resolveArea = (url: URL, config: Pick<Config, 'ADMIN_HOST' | 'PLATF
     // The studio frame (storefront AI-STUDIO §3 step 6) exists only here: never on a portal host or the public entry.
     return under(url.pathname, '/__studio') ? 'studio' : undefined
   }
-  if (url.hostname === config.HOOKS_HOST) return 'hooks'
+  if (isHooksHost(url.hostname, config)) return 'hooks'
   if (url.hostname === config.ADMIN_HOST) return under(url.pathname, '/api') ? 'admin' : undefined
   if (url.hostname === config.PLATFORM_HOST) return under(url.pathname, '/api') ? 'platform' : undefined
   // A partner's own portal host reaches the Store API only as a portal entry (entryOf, ARCHITECTURE.md §2).

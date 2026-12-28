@@ -27,6 +27,8 @@ const domainWords: Record<Exclude<DomainResult<unknown>, { ok: true }>['reason']
   INVALID_HOSTNAME: 'Type the domain only, like www.yourshop.com.',
   APEX_NOT_AVAILABLE: 'Use a subdomain, like www.yourshop.com.',
   DRIPFUNNEL_DOMAIN: 'Use a domain you own.',
+  DEV_NAME_REQUIRED: 'On this test site, end the first part of the domain in -dev, like www-dev.yourshop.com.',
+  DEV_NAME_RESERVED: 'A domain whose first part ends in -dev is for testing. Use another, like www.yourshop.com.',
   DOMAIN_TAKEN: 'That domain is already connected.',
   DOMAIN_PENDING: 'Finish connecting your other domain first, or cancel it.',
   DOMAIN_LIMIT: 'Your shop already has its own domain. Remove it to connect another.',
