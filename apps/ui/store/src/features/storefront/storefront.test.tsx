@@ -764,10 +764,20 @@ describe('the Publish now bar', () => {
     expect(screen.getByRole('alert').textContent).toBe(fill(pn.failedBecause, { reason: o.rolledBackReasons.check_payment }))
   })
 
+  it('says a press failed our checks when the build was refused, never to just try again', async () => {
+    api.loadMeters.mockResolvedValue({ catalogue: waitingCatalogue, usage })
+    api.publishNow.mockResolvedValue('r1')
+    studio.loadPublishRun.mockResolvedValue({ id: 'r1', step: 'failed', error: 'gate_failed', version: null, repairAttempts: 0, checks: [{ name: 'validator', passed: false, words: 'A problem.' }], bisectMessageId: null })
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: pn.button }))
+    await settle()
+    expect(screen.getByRole('alert').textContent).toBe(fill(pn.failedBecause, { reason: o.rolledBackReasons.gate_failed }))
+  })
+
   it('asks to try again when a press failed for no reason it can word', async () => {
     api.loadMeters.mockResolvedValue({ catalogue: waitingCatalogue, usage })
     api.publishNow.mockResolvedValue('r1')
-    studio.loadPublishRun.mockResolvedValue({ id: 'r1', step: 'failed', error: 'gate_failed', version: null, repairAttempts: 0, checks: [{ name: 'typecheck', passed: false, words: 'Type errors.' }], bisectMessageId: null })
+    studio.loadPublishRun.mockResolvedValue({ id: 'r1', step: 'failed', error: 'report_timed_out', version: null, repairAttempts: 0, checks: [], bisectMessageId: null })
     await show()
     fireEvent.click(screen.getByRole('button', { name: pn.button }))
     await settle()

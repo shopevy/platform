@@ -66,6 +66,7 @@ const snapshotOf = async (tx: ScopedSql, storeId: string, assetsBuildId: string,
   const portal = await selectStudioPortalHost(tx, storeId)
   if (!store || !source || !guard) throw new FreezeRefused('no_source')
   if (!source.primary_host) throw new FreezeRefused('no_address')
+  const context = guardContextFor(guard, await storeContentPaths(tx, storeId))
   const languages = store.languages.length > 0 ? store.languages : [store.main_language]
   return {
     version: 1,
@@ -92,7 +93,8 @@ const snapshotOf = async (tx: ScopedSql, storeId: string, assetsBuildId: string,
       seo: store.seo && { title: store.seo.title, description: store.seo.description, image: store.seo.share_asset_id ? { url: `/shop-api/assets/${store.seo.share_asset_id}` } : null },
     },
     poweredBy: source.powered_by,
-    guard: guardContextFor(guard, await storeContentPaths(tx, storeId)),
+    // A placeholder core's copied-name rule skips: only the studio holds a theme to it (ARCHITECTURE §3.4, #2150).
+    guard: { ...context, brand: { ...context.brand, name: '-' } },
     // Each gets its own page with its Article data (core's `maxSnapshotPosts`, ARCHITECTURE §8).
     posts: await storeBuildPosts(tx, storeId, now, 500),
     // The portal may frame the pages (the Overview, ARCHITECTURE §3.5); without a live one, no page may.
