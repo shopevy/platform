@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'jose'
+import { decodeJwt, exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'jose'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import worker from '../src/index'
 import { actionsIssuer, actionsKeys } from '#integrations/github/oidc'
@@ -15,7 +15,7 @@ import { testProbe } from './support/edgeProbe'
 import { fakeSites, putText, type FakeSites } from './support/sites'
 
 // INF 2b (#517) part 1: a store build's calls (storefront LIVE-SHOP.md §4 steps 5–8, §9) against the real database, fake
-// GitHub keys and a fake Cloudflare API. Every refusal is the same refusal; every handout names this build alone.
+// GitHub keys. Every refusal is the same refusal; every handout names this build alone.
 
 let db: TestDatabase
 let t: Tenants
@@ -24,16 +24,10 @@ let signer: { kid: string; privateKey: CryptoKey; jwk: JWK }
 let stranger: CryptoKey
 const now = new Date('2026-10-11T10:00:00Z')
 const audience = 'https://hooks.dripfunnel.ai'
-const parent = { accountId: 'a'.repeat(32), accessKeyId: 'b'.repeat(32), secretAccessKey: 'c'.repeat(64), apiToken: 'parent-api-token-value-0123456789' }
-const minted: { body: Record<string, unknown> }[] = []
-const temporary = { accessKeyId: 'tmp-access-key-id-1', secretAccessKey: 'tmp-secret-access-key-1', sessionToken: 'tmp-session-token-1' }
+const parent = { accountId: 'a'.repeat(32), accessKeyId: 'b'.repeat(32), secretAccessKey: 'c'.repeat(64) }
 const repos = { a1: { repo: 'sf-aaaaaaaaa1', id: 1001 }, a2: { repo: 'sf-aaaaaaaaa2', id: 1002 } }
 
 const fakeGitHub = (async () => Response.json({ keys: [signer.jwk] })) as unknown as typeof fetch
-const fakeCloudflare = (async (_: RequestInfo | URL, init?: RequestInit) => {
-  minted.push({ body: JSON.parse(String(init?.body)) as Record<string, unknown> })
-  return Response.json({ success: true, errors: [], result: temporary })
-}) as typeof fetch
 
 let deps: BuildDeps
 let assets: FakeSites
@@ -113,7 +107,7 @@ beforeAll(async () => {
   }
   sites = fakeSites()
   assets = fakeSites()
-  deps = { sql: db.sql, keys: actionsKeys(fakeGitHub), audience, org: 'dripfunnel', r2: storefrontR2(parent, fakeCloudflare), buckets: { sites: 'storefront-sites', drafts: 'storefront-drafts' }, sites, wake: async (id, event) => void woken.push(`${id}:${event}`), now: () => now }
+  deps = { sql: db.sql, keys: actionsKeys(fakeGitHub), audience, org: 'dripfunnel', r2: storefrontR2(parent), buckets: { sites: 'storefront-sites', drafts: 'storefront-drafts' }, sites, wake: async (id, event) => void woken.push(`${id}:${event}`), now: () => now }
 }, 60_000)
 
 afterAll(async () => {
@@ -306,20 +300,17 @@ describe('the upload credential', () => {
     expect(await refusal(issueCredentials(deps, auth, id))).toBe('wrong_state')
     const passed = await passedBuild(t.storeA1, repos.a1, '5602')
     expect(await refusal(issueCredentials(deps, await token(claimsFor(repos.a1, '5603')), passed.id))).toBe('other_run')
-    expect(minted).toEqual([])
   })
 
   it('names only the build’s staging folder in the private bucket, for 15 minutes', async () => {
     const { id, auth } = await passedBuild(t.storeA2, repos.a2, '5701')
     const credential = await issueCredentials(deps, auth, id)
-    expect(credential).toEqual({ endpoint: `https://${parent.accountId}.r2.cloudflarestorage.com`, bucket: 'storefront-sites', prefix: `stores/${t.storeA2}/uploads/${id}/`, ...temporary, expiresAt: '2026-10-11T10:15:00.000Z' })
-    expect(minted.at(-1)?.body).toEqual({ bucket: 'storefront-sites', parentAccessKeyId: parent.accessKeyId, permission: 'object-read-write', ttlSeconds: 900, prefixes: [`stores/${t.storeA2}/uploads/${id}/`] })
+    const prefix = `stores/${t.storeA2}/uploads/${id}/`
+    expect(credential).toMatchObject({ endpoint: `https://${parent.accountId}.r2.cloudflarestorage.com`, bucket: 'storefront-sites', prefix, expiresAt: '2026-10-11T10:15:00.000Z' })
     // No credential names a build folder, the public bucket or another store.
-    for (const { body } of minted) {
-      expect(body['bucket']).toBe('storefront-sites')
-      expect(body['prefixes']).toEqual([expect.stringMatching(/^stores\/[0-9a-f-]{36}\/uploads\/[0-9a-f-]{36}\/$/)])
-      expect(body).not.toHaveProperty('objects')
-    }
+    const claims = decodeJwt(atob(credential.sessionToken).slice('jwt/'.length))
+    expect(claims).toMatchObject({ bucket: 'storefront-sites', scope: 'object-read-write', paths: { prefixPaths: [prefix], objectPaths: [] }, exp: now.getTime() / 1000 + 900 })
+    expect(JSON.stringify(credential)).not.toContain(parent.secretAccessKey)
   })
 
   it('is never asked for once the build is uploaded', async () => {
