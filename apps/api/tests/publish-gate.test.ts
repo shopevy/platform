@@ -6,10 +6,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { withSystemScope } from '#db/scoped/index'
 import { allowanceUsed } from '#db/scoped/publishing'
 import { recordGate } from '#db/scoped/builds'
+import { selectGuardContext } from '#db/scoped/studio'
 import { createGitHubApp, GitHubRefused, GitHubUnavailable, noAnswer, storeRepos } from '#integrations/github/index'
 import { localGitHub } from '#integrations/local/github'
-import { attachCatalogue, digestOf, dispatchBuild, freezeBuild, maxCatalogueVersionPages, pruneCatalogue, recordCatalogueBase, recordCatalogueProducts, runPublish, startPublish, type CatalogueRecorder, type PublishDeps } from '#saas/storefronts/index'
-import { draftBundle, snapshotFile, sourceBundle, stagingFolder } from '#saas/storefronts/layout'
+import { attachCatalogue, digestOf, dispatchBuild, freezeBuild, guardContextFor, maxCatalogueVersionPages, pruneCatalogue, recordCatalogueBase, recordCatalogueProducts, runPublish, startPublish, type CatalogueRecorder, type PublishDeps } from '#saas/storefronts/index'
+import { draftBundle, snapshotFile, sourceBundle, stagingFolder, upgradeBundle } from '#saas/storefronts/layout'
 import { testProbe } from './support/edgeProbe'
 import { createTestDatabase, type TestDatabase } from './support/database'
 import { seedTenants, type Tenants } from './support/fixtures'
@@ -100,7 +101,7 @@ describe('a publish’s build', () => {
       store: { name: store?.name, mainLanguage: store?.main_language, language: store?.main_language },
       csp: { assetOrigin: 'https://sf-assets.my-store.one', mediaOrigins: [], analytics: [], payments: [] },
       assetBase: `https://sf-assets.my-store.one/stores/${t.storeA1}/builds/${runId}/assets/`,
-      guard: { usedPaths: [], brand: { name: store?.name } },
+      guard: { usedPaths: [], brand: { name: '-' } },
     })
     // No report within the build id's 2 hours: the publish fails and the live site is as it was.
     expect(await runOf(runId)).toMatchObject({ state: 'failed', error: 'report_timed_out' })
@@ -292,6 +293,31 @@ describe('a publish’s build', () => {
     const manual = await start(t.storeA1, 'manual', 6)
     await runPublish(deps(), { runId: manual, storeId: t.storeA1 }, noReport)
     expect(await (await drafts.get(sourceBundle(t.storeA1, manual)))?.text()).toBe('live source')
+  })
+
+  // Card #2150: a shop renamed to words its live theme already says could never publish again.
+  it('leaves a renamed shop’s name out of what every kind of publish checks, while its pages and the studio read it', async () => {
+    const renamed = 'Crafted for the Stage'
+    const [was] = await db.sql<{ name: string }[]>`select name from store where id = ${t.storeA1}`
+    await drafts.put(sourceBundle(t.storeA1, (await live(t.storeA1)) ?? ''), bundleBytes('live source'), { sha256: await hexOf('live source') })
+    await drafts.put(upgradeBundle(t.storeA1, commit(30)), bundleBytes('upgraded'), { sha256: await hexOf('upgraded') })
+    await db.sql`update store set name = ${renamed} where id = ${t.storeA1}`
+    try {
+      for (const kind of ['design', 'manual', 'automatic', 'upgrade', 'repo'] as const) {
+        const started = await withSystemScope(db.sql, (tx) =>
+          startPublish(tx, { storeId: t.storeA1, kind, commit: commit(30), template: 'linen', coreVersion: '1.0.0', usesAllowance: false, startedBy: { kind: 'system', id: null }, at: new Date() }),
+        )
+        const runId = started.ok ? started.runId : ''
+        await freezeBuild({ ...deps(), fetchSource: async () => bundleBytes('pushed') }, t.storeA1, runId)
+        const snapshot = JSON.parse((await (await drafts.get(snapshotFile(t.storeA1, runId)))?.text()) ?? '{}') as Record<string, unknown>
+        expect(snapshot, kind).toMatchObject({ store: { name: renamed }, guard: { brand: { name: '-' } } })
+        await db.sql`update publish_run set state = 'failed' where id = ${runId}`
+      }
+      const row = await withSystemScope(db.sql, (tx) => selectGuardContext(tx, t.storeA1))
+      expect(row && guardContextFor(row, []).brand.name).toBe(renamed)
+    } finally {
+      await db.sql`update store set name = ${was?.name ?? ''} where id = ${t.storeA1}`
+    }
   })
 })
 

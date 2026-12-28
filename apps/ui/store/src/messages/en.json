@@ -8711,7 +8711,8 @@
         "check_cart": "your new version stopped shoppers adding products to a cart.",
         "check_checkout": "your new version broke the checkout.",
         "check_payment": "your new version broke the payment form.",
-        "vitals_regressed": "your new version made your site much slower for shoppers."
+        "vitals_regressed": "your new version made your site much slower for shoppers.",
+        "gate_failed": "your site’s design didn’t pass our checks. If this keeps happening, change it in the studio or contact support."
       }
     },
     "gallery": {
