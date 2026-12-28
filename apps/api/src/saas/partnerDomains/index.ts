@@ -4,12 +4,13 @@ import type { ActivityLog, RequestFacts } from '#auth/activity'
 import { type PartnerCaller, partnerContextOf } from '#auth/partnerCaller'
 import { partnerRoleHas } from '#auth/partnerPermissions'
 import { parseHostname } from '#core/hostname'
+import type { ShopDomain } from '#core/shopHosts'
 import { domainKinds, type HostStatus } from '#db/schema/saas'
 import { withScope } from '#db/scoped/index'
 import { deletePartnerAddress, hostClaimedElsewhere, insertPartnerAddress, selectIsHousePartner, selectMerchantDomains, selectPartnerDomainsWithRecords, type PartnerDomainRecordRow } from '#db/scoped/partnerDomains'
 import { selectCustomDomains } from '#db/scoped/stores'
 import { partnerEntry, type PageInfo } from '#saas/activity/index'
-import { isBareDomain, isDripfunnelHost, isHouseHost, ownershipRecord, recordMatches, recordsFor, senderLabel, zoneOf } from '#saas/domains/index'
+import { devNameRefusal, isBareDomain, isDripfunnelHost, isHouseHost, ownershipRecord, recordMatches, recordsFor, senderLabel, zoneOf } from '#saas/domains/index'
 import { queueSideEffect } from '#saas/outbox/index'
 import { decodePage, pageOf, type PageRequest } from '#saas/staff/index'
 
@@ -36,6 +37,8 @@ export type AddRefusal =
   | 'KIND_TAKEN'
   | 'APEX_NOT_AVAILABLE'
   | 'EMAIL_NOT_SET_UP'
+  | 'DEV_NAME_REQUIRED'
+  | 'DEV_NAME_RESERVED'
 
 const addInput = z.strictObject({ kind: z.enum(domainKinds), host: z.string().max(260) })
 
@@ -49,6 +52,8 @@ export interface PartnerDomainsDeps {
   senderDomain: string | null
   /** `*.localhost` hosts are accepted: the local DNS stand-in answers them (DNS_LOCAL). */
   localHosts?: boolean
+  /** Its suffix is SHOP_LABEL_SUFFIX, which decides the `-dev` rule (devNameRefusal); absent is production's. */
+  shopDomain?: ShopDomain | null
   now: () => Date
 }
 
@@ -61,7 +66,7 @@ const recordDto = (r: PartnerDomainRecordRow) => ({
   matches: r.found !== null && recordMatches(r.purpose, r.expected, r.found),
 })
 
-export const createPartnerDomainsService = ({ sql, caller, facts, activity, edgeZone, senderDomain, localHosts = false, now }: PartnerDomainsDeps) => {
+export const createPartnerDomainsService = ({ sql, caller, facts, activity, edgeZone, senderDomain, localHosts = false, shopDomain = null, now }: PartnerDomainsDeps) => {
   const partnerId = caller.partner.id
   const context = partnerContextOf(caller)
   const entry = partnerEntry(caller, facts)
@@ -97,8 +102,10 @@ export const createPartnerDomainsService = ({ sql, caller, facts, activity, edge
     const typed = parseHostname(parsed.data.host.trim().replace(/^\*\./, ''), { localhost: localHosts })
     if (!typed.ok || typed.wildcard) return Promise.resolve({ ok: false, reason: 'NOT_A_HOSTNAME' })
     const host = typed.host
+    const devName = devNameRefusal(host, shopDomain?.suffix ?? '')
+    if (devName) return Promise.resolve({ ok: false, reason: devName })
     return withScope(sql, context, async (tx): Promise<AddResult> => {
-      // The house partner (SAAS §3.5) may add dripfunnel.ai names only, not the mail, .net or edge-zone names (#890).
+      // The house partner (SAAS §3.5) may add its shopevy.com names only, not the reserved, dripfunnel or edge-zone names (#890, #2140).
       if (isDripfunnelHost(host, edgeZone) && !(isHouseHost(host, edgeZone) && (await selectIsHousePartner(tx, partnerId)))) return { ok: false, reason: 'DRIPFUNNEL_DOMAIN' }
       // The email sender on a bare domain would clash with the partner's website.
       if (kind === 'email' && isBareDomain(host)) return { ok: false, reason: 'BARE_DOMAIN_FOR_WILDCARD' }

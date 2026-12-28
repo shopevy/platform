@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DnsLookup } from '#integrations/dns/doh'
 import { checkRecords } from './check'
-import { edgeTargets, emailRecords, isBareDomain, isHouseHost, ownershipRecord, recordMatches, recordsFor, senderLabel, zoneOf } from './records'
+import { devNameRefusal, edgeTargets, emailRecords, isBareDomain, isDripfunnelHost, isHouseHost, isOnEdgeZone, ownershipRecord, recordMatches, recordsFor, senderLabel, zoneOf } from './records'
 
 describe('the partner addresses (#518: no preview kind, #745: no shops kind)', () => {
   it('points the portal address at its edge target, and a merchant domain at shops.edge', () => {
@@ -73,17 +73,43 @@ describe('isBareDomain', () => {
   ])('%s → %s', (host, bare) => expect(isBareDomain(host)).toBe(bare))
 })
 
-describe('isHouseHost', () => {
-  it('admits names under dripfunnel.ai except the apex, the served hosts and the edge fallback origins', () => {
-    for (const zone of ['dripfunnel.ai', 'edge.example']) {
-      expect(isHouseHost('mystore.dripfunnel.ai', zone)).toBe(true)
-      for (const host of ['dripfunnel.ai', 'admin.dripfunnel.ai', 'platform.dripfunnel.ai', 'hooks.dripfunnel.ai']) expect(isHouseHost(host, zone)).toBe(false)
+describe('isHouseHost (#2140)', () => {
+  it('admits names under shopevy.com except the apex, www, the served hosts, dev’s -dev hosts and the edge fallback origins', () => {
+    for (const zone of ['dripfunnel.ai', 'shopevy.com']) {
+      expect(isHouseHost('mystore.shopevy.com', zone)).toBe(true)
+      for (const host of ['shopevy.com', 'www.shopevy.com', 'admin.shopevy.com', 'platform.shopevy.com', 'hooks.shopevy.com', 'store-dev.shopevy.com', 'admin-dev.shopevy.com', 'db-dev.shopevy.com']) expect(isHouseHost(host, zone)).toBe(false)
     }
-    for (const host of ['edge.dripfunnel.ai', 'portal.edge.dripfunnel.ai', 'shops.edge.dripfunnel.ai']) expect(isHouseHost(host, 'dripfunnel.ai')).toBe(false)
+    for (const host of ['edge.shopevy.com', 'portal.edge.shopevy.com', 'shops.edge.shopevy.com']) expect(isHouseHost(host, 'shopevy.com')).toBe(false)
   })
-  it('is prod-only: on the dev zone it admits no dev name and still admits dripfunnel.ai names', () => {
-    expect(isHouseHost('store-dev.shopevy.com', 'shopevy.com')).toBe(false)
-    expect(isHouseHost('mystore.dripfunnel.ai', 'shopevy.com')).toBe(true)
+  it('no longer admits dripfunnel.ai names, which stay refused to everyone', () => {
+    expect(isHouseHost('mystore.dripfunnel.ai', 'shopevy.com')).toBe(false)
+    for (const host of ['store.dripfunnel.ai', 'dripfunnel.ai', 'mail.dripfunnel-mail.com', 'x.dripfunnel.net', 'shopevy.com', 'store.shopevy.com']) expect(isDripfunnelHost(host, 'edge.example')).toBe(true)
+    expect(isDripfunnelHost('evilshopevy.com', 'edge.example')).toBe(false)
+  })
+})
+
+describe('devNameRefusal: dev and production share shopevy.com’s custom hostnames (#2140)', () => {
+  it('on dev, wants the first label to end in the suffix', () => {
+    expect(devNameRefusal('kshitijshop-dev.gauravkunal.com', '-dev')).toBeNull()
+    expect(devNameRefusal('kshitijshop.gauravkunal.com', '-dev')).toBe('DEV_NAME_REQUIRED')
+    expect(devNameRefusal('www.shop-dev.example.com', '-dev')).toBe('DEV_NAME_REQUIRED')
+    expect(devNameRefusal('-dev.example.com', '-dev')).toBe('DEV_NAME_REQUIRED')
+  })
+  it('in production, refuses a first label ending in -dev and nothing else', () => {
+    expect(devNameRefusal('kshitijshop-dev.gauravkunal.com', '')).toBe('DEV_NAME_RESERVED')
+    expect(devNameRefusal('www.aryobo.com', '')).toBeNull()
+    expect(devNameRefusal('www.shop-dev.example.com', '')).toBeNull()
+    expect(devNameRefusal('developer.example.com', '')).toBeNull()
+  })
+})
+
+describe('isOnEdgeZone', () => {
+  it('is a name under the zone, not the zone or a lookalike', () => {
+    expect(isOnEdgeZone('mystore.shopevy.com', 'shopevy.com')).toBe(true)
+    expect(isOnEdgeZone('MyStore.Shopevy.com', 'shopevy.com')).toBe(true)
+    expect(isOnEdgeZone('shopevy.com', 'shopevy.com')).toBe(false)
+    expect(isOnEdgeZone('mystore.evilshopevy.com', 'shopevy.com')).toBe(false)
+    expect(isOnEdgeZone('mystore.shopevy.com', 'dripfunnel.ai')).toBe(false)
   })
 })
 
@@ -106,6 +132,15 @@ describe('checkRecords', () => {
     expect((await checkRecords('waiting', records, lookup({ ...both, 'df1._domainkey.mail.x.example': ['other.example'] }), signal)).status).toBe('failed')
     expect((await checkRecords('live', records, lookup({ 'mail.x.example': [email.spf] }), signal)).status).toBe('broken')
     expect((await checkRecords('broken', records, lookup(both), signal)).status).toBe('live')
+  })
+
+  it('also takes the current portal target for a pointer stored with an older one (#2140)', async () => {
+    const pointer = [{ id: 'p', purpose: 'pointer' as const, record_type: 'CNAME' as const, name: 'store.x.example', expected: 'portal.edge.dripfunnel.ai' }]
+    const answer = (value: string) => lookup({ 'store.x.example': [value] })
+    expect((await checkRecords('live', pointer, answer('portal.edge.dripfunnel.ai'), signal, { pointer: 'portal.edge.shopevy.com' })).status).toBe('live')
+    expect((await checkRecords('live', pointer, answer('portal.edge.shopevy.com'), signal, { pointer: 'portal.edge.shopevy.com' })).status).toBe('live')
+    expect((await checkRecords('live', pointer, answer('portal.edge.shopevy.com'), signal)).status).toBe('broken')
+    expect((await checkRecords('live', pointer, answer('elsewhere.example'), signal, { pointer: 'portal.edge.shopevy.com' })).status).toBe('broken')
   })
 
   it('never makes an address with no records live', async () => {

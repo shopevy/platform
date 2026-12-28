@@ -98,6 +98,7 @@ import { githubHookPath, handleGitHubHook } from '#hooks/github'
 import { handleSesHook, sesHookPath } from '#hooks/ses'
 import { handleShopifyCallback, shopifyCallbackPath } from '#hooks/shopify'
 import { handleMapFrame, mapFramePathFor, mapFrameScriptPath, mapFrameStoreOf } from '#hooks/mapFrame'
+import { oldHooksHostLine } from '#hooks/oldHost'
 import { checkGoogleMapsKey } from '#integrations/googleMaps/index'
 import { storeMapsKey } from '#saas/mapsKey/index'
 import { localShopify, shopifyApi, type ShopifyApi } from '#integrations/shopify/api'
@@ -399,11 +400,11 @@ const deliverersFor = (sql: postgres.Sql, config: Config, assets: R2Bucket | nul
     ...(whatsapp && ses ? { [whatsappKind]: whatsappDeliverer(sql, whatsapp.accounts, whatsapp.sender, ses.suppressionKey, shopDomainOf(config)) } : {}),
     ...(sms ? { [smsKind]: smsDeliverer(sql, sms.accounts, sms.senders) } : {}),
     ...(push ? { [pushKind]: pushDeliverer(sql, push), [pushReceiptsKind]: pushReceiptsDeliverer(sql, push) } : {}),
-    'domain.recheck': domainRecheckDeliverer(sql, lookup, () => new Date(), cloudflare),
+    'domain.recheck': domainRecheckDeliverer(sql, lookup, () => new Date(), cloudflare, config.EDGE_ZONE),
     [planKeepKind]: planKeepDeliverer(sql, activityLog),
     ...(planBilling ? { [planFollowKind]: planFollowDeliverer(planBilling), [switchProviderKind]: planProviderSwitchDeliverer(planBilling), [moveProviderKind]: planProviderMoveDeliverer(planBilling) } : {}),
     ...(cloudflare ? { 'domain.remove': domainRemoveDeliverer(sql, cloudflare) } : {}),
-    'custom_domain.recheck': customDomainRecheckDeliverer(sql, lookup, () => new Date(), cloudflare),
+    'custom_domain.recheck': customDomainRecheckDeliverer(sql, lookup, () => new Date(), cloudflare, config.EDGE_ZONE),
     'export.activity': activityExportDeliverer(sql),
     'export.report': reportExportDeliverer(sql),
     'export.stores': storesExportDeliverer(sql),
@@ -820,7 +821,7 @@ const buildDepsFor = (config: Config, env: Env): Omit<BuildDeps, 'sql'> | null =
   return { ...common, keys: actionsKeysBuilt, r2: r2Built.r2, buckets: { sites: sitesBucket, drafts: draftsBucket } }
 }
 
-// hooks.dripfunnel.ai: Stripe's billing events (SAAS §7.2) and SES's bounces and complaints
+// HOOKS_HOST (and OLD_HOOKS_HOST, #2140): Stripe's billing events (SAAS §7.2) and SES's bounces and complaints
 // (THIRD-PARTY-ACCESS.md §2.4). A route whose values aren't set doesn't exist.
 const handleHooks = async (request: Request, url: URL, config: Config, env: Env, ctx: ExecutionContext): Promise<Response> => {
   const frameStore = mapFrameStoreOf(url.pathname)
@@ -1109,7 +1110,10 @@ const route = async (request: Request, env: Env, ctx: ExecutionContext, reached:
   const entry = entryOf(url, config, reached)
   const area = resolveArea(url, config, entry)
   if (!area) return { response: notFound(), area: null }
-  if (area === 'hooks') return { response: await handleHooks(request, url, config, env, ctx), area }
+  if (area === 'hooks') {
+    if (url.hostname === config.OLD_HOOKS_HOST) logEvent({ ...oldHooksHostLine(url.pathname), requestId: request.headers.get('cf-ray') })
+    return { response: await handleHooks(request, url, config, env, ctx), area }
+  }
   if (area === 'studio') return { response: await studioFrame(request, config, env, ctx), area }
   if (area === 'delivery') return { response: await handleDelivery(request, url, config, env, ctx), area }
   // As a portal entry nothing answers before the host is found among the live portal rows.

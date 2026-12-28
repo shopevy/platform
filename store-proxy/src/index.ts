@@ -10,7 +10,12 @@ interface Env {
   API: Fetcher
   EDGE?: EdgeApi | undefined
   SITES?: R2Bucket | undefined
+  /** Our zones, comma separated: their hosts pass through, except OWN_ZONE_PORTALS (#2140). */
   OWN_ZONE: string
+  /** Hosts inside OWN_ZONE served as portal hosts, comma separated: production's `mystore.shopevy.com` (#2140). */
+  OWN_ZONE_PORTALS?: string | undefined
+  /** Dev's store-proxy, in production only: a host outside our zones whose first label ends in `-dev` is dev's (SAAS §8, #2140). */
+  DEV_PROXY?: Fetcher | undefined
   PAGES_HOST: string
   SHOP_DOMAIN?: string | undefined
   /** Ends every shop label on SHOP_DOMAIN, `-dev` on dev, so dev's shops share production's domain (#2139). */
@@ -20,7 +25,10 @@ interface Env {
   PREVIEW_SESSION_KEY?: string | undefined
 }
 
-const isOwnHost = (host: string, zone: string) => host === zone || host.endsWith(`.${zone}`)
+const listOf = (value: string | undefined): string[] => (value ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean)
+const isOwnHost = (host: string, zones: string) => listOf(zones).some((zone) => host === zone || host.endsWith(`.${zone}`))
+/** Dev's custom hostnames end their first label in `-dev` (SAAS §8, #2140). */
+export const isDevHost = (host: string): boolean => (host.split('.')[0] ?? '').endsWith('-dev')
 const isApi = (pathname: string) => pathname === '/api' || pathname.startsWith('/api/')
 const domainPattern = /^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/
 const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
@@ -72,7 +80,8 @@ const noIndex = (response: Response): Response => {
 
 export const route = async (request: Request, env: Env, deps: Deps | null): Promise<Response> => {
   const url = new URL(request.url)
-  if (isOwnHost(url.hostname, env.OWN_ZONE)) return fetch(request)
+  if (isOwnHost(url.hostname, env.OWN_ZONE)) return listOf(env.OWN_ZONE_PORTALS).includes(url.hostname) ? portal(request, url, env) : fetch(request)
+  if (env.DEV_PROXY && isDevHost(url.hostname)) return env.DEV_PROXY.fetch(request)
   if (!deps) return portal(request, url, env)
   try {
     const response = await serveStorefront(request, url, env, deps)
@@ -93,7 +102,9 @@ const sessionsFor = (env: Env): Promise<SessionSeal> | null => {
 
 /** Configuration checked on every request, so a bad value answers 500 rather than serving half-configured (AGENTS.md "Security"). */
 export const configProblem = (env: Env): string | null => {
-  if (!domainPattern.test(env.OWN_ZONE)) return 'OWN_ZONE'
+  const zones = listOf(env.OWN_ZONE)
+  if (zones.length === 0 || !zones.every((zone) => domainPattern.test(zone))) return 'OWN_ZONE'
+  if (!listOf(env.OWN_ZONE_PORTALS).every((host) => domainPattern.test(host) && isOwnHost(host, env.OWN_ZONE) && !zones.includes(host))) return 'OWN_ZONE_PORTALS'
   if (env.SHOP_DOMAIN !== undefined && (!domainPattern.test(env.SHOP_DOMAIN) || isOwnHost(env.SHOP_DOMAIN, env.OWN_ZONE))) return 'SHOP_DOMAIN'
   if (env.SHOP_LABEL_SUFFIX !== undefined && !/^-[a-z0-9]+$/.test(env.SHOP_LABEL_SUFFIX)) return 'SHOP_LABEL_SUFFIX'
   if (env.NOINDEX !== undefined && env.NOINDEX !== '1') return 'NOINDEX'
