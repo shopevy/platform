@@ -9012,6 +9012,7 @@
         "suggestionsLede": "It passed every safety check. These would make it better:",
         "refusedTitle": "Version {number} wasn’t published",
         "refusedFallback": "Something on your site didn’t pass our checks.",
+        "stopped": "Something went wrong on our side and your shop didn’t go live. Try again in a few minutes.",
         "tried": "We tried to fix it and couldn’t.",
         "unchanged": "Your live site hasn’t changed.",
         "culprit": "It started with this change: “{text}”.",

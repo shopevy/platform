@@ -82,6 +82,21 @@ describe('themeMedia', () => {
   })
 })
 
+describe('runEnded', () => {
+  const asked: string[] = []
+  const ended = (status: number, body: unknown) => storeRepos(async (method, path) => (asked.push(`${method} ${path}`), { status, body }), 'dripfunnel').runEnded('sf-abcdefghij', '777001')
+
+  it('is true only for a completed run, whatever its conclusion', async () => {
+    expect(await ended(200, { status: 'completed', conclusion: 'cancelled' })).toBe(true)
+    expect(asked.at(-1)).toBe('GET /repos/dripfunnel/sf-abcdefghij/actions/runs/777001')
+    for (const status of ['queued', 'in_progress', 'waiting', null]) expect(await ended(200, { status })).toBe(false)
+  })
+
+  it('is false for a run GitHub doesn’t know', async () => {
+    expect(await ended(404, null)).toBe(false)
+  })
+})
+
 describe('writeTree', () => {
   const tree = 'e'.repeat(40)
   const blob = 'f'.repeat(40)

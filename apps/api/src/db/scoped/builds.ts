@@ -47,6 +47,14 @@ export const bindBuildRun = async (tx: ScopedSql, buildId: string, runId: string
   await tx`update publish_run set github_run_id = ${runId} where id = ${buildId} and github_run_id is null`
 }
 
+/** The GitHub run holding the build id and its repo; null until its first call. */
+export const selectBuildRun = async (tx: ScopedSql, storeId: string, buildId: string): Promise<{ repo: string; run_id: string } | null> =>
+  (
+    await tx<{ repo: string; run_id: string }[]>`
+      select f.repo, r.github_run_id::text as run_id from publish_run r join storefront f on f.store_id = r.store_id
+      where r.id = ${buildId} and r.store_id = ${storeId} and r.github_run_id is not null and f.repo is not null`
+  )[0] ?? null
+
 /** A pass goes on to deploying, or ends a bisect's or a check-only build as checked; a failure waits in checking for the publish run (§4.2 step 4). */
 export const recordGate = async (tx: ScopedSql, b: { buildId: string; gate: Record<string, unknown>; digest: string; passed: boolean; at: Date }): Promise<void> => {
   await tx`
