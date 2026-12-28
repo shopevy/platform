@@ -92,7 +92,7 @@ beforeEach(async () => {
   sites = fakeSites()
   const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])
   const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('pkcs8', keys.privateKey))))}\n-----END PRIVATE KEY-----`
-  deps = { sql: db.sql, github: createGitHubApp({ appId: '7', installationId: '42', privateKey: pem, fetchImpl: github.fetch, sleep: async () => undefined }), org: 'dripfunnel', sites, shopDomain: 'my-store.one', now: () => at }
+  deps = { sql: db.sql, github: createGitHubApp({ appId: '7', installationId: '42', privateKey: pem, fetchImpl: github.fetch, sleep: async () => undefined }), org: 'dripfunnel', sites, shopDomain: { domain: 'my-store.one', suffix: '' }, now: () => at }
   await uploadTemplates()
   await db.sql`delete from design_draft`
   await db.sql`delete from storefront_push`

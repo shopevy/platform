@@ -146,7 +146,7 @@ export function SignUpScreen() {
           setDraft({ ...draft, subdomain: subdomain.toLowerCase() })
         }}
         placeholder={t('auth.signUp.addressPlaceholder')}
-        help={signUp.shopDomain && address ? t('auth.signUp.addressHelp', { address: `${address}.${signUp.shopDomain}` }) : t('auth.signUp.addressHelpNone')}
+        help={signUp.shopDomain && address ? t('auth.signUp.addressHelp', { address: `${address}${signUp.shopLabelSuffix ?? ''}.${signUp.shopDomain}` }) : t('auth.signUp.addressHelpNone')}
       />
       <View accessibilityRole="radiogroup" accessibilityLabel={t('auth.signUp.country')} style={{ gap: 8 }}>
         <Eyebrow text={t('auth.signUp.country')} />

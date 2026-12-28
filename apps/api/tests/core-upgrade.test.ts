@@ -36,7 +36,7 @@ const publishDeps = (): PublishDeps => ({
   sites,
   assets,
   drafts,
-  assetOrigin: null, shopDomain: 'shop.example', mapsFrameOrigin: null,
+  assetOrigin: null, shopDomain: { domain: 'shop.example', suffix: '' }, mapsFrameOrigin: null,
   dispatch: async (_repo, buildId) => {
     dispatched.push(buildId)
     return true
@@ -339,7 +339,7 @@ describe('a forced security fix', () => {
     const [owner] = await db.sql<{ id: string }[]>`insert into "user" (partner_id, email, name, status) values (${t.partnerA}, 'owner.baseline@example.com', 'Owner', 'active') returning id`
     await db.sql`insert into membership (user_id, store_id, role_key, status) values (${owner?.id ?? ''}, ${t.storeA1}, 'owner', 'active')`
     const [email] = await db.sql<{ payload: unknown; partner_id: string | null }[]>`select payload, partner_id from outbox where kind = 'email' and store_id = ${t.storeA1}`
-    const prepared = await withSystemScope(db.sql, (tx) => prepareEmail(tx, { payload: email?.payload, partnerId: email?.partner_id ?? null, storeId: t.storeA1 }, { adminHost: 'admin.localhost', platformHost: 'platform.localhost', shopDomain: 'shop.example' }, new Date()))
+    const prepared = await withSystemScope(db.sql, (tx) => prepareEmail(tx, { payload: email?.payload, partnerId: email?.partner_id ?? null, storeId: t.storeA1 }, { adminHost: 'admin.localhost', platformHost: 'platform.localhost', shopDomain: { domain: 'shop.example', suffix: '' } }, new Date()))
     expect(prepared.send ? prepared.content.subject : prepared.reason).toMatch(/simpler design/)
   })
 

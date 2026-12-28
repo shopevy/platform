@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type { LinkSigner } from '#auth/signedLink'
 import type postgres from 'postgres'
 import { GraphQLError } from 'graphql'
@@ -65,9 +66,9 @@ export interface StoreContext extends Record<string, unknown> {
   /** The public-read limiter (SHOP_RATE_LIMITER) by key; `pricing` refuses everything where it isn't bound. */
   allowPublicRead?: (key: string) => Promise<boolean>
   /** "Open preview" (storefront PREVIEW.md §5 step 1): the preview domain and the link's key; null where either isn't set. */
-  preview?: { domain: string; links: PreviewLinks } | null
+  preview?: { domain: ShopDomain; links: PreviewLinks } | null
   /** Site settings › Domains: the zone domains point at (EDGE_ZONE), whether `*.localhost` names are taken (DNS_LOCAL), and the free address's domain (SHOP_DOMAIN). */
-  domains?: { edgeZone: string; localHosts: boolean; shopDomain: string | null } | null
+  domains?: { edgeZone: string; localHosts: boolean; shopDomain: ShopDomain | null } | null
   /** The store repos through the GitHub App, asked for only when a file's use in the theme is checked; null where there is no App. */
   siteRepos?: (() => Promise<StoreRepos | null>) | null
   /** The store's StudioSession, by the session's TenantContext only (AI-STUDIO §3 step 2); null where none is bound. */

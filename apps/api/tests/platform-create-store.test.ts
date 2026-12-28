@@ -27,7 +27,7 @@ const callerOf = (partnerId: string, role: PartnerRole = 'partner-owner'): Partn
 })
 
 const run = async <T>(source: string, caller: PartnerCaller, variables: Record<string, unknown> = {}) => {
-  const deps = { sql: db.sql, caller, facts, activity: activityLog, shopDomain: 'shop.example', now: () => now }
+  const deps = { sql: db.sql, caller, facts, activity: activityLog, shopDomain: { domain: 'shop.example', suffix: '' }, now: () => now }
   const contextValue = { caller, stores: createPartnerStoresService(deps), activity: createPartnerActivityService(deps) }
   const result = await graphql({ schema: platformSchema as GraphQLSchema, source, variableValues: variables, contextValue })
   const error = result.errors?.[0]

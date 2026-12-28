@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import type { ActivityLog, RequestFacts } from '#auth/activity'
 import { roleHas } from '#auth/permissions'
@@ -28,7 +29,7 @@ export interface TemplateAdminDeps {
   activity: ActivityLog
   facts: RequestFacts
   /** SHOP_DOMAIN, which the demo host is under; null where it isn't set. */
-  shopDomain: string | null
+  shopDomain: ShopDomain | null
   now: () => Date
 }
 

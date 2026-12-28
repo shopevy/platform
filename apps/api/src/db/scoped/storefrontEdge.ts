@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type { ScopedSql } from './index'
 import { primaryHostOf, storefrontHostMatch } from './shopCaller'
 
@@ -25,7 +26,7 @@ export interface EdgeHostRow {
   languages: string[]
 }
 
-export const selectEdgeHost = async (tx: ScopedSql, host: string, shopDomain: string | null): Promise<EdgeHostRow | null> => {
+export const selectEdgeHost = async (tx: ScopedSql, host: string, shopDomain: ShopDomain | null): Promise<EdgeHostRow | null> => {
   const rows = await tx<EdgeHostRow[]>`
     select s.id as store_id, s.partner_id, s.name, s.main_language, s.status, f.live_build_id, f.indexnow_key,
       (select r.core_version from publish_run r where r.id = f.live_build_id and r.store_id = s.id) as live_core_version,

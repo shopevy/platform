@@ -1,3 +1,4 @@
+import { isUnderShopDomain, type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import type { TenantContext } from '#core/tenancy'
@@ -83,11 +84,11 @@ const shopperOf = (row: StorefrontRow, request: Request, orderTokenHash: string 
  * The host decides when it is a storefront's own; a key sent with it must be that store's, so store X is never served
  * on store Y's host. Anywhere else the key alone decides (a merchant's own frontend, PLATFORM-PROMPT §5.6).
  */
-export const resolveShopper = async (sql: postgres.Sql, request: Request, host: string, shopDomain: string | null = null): Promise<ShopResolution> => {
+export const resolveShopper = async (sql: postgres.Sql, request: Request, host: string, shopDomain: ShopDomain | null = null): Promise<ShopResolution> => {
   const key = request.headers.get(shopKeyHeader)?.trim() ?? ''
   const validKey = /^pk_[0-9a-f]{32}$/.test(key)
   const name = host.toLowerCase()
-  const underDomain = shopDomain !== null && name.endsWith(`.${shopDomain.toLowerCase()}`)
+  const underDomain = isUnderShopDomain(name, shopDomain)
   const previewSlug = previewSlugOf(name, shopDomain)
   const demo = isDemoHost(name, shopDomain) ? demoTemplateOf(request) : null
   const onPreviewHost = previewSlug !== null

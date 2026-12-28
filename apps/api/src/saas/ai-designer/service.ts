@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
 import { failureCode, logEvent } from '#core/log'
@@ -24,7 +25,7 @@ export interface DesignerDeps {
   /** The store's StudioSession; null where the Worker has none bound. */
   studio: StudioApi | null
   /** The domain of every store's free address (SHOP_DOMAIN); a template's demo is its store's address on it. */
-  shopDomain: string | null
+  shopDomain: ShopDomain | null
   now: () => Date
 }
 

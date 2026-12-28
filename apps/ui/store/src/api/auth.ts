@@ -155,11 +155,11 @@ const suggestedCountry = z.string().nullable().optional()
 
 export const startSignup = (name: string, email: string, password: string) => post('sign-up', { name, email, password }, z.object({ ok: z.literal(true), step: z.literal('verify-email') }))
 
-export const verifySignupEmail = (code: string) => post('sign-up/verify-email', { code }, z.object({ ok: z.literal(true), step: z.literal('store'), countries: z.array(countrySchema), suggestedCountry, shopDomain: z.string().nullable().optional() }))
+export const verifySignupEmail = (code: string) => post('sign-up/verify-email', { code }, z.object({ ok: z.literal(true), step: z.literal('store'), countries: z.array(countrySchema), suggestedCountry, shopDomain: z.string().nullable().optional(), shopLabelSuffix: z.string().nullable().optional() }))
 
 /** Where a sign-up stands, for a portal coming back from Google: who it's for and what step 3 offers. */
 export const resumeSignup = () =>
-  post('sign-up/resume', {}, z.object({ ok: z.literal(true), step: z.enum(['verify-email', 'store', 'phone']), name: z.string(), email: z.string(), countries: z.array(countrySchema), suggestedCountry, shopDomain: z.string().nullable(), codeChannels: codeChannelsSchema }))
+  post('sign-up/resume', {}, z.object({ ok: z.literal(true), step: z.enum(['verify-email', 'store', 'phone']), name: z.string(), email: z.string(), countries: z.array(countrySchema), suggestedCountry, shopDomain: z.string().nullable(), shopLabelSuffix: z.string().nullable().optional(), codeChannels: codeChannelsSchema }))
 
 /** The number's step follows while the partner's WhatsApp is on; with it off the store is made here (SAAS.md §4.1). */
 export const signupStore = (storeName: string, subdomain: string, country: string) =>
@@ -174,7 +174,7 @@ export const sendSignupPhone = (phone: string, channel?: CodeChannel) => post('s
 export const verifySignupPhone = (code: string) => post('sign-up/verify-phone', { code }, z.object({ ok: z.literal(true), step: z.enum(['done', 'enrol']), storeId: z.string() }))
 
 /** What the store step offers someone already signed in (#1136): the partner's countries and the free address's domain. */
-export const newStoreOptions = () => post('new-store/options', {}, z.object({ ok: z.literal(true), countries: z.array(countrySchema), suggestedCountry, shopDomain: z.string().nullable() }))
+export const newStoreOptions = () => post('new-store/options', {}, z.object({ ok: z.literal(true), countries: z.array(countrySchema), suggestedCountry, shopDomain: z.string().nullable(), shopLabelSuffix: z.string().nullable().optional() }))
 
 /** Opens another store with the signed-in person as its Owner. */
 export const createAnotherStore = (storeName: string, subdomain: string, country: string) =>

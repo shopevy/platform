@@ -40,7 +40,7 @@ let allowTest = true
 const gql = async (source: string, who: { session?: string; cart?: string; on?: string } = {}) => {
   const on = who.on ?? host
   const headers: Record<string, string> = { ...(who.session ? { 'x-shop-session': who.session } : {}), ...(who.cart ? { 'x-shop-cart': who.cart } : {}) }
-  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers }), on, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers }), on, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   const contextValue: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${on}`, activity: activityLog, facts, allowAttempt: async () => true, allowNewCart: async () => true, allowCodeAttempt: async () => true, sessionToken: who.session ?? null, codeCheck: '0', now: () => new Date() }
   const result = await graphql({ schema: shopSchema as GraphQLSchema, source, contextValue })
@@ -80,7 +80,7 @@ const left = async (session: string | null, email: string, version: string) => {
 const relay = async () => {
   const [row] = await db.sql<{ now: Date }[]>`select now() + interval '1 second' as now`
   const at = row?.now ?? new Date()
-  const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: 'shop.example' }
+  const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: { domain: 'shop.example', suffix: '' } }
   await relayDue(db.sql, { 'cart.remind': cartRemindDeliverer(db.sql, suppressionKey, null), 'wishlist.remind': wishlistRemindDeliverer(db.sql, suppressionKey), email: emailDeliverer(db.sql, ses, { hosts, senderDomain: 'mail.dripfunnel.test', suppressionKey }) }, { ...defaultRelayOptions, now: () => at })
 }
 const remind = async () => {

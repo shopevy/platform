@@ -7,7 +7,7 @@ redeploys. How to set it up once, how values get onto it, and how to deploy and 
 > dev environment on `shopevy.com`, which needs the org's accounts. Everything runs on your machine with
 > [local.md](local.md).
 
-Last updated: 2026-12-23 (#2137: the `spf.` and `df1.dkim.` records partners' email senders point at, §3). Before: 2026-12-23 (#2107: dbpg01's Postgres on port 5432, shared with other projects' databases, §1, §2.3). Before: 2026-12-23 (#2107: the dev database on dbpg01, through a Cloudflare Tunnel behind Access, §1, §2.3–§2.5, §2.11). Before: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-12-06 (a pointer to local.md for contributors outside Shopevy). Before: 2026-12-03 (#1869: `PUBLISH_CHECKS=off` still refuses a build that wrote no site, §3). Before: 2026-11-25 (#1719: `UNSPLASH_ACCESS_KEY`, and `unsplash` in `AI_PHOTO_SOURCES`, §3). Before: 2026-11-18 (#1563: the DesignRun Workflow `dripfunnel-design-run-dev`, created by the first deploy, §2.8). Before: 2026-11-17 (#1543: Shopevy's test SMS and WhatsApp accounts are entered in the admin console and enabled per partner; the `MSG91_*`, `TWILIO_*`, `SNS_*` and `SMS_ROUTE_*` Worker values are gone, §2.8 item 6, §3, §6). Before: 2026-11-17 (#1542: partners' own SMS accounts send with no Shopevy SMS values, §6). Before: 2026-11-16 (#1018: a partner's own SMS account is entered in the console's SMS panel, §2.8 item 6). Before: 2026-11-16 (#1017 part 2: AWS SNS and the SMS routes, §2.8 item 6, §3, §6). Before: 2026-11-16 (#1017: Shopevy's own test SMS accounts are Worker values, §2.8 item 6, §3, §6). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`, §2.9 restored and §2.10 added). Before: 2026-11-06 (#1308: `AI_PHOTO_SOURCES` sets the AI's photo sources as named, §3). Before: 2026-11-05 (#1301: `RELAY_KEY`, §3). Before: 2026-11-05 (#1244: `AI_PHOTOS` on by default and `AI_PHOTO_SOURCES` only Openverse and Commons, §3). Before: 2026-11-02 (#1169: the asset host's Cache Rule, §2.8 item 1). Before: 2026-11-02 (#1164: `PUBLISH_CHECKS`, §3, §4). Before: 2026-11-02 (#1002: `CODE_CHECK` skips text codes only, §3). Before: 2026-11-01 (#1112: `VITE_PLATFORM_URL`, §3). Before: 2026-10-31 (#1071: the dev database on PlanetScale, §1, §2.3, §2.4). Before: 2026-10-21 (#428: `shops.edge` in the `EDGE_ZONE` row). Before: 2026-10-20 (#809: the asset host is `sf-assets.my-shop.dev`, §2.8 item 1). Before: 2026-10-18 (#790: the dev studio's image and the `GHCR_PULL_TOKEN` org secret, §2.8 items 3 and 4). Before: 2026-10-17 (the `templates` workflow uploads the dev templates, §2.8). Before: 2026-10-15 (#744: `SHOP_DOMAIN` `my-shop.dev` replaces the preview domain, §2.8 items 2 and 8). Before: 2026-10-14 (#733: Workers Logs on, invocation logs and traces off, §4). Before: 2026-10-14 (#730: the dev storefront buckets, Workflows and studio Durable Objects bound, the one-off template upload, §2.8). Before: 2026-10-12 (#638: the studio cap is the `STUDIO_MAX_RUNNING` variable; the `STUDIO_CAPACITY` binding keeps its name). Before: 2026-10-11 (#317: the storefront buckets' names and bindings, the asset host, `CF_CACHE_PURGE_TOKEN` read; #518: `PREVIEW_DOMAIN` read). Before: 2026-10-09 (#520: storefront setup: `webpreview.store`, R2 upload credential, the App's permissions; #493: the merchant mobile app's `dev` profile).
+Last updated: 2026-12-24 (#2140: production's store-proxy holds `shopevy.com`'s `*/*` and forwards dev's `-dev` custom hostnames; dev's has no route there, §2.11 step 1). Before: 2026-12-23 (#2139: dev's shops on `{slug}-dev.my-store.one`, §2.8, §2.12, §3). Before: 2026-12-23 (#2137: the `spf.` and `df1.dkim.` records partners' email senders point at, §3). Before: 2026-12-23 (#2107: dbpg01's Postgres on port 5432, shared with other projects' databases, §1, §2.3). Before: 2026-12-23 (#2107: the dev database on dbpg01, through a Cloudflare Tunnel behind Access, §1, §2.3–§2.5, §2.11). Before: 2026-12-21 (#2107: dev and feature environments moved to `shopevy.com` on the "Shopevy" Cloudflare account, dev's hosts `*-dev`). Before: 2026-12-06 (a pointer to local.md for contributors outside Shopevy). Before: 2026-12-03 (#1869: `PUBLISH_CHECKS=off` still refuses a build that wrote no site, §3). Before: 2026-11-25 (#1719: `UNSPLASH_ACCESS_KEY`, and `unsplash` in `AI_PHOTO_SOURCES`, §3). Before: 2026-11-18 (#1563: the DesignRun Workflow `dripfunnel-design-run-dev`, created by the first deploy, §2.8). Before: 2026-11-17 (#1543: Shopevy's test SMS and WhatsApp accounts are entered in the admin console and enabled per partner; the `MSG91_*`, `TWILIO_*`, `SNS_*` and `SMS_ROUTE_*` Worker values are gone, §2.8 item 6, §3, §6). Before: 2026-11-17 (#1542: partners' own SMS accounts send with no Shopevy SMS values, §6). Before: 2026-11-16 (#1018: a partner's own SMS account is entered in the console's SMS panel, §2.8 item 6). Before: 2026-11-16 (#1017 part 2: AWS SNS and the SMS routes, §2.8 item 6, §3, §6). Before: 2026-11-16 (#1017: Shopevy's own test SMS accounts are Worker values, §2.8 item 6, §3, §6). Before: 2026-11-12 (#1441: dev moved to `dripfunnel.dev`, its hosts without `dev-`, §2.9 restored and §2.10 added). Before: 2026-11-06 (#1308: `AI_PHOTO_SOURCES` sets the AI's photo sources as named, §3). Before: 2026-11-05 (#1301: `RELAY_KEY`, §3). Before: 2026-11-05 (#1244: `AI_PHOTOS` on by default and `AI_PHOTO_SOURCES` only Openverse and Commons, §3). Before: 2026-11-02 (#1169: the asset host's Cache Rule, §2.8 item 1). Before: 2026-11-02 (#1164: `PUBLISH_CHECKS`, §3, §4). Before: 2026-11-02 (#1002: `CODE_CHECK` skips text codes only, §3). Before: 2026-11-01 (#1112: `VITE_PLATFORM_URL`, §3). Before: 2026-10-31 (#1071: the dev database on PlanetScale, §1, §2.3, §2.4). Before: 2026-10-21 (#428: `shops.edge` in the `EDGE_ZONE` row). Before: 2026-10-20 (#809: the asset host is `sf-assets.my-shop.dev`, §2.8 item 1). Before: 2026-10-18 (#790: the dev studio's image and the `GHCR_PULL_TOKEN` org secret, §2.8 items 3 and 4). Before: 2026-10-17 (the `templates` workflow uploads the dev templates, §2.8). Before: 2026-10-15 (#744: `SHOP_DOMAIN` `my-shop.dev` replaces the preview domain, §2.8 items 2 and 8). Before: 2026-10-14 (#733: Workers Logs on, invocation logs and traces off, §4). Before: 2026-10-14 (#730: the dev storefront buckets, Workflows and studio Durable Objects bound, the one-off template upload, §2.8). Before: 2026-10-12 (#638: the studio cap is the `STUDIO_MAX_RUNNING` variable; the `STUDIO_CAPACITY` binding keeps its name). Before: 2026-10-11 (#317: the storefront buckets' names and bindings, the asset host, `CF_CACHE_PURGE_TOKEN` read; #518: `PREVIEW_DOMAIN` read). Before: 2026-10-09 (#520: storefront setup: `webpreview.store`, R2 upload credential, the App's permissions; #493: the merchant mobile app's `dev` profile).
 
 Why dev looks the way it does is decided in [ARCHITECTURE.md §6](../ARCHITECTURE.md). What
 each value is for and how to make it is in [THIRD-PARTY-ACCESS.md §8](../code/THIRD-PARTY-ACCESS.md).
@@ -184,13 +184,13 @@ then. Where each value is kept is THIRD-PARTY-ACCESS §8.
 
 1. **Cloudflare, buckets** (Shopevy account): create `storefront-sites-dev` (private), `storefront-assets-dev` and
    `storefront-drafts-dev` (private) (names decided on #317). Make `storefront-assets-dev` public only through its custom
-   domain `sf-assets.my-shop.dev` (R2 › the bucket › Settings › Custom Domains; keep the r2.dev address off), give it a CORS
+   domain `sf-assets-dev.my-store.one` (R2 › the bucket › Settings › Custom Domains; keep the r2.dev address off), give it a CORS
    rule allowing `GET` from any origin (the storefront's module scripts load cross-origin), add a Cache Rule on the
-   `my-shop.dev` zone (Caching › Cache Rules: `(http.host eq "sf-assets.my-shop.dev")`, Eligible for cache, Edge TTL
+   `my-store.one` zone (Caching › Cache Rules: add `sf-assets-dev.my-store.one` to production's rule, `(http.host in {"sf-assets.my-store.one" "sf-assets-dev.my-store.one"})`, Eligible for cache, Edge TTL
    "Use cache-control header if present, cache request with Cloudflare's default TTL for the response status if not";
    the copies have no file extension, so nothing else caches them, #1169), and add a Worker route
-   `sf-assets.my-shop.dev/*` with **no Worker** (Workers Routes › Add route › Worker: None), so the store proxy's `*/*`
-   route never runs for it (LIVE-SHOP §5 step 7). They are bound in `apps/api/wrangler.jsonc`'s `env.dev`
+   `sf-assets-dev.my-store.one/*` with **no Worker** (Workers Routes › Add route › Worker: None), so dev's store proxy's
+   `*-dev.my-store.one/*` route never runs for it (LIVE-SHOP §5 step 7); `dev.yml` refuses to deploy the proxy without it (#2139). They are bound in `apps/api/wrangler.jsonc`'s `env.dev`
    (`STOREFRONT_SITES`, `STOREFRONT_ASSETS`, `STOREFRONT_DRAFTS`) with the five Workflows (`DESIGN_RUN` since #1563) and the studio's `STUDIO_SESSION` and `STUDIO_CAPACITY` Durable Objects as in `env.local` (#730; the deploy
    token needs *Workflows: Edit*). Create the buckets first: a binding to a missing bucket fails the deploy. Until the release uploads the templates (ARCHITECTURE §2.3), the `templates` workflow fills the sites bucket on a push to `dev` that touches `templates/storefront/**` and after each `release` run, naming the newest `-dev.N` core in the registry (set `R2_STOREFRONT_ACCESS_KEY_ID` and `R2_STOREFRONT_SECRET_ACCESS_KEY` as secrets and `STOREFRONT_SITES_BUCKET` as a variable on the `dev` environment; the account id is its `CLOUDFLARE_ACCOUNT_ID` variable). By hand: `pnpm --filter @shopevy/storefront-core build && pnpm --filter ./apps/api exec tsx --env-file=.env.local scripts/local/seed-templates.ts --remote --core <version>` (the bundle reads core's built guard, #1239) (reads `R2_STOREFRONT_*` and `STOREFRONT_SITES_BUCKET` from `.env.local`; `--core` defaults to `packages/storefront-core`'s version, which dev never publishes; the previews are each theme's real bundle, built from `apps/sandbox`'s `bundle()`). Create the R2 storefront
    upload credential (*Object Read & Write* on those three buckets only, able to create temporary
@@ -198,9 +198,10 @@ then. Where each value is kept is THIRD-PARTY-ACCESS §8.
    `R2_STOREFRONT_SECRET_ACCESS_KEY` and the token's value → `R2_STOREFRONT_API_TOKEN`, with the bucket names
    `STOREFRONT_SITES_BUCKET` and `STOREFRONT_DRAFTS_BUCKET` (all six or none, #517), and a cache purge token → `CF_CACHE_PURGE_TOKEN`
    (`../storefront/LIVE-SHOP.md` §2, §9). No Pages project per store.
-2. **Shop domain**: add `my-shop.dev` (prod's is `my-store.one`) as its own zone on the DripFunnel-Dev Cloudflare account (Free plan), add the proxied wildcard record
-   `*.my-shop.dev`, and confirm Universal SSL covers it. Every store's free addresses are `{slug}.my-shop.dev` and `{slug}-preview.my-shop.dev`. In Logpush leave out `ClientRequestURI`,
-   `ClientRequestPath` and `ClientRequestQuery` (`../api/LOGGING.md` §9, `../storefront/PREVIEW.md` §2). The Worker route is #517's.
+2. **Shop domain**: dev's shops share production's `my-store.one` (#2139), every label ending in `-dev`: a store is at
+   `{slug}-dev.my-store.one`, its preview at `{slug}-preview-dev.my-store.one`, the demos at `demo-dev.my-store.one`. Production's
+   wildcard record `*.my-store.one` and its certificate cover them; production refuses every `-dev` slug (USERS-AND-DOMAINS §2).
+   Dev's store-proxy holds only `*-dev.my-store.one/*` on the zone, next to production's `*.my-store.one/*` (§2.12).
 3. **Cloudflare Containers and Durable Objects**: enable both on the Cloudflare account you use for dev. Measure the cold
    start of a 1.5–2 GB image at `basic` and `standard-1`, and record it with the date in
    THIRD-PARTY-ACCESS §2.1. Ask for a raise only if the limits are below the studio load (AI-STUDIO §7).
@@ -245,8 +246,8 @@ then. Where each value is kept is THIRD-PARTY-ACCESS §8.
    EasyPost. Merchant credentials are entered in a store's Settings, never Worker values (THIRD-PARTY-ACCESS §3).
 8. `openssl rand -base64 32` → `PREVIEW_LINK_KEY` (the API Worker), and another → `PREVIEW_SESSION_KEY` (the store proxy,
    `wrangler secret put PREVIEW_SESSION_KEY --env dev` in `store-proxy`). Then give `store-proxy/wrangler.jsonc`'s `env.dev`
-   the `SITES` bucket, the `EDGE` service on the `StorefrontEdge` entrypoint, the route `*.my-shop.dev/*` and the
-   variable `SHOP_DOMAIN=my-shop.dev`, as its comment lists (#317, #744).
+   the `SITES` bucket, the `EDGE` service on the `StorefrontEdge` entrypoint, the route `*-dev.my-store.one/*` and the
+   variables `SHOP_DOMAIN=my-store.one`, `SHOP_LABEL_SUFFIX=-dev` and `NOINDEX=1`, as its comment lists (#317, #744, #2139).
 
 ### 2.9 Moving dev from `dripfunnel.ai` to `actuateminds.com` (#907)
 
@@ -281,8 +282,12 @@ Hyperdrive can't be moved between accounts: they are made again on the new one.
    add four Workers routes with Worker **None**, `shopevy.com/*`, `www.shopevy.com/*`, `mystore.shopevy.com/*` and
    `db-dev.shopevy.com/*` (zone › Workers Routes): store-proxy's `*/*` must stay to catch partner custom hostnames
    (SAAS.md §8), and these more specific routes keep the production site and portal, and the dev database's tunnel
-   (§2.3), out of the dev Worker. Do the same for any other production host the zone serves proxied. `dev.yml` refuses
-   to deploy the store proxy while any of the four is missing.
+   (§2.3), out of the dev Worker. Do the same for any other production host the zone serves proxied.
+   **Since #2140** that `*/*` is production's store-proxy's (setup/prod.md §3.10 step 6): it forwards every custom
+   hostname whose first label ends in `-dev` to dev's through a service binding, so dev's store-proxy has no route on
+   `shopevy.com` (`dev.yml` refuses one), dev's partner portals and merchant domains must end their first label in
+   `-dev` (`DEV_NAME_REQUIRED`), and the Worker-less routes are now `shopevy.com/*`, `www.`, `admin.`, `platform.`
+   and `*-dev.shopevy.com/*`, which `pnpm triggers:prod` checks.
 2. Access (Zero Trust on the account, one-time PIN): Allow `@softobotics.com` on
    `{admin,platform,store}-dev.shopevy.com` and `*-{admin,platform,store}.shopevy.com`; Bypass on
    `hooks-dev.shopevy.com` and `*-hooks.shopevy.com`. Never `*.shopevy.com`.
@@ -303,6 +308,31 @@ Hyperdrive can't be moved between accounts: they are made again on the new one.
    to `portal.edge.shopevy.com` (SSL/TLS › Custom Hostnames), then reset the dev domain rows.
 7. Update the callbacks (§2.10 step 5) to `hooks-dev.shopevy.com` and `admin-dev.shopevy.com`.
 8. Check `https://platform-dev.shopevy.com/api/health`, then delete the old account's Workers.
+
+### 2.12 Moving dev's shops from `my-shop.dev` to `{slug}-dev.my-store.one` (#2139)
+
+One-off, done by a person; the repo already names the new hosts. **A wrong route here serves production's shops from dev**,
+so each step has a check, and the routes go live only after both are done.
+1. **Prove the route precedence, away from `my-store.one`**: on the `my-shop.dev` zone add `*-dev.my-shop.dev/*` → a throwaway
+   Worker answering `dev-route`, next to `*.my-shop.dev/*` → `dripfunnel-store-proxy-dev`. `curl https://x-dev.my-shop.dev/` must
+   answer `dev-route` and `https://<a dev slug>.my-shop.dev/` the shop. Delete both after; record the result on #2139. If the
+   wildcard wins, stop.
+2. **Production refuses `-dev` slugs** (#2141) is promoted, and `select slug from store where slug like '%-dev'` on production
+   (read-only) finds none.
+3. **Before the change merges to `dev`**: the dev deploy token gets *Workers Routes: Edit* and *Zone: Read* on `my-store.one`;
+   the asset host of §2.8 item 1 (custom domain, CORS, Cache Rule, Worker-less route `sf-assets-dev.my-store.one/*`).
+4. **Merge**: `dev.yml` deploys store-proxy with `*-dev.my-store.one/*` (it refuses any other `my-store.one` route). Check in the
+   dashboard that `my-shop.dev`'s `*.my-shop.dev/*` route is gone from the dev proxy, and delete it if not.
+5. **Right after**: on `dripfunnel-api-dev`, `SHOP_DOMAIN` = `my-store.one` and `SHOP_LABEL_SUFFIX` = `-dev` (§3); each save
+   deploys at once. If the shop or delivery app's dev profile names a `my-shop.dev` store host, update it.
+6. **Check both sides**: a dev store answers at `https://<slug>-dev.my-store.one` with `x-robots-tag: noindex, nofollow`, Open
+   preview opens `<slug>-preview-dev.my-store.one`, `demo-dev.my-store.one` shows dev's demos, and images load from
+   `sf-assets-dev.my-store.one`. A production store and `demo.my-store.one` still answer from production (no `x-robots-tag`), and
+   `https://<a slug only dev has>.my-store.one` is production's 404. `wrangler tail --env dev` in `store-proxy/` shows only `-dev` hosts.
+7. **To back out**: delete `*-dev.my-store.one/*` in the dashboard (Workers Routes on `my-store.one`) and set the two Worker
+   values back.
+8. Dev stores built before the move still load images from `sf-assets.my-shop.dev`: keep that custom domain until each has
+   published again. Retiring `my-shop.dev` is a later card.
 
 ---
 
@@ -345,7 +375,8 @@ Never reuse a value from local or production.
 | `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` | Text | the provisioning App's ids | §2.8 item 4 |
 | `GITHUB_APP_PRIVATE_KEY` | Secret | the App's `.pem`, one line with `\n` for line breaks | §2.8 item 4 |
 | `GITHUB_WEBHOOK_SECRET` | Secret | the App's webhook secret | §2.8 item 4. Read since #968: without it a push to a store repo's `main` builds nothing |
-| `SHOP_DOMAIN` | Text | `my-shop.dev` (§2.8 item 2) | Validated at boot; `my-store.localhost` locally. Replaces `PREVIEW_DOMAIN` (#744): without it no store or preview host answers |
+| `SHOP_LABEL_SUFFIX` | Text | `-dev` | Ends every shop host's label, so dev's shops share production's `my-store.one` (§2.12, #2139); validated at boot, unset in production and locally |
+| `SHOP_DOMAIN` | Text | `my-store.one` (§2.8 item 2) | Validated at boot; `my-store.localhost` locally. Replaces `PREVIEW_DOMAIN` (#744): without it no store or preview host answers |
 | `PREVIEW_LINK_KEY` | Secret | a new key | `openssl rand -base64 32` (§2.8 item 8). Read since #317: seals "Open preview" links; without it, or without `SHOP_DOMAIN`, Open preview answers "not set up" |
 | `RELAY_KEY` | Secret | a new key | `openssl rand -base64 32`. Read since #1301: the queue consumer and the cron hand each outbox sweep to the Worker's own fetch handler through the `SELF` binding (wrangler.jsonc, `env.dev`), which runs placed next to the database; without it they sweep where they run, far from it (api/README.md §5) |
 | `PEXELS_API_KEY` | Secret | a free key from pexels.com/api | Optional. Adds Pexels to the studio's free photo search (AI-STUDIO §8); unset leaves it out. Openverse and Wikimedia Commons need no key |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryOf, resolveArea } from './router'
+import { entryOf, isHooksHost, resolveArea } from './router'
 
 const config = { ADMIN_HOST: 'admin.dripfunnel.ai', PLATFORM_HOST: 'platform.dripfunnel.ai', HOOKS_HOST: 'hooks.dripfunnel.ai' }
 const area = (href: string) => resolveArea(new URL(href), config, 'public')
@@ -10,6 +10,18 @@ describe('resolveArea', () => {
     expect(area('https://admin.dripfunnel.ai/api')).toBe('admin')
     expect(area('https://admin.dripfunnel.ai/shop-api')).toBeUndefined()
     expect(area('https://platform.dripfunnel.ai/api')).not.toBe('admin')
+  })
+
+  it('serves the hooks on HOOKS_HOST and on OLD_HOOKS_HOST once it is set, and nowhere else (#2140)', () => {
+    const moved = { ADMIN_HOST: 'admin.shopevy.com', PLATFORM_HOST: 'platform.shopevy.com', HOOKS_HOST: 'hooks.shopevy.com' }
+    const old = { ...moved, OLD_HOOKS_HOST: 'hooks.dripfunnel.ai' }
+    expect(resolveArea(new URL('https://hooks.shopevy.com/stripe'), old, 'public')).toBe('hooks')
+    expect(resolveArea(new URL('https://hooks.dripfunnel.ai/payments/razorpay/x'), old, 'public')).toBe('hooks')
+    expect(resolveArea(new URL('https://hooks.dripfunnel.ai/stripe'), moved, 'public')).toBeUndefined()
+    // Hostname first: the old host is ours, so neither proxy entry serves anything on it.
+    expect(resolveArea(new URL('https://hooks.dripfunnel.ai/api'), old, 'portal')).toBeUndefined()
+    expect(resolveArea(new URL('https://hooks.dripfunnel.ai/shop-api'), old, 'edge')).toBeUndefined()
+    expect(isHooksHost('hooks.dripfunnel.ai.evil.example', old)).toBe(false)
   })
 
   it('serves the Platform API only on the platform host', () => {
@@ -138,6 +150,14 @@ describe('resolveArea', () => {
     expect(resolveArea(new URL('https://kesari.my-store.one/delivery-api/'), shops, 'public')).toBeUndefined()
     expect(resolveArea(new URL('https://kesari.my-store.one/delivery-api/'), shops, 'portal')).toBeUndefined()
     expect(resolveArea(new URL('https://store.dripfunnel.ai/delivery-api/'), shops, 'public')).toBeUndefined()
+  })
+
+  it('serves dev’s Delivery API on its -dev hosts only (#2139)', () => {
+    const dev = { ...config, SHOP_DOMAIN: 'my-store.one', SHOP_LABEL_SUFFIX: '-dev' }
+    const throughEdge = (href: string) => resolveArea(new URL(href), dev, 'edge')
+    expect(throughEdge('https://kesari-dev.my-store.one/delivery-api/')).toBe('delivery')
+    expect(throughEdge('https://kesari.my-store.one/delivery-api/')).toBeUndefined()
+    expect(throughEdge('https://kesari-preview-dev.my-store.one/delivery-api/')).toBeUndefined()
   })
 
   it('serves no other API on /delivery-api, and the Delivery API nowhere else on a store’s address', () => {

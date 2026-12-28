@@ -42,7 +42,7 @@ afterAll(async () => {
 })
 
 const shop = async (source: string, cart: string | null = null, at = host) => {
-  const found = await resolveShopper(db.sql, new Request(`https://${at}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), at, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${at}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), at, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   const contextValue: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${at}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: null }, couriers: null, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
   const result = await graphql({ schema: shopSchema as GraphQLSchema, source, contextValue })

@@ -1,3 +1,4 @@
+import { isUnderShopDomain, shopDomainOf } from '#core/shopHosts'
 import type { Config } from '#core/config'
 import { deliveryApkPath } from '#apis/delivery/apk'
 import { liveSlugOf } from '#db/scoped/shopCaller'
@@ -9,7 +10,7 @@ export type Entry = 'public' | 'portal' | 'edge'
 
 const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`)
 
-// The zone the Worker's own routes sit on: dripfunnel.ai, shopevy.com on dev, or localhost locally.
+// The zone the Worker’s own routes sit on: shopevy.com (dripfunnel.ai until #2140’s switch), or localhost locally.
 const ownZoneOf = (adminHost: string) => adminHost.slice(adminHost.indexOf('.') + 1)
 
 const storefrontPath = (pathname: string) => under(pathname, '/shop-api') || under(pathname, '/delivery-api') || pathname === deliveryApkPath
@@ -19,28 +20,30 @@ const storefrontPath = (pathname: string) => under(pathname, '/shop-api') || und
  *  for `/shop-api`, the Delivery API and its download on a store's host (#1292): store-proxy sends them here, not to
  *  `StorefrontEdge`, which Cloudflare doesn't place, and they are judged by that entry's rules. A store host is one outside our
  *  zone (a custom domain or `SHOP_DOMAIN`'s), or one under `SHOP_DOMAIN` where that sits inside our zone, as locally. */
-export const entryOf = (url: URL, config: Pick<Config, 'ADMIN_HOST' | 'SHOP_DOMAIN'>, entry: Entry): Entry => {
+export const entryOf = (url: URL, config: Pick<Config, 'ADMIN_HOST' | 'SHOP_DOMAIN' | 'SHOP_LABEL_SUFFIX'>, entry: Entry): Entry => {
   if (entry !== 'public') return entry
   const zone = ownZoneOf(config.ADMIN_HOST)
   const ours = url.hostname === zone || url.hostname.endsWith(`.${zone}`)
   if (under(url.pathname, '/api')) return ours ? entry : 'portal'
-  const shops = config.SHOP_DOMAIN ?? null
-  return storefrontPath(url.pathname) && (!ours || (shops !== null && url.hostname.endsWith(`.${shops}`))) ? 'edge' : entry
+  return storefrontPath(url.pathname) && (!ours || isUnderShopDomain(url.hostname, shopDomainOf(config))) ? 'edge' : entry
 }
 
-export const resolveArea = (url: URL, config: Pick<Config, 'ADMIN_HOST' | 'PLATFORM_HOST' | 'HOOKS_HOST' | 'SHOP_DOMAIN'>, entry: Entry): Area | undefined => {
-  const ownHost = url.hostname === config.HOOKS_HOST || url.hostname === config.ADMIN_HOST || url.hostname === config.PLATFORM_HOST
+/** The hooks area answers on HOOKS_HOST and on a retired OLD_HOOKS_HOST (#2140). */
+export const isHooksHost = (hostname: string, config: Pick<Config, 'HOOKS_HOST' | 'OLD_HOOKS_HOST'>): boolean => hostname === config.HOOKS_HOST || (config.OLD_HOOKS_HOST !== undefined && hostname === config.OLD_HOOKS_HOST)
+
+export const resolveArea = (url: URL, config: Pick<Config, 'ADMIN_HOST' | 'PLATFORM_HOST' | 'HOOKS_HOST' | 'OLD_HOOKS_HOST' | 'SHOP_DOMAIN' | 'SHOP_LABEL_SUFFIX'>, entry: Entry): Area | undefined => {
+  const ownHost = isHooksHost(url.hostname, config) || url.hostname === config.ADMIN_HOST || url.hostname === config.PLATFORM_HOST
   if (entry === 'portal') return !ownHost && under(url.pathname, '/api') ? 'store' : undefined
   if (entry === 'edge') {
     if (ownHost) return undefined
     // A storefront or preview host's Shop API, after the edge Worker's own checks (storefront LIVE-SHOP §5 step 3, PREVIEW §5 step 5).
     if (under(url.pathname, '/shop-api')) return 'shop'
     // The Delivery API: a store's free address only, never its preview or own domain (DELIVERY §4).
-    if (under(url.pathname, '/delivery-api') || url.pathname === deliveryApkPath) return liveSlugOf(url.hostname, config.SHOP_DOMAIN ?? null) !== null ? 'delivery' : undefined
+    if (under(url.pathname, '/delivery-api') || url.pathname === deliveryApkPath) return liveSlugOf(url.hostname, shopDomainOf(config)) !== null ? 'delivery' : undefined
     // The studio frame (storefront AI-STUDIO §3 step 6) exists only here: never on a portal host or the public entry.
     return under(url.pathname, '/__studio') ? 'studio' : undefined
   }
-  if (url.hostname === config.HOOKS_HOST) return 'hooks'
+  if (isHooksHost(url.hostname, config)) return 'hooks'
   if (url.hostname === config.ADMIN_HOST) return under(url.pathname, '/api') ? 'admin' : undefined
   if (url.hostname === config.PLATFORM_HOST) return under(url.pathname, '/api') ? 'platform' : undefined
   // A partner's own portal host reaches the Store API only as a portal entry (entryOf, ARCHITECTURE.md §2).

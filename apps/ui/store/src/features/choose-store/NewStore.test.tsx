@@ -55,6 +55,16 @@ afterEach(() => {
 })
 
 describe('creating another store', () => {
+  it('shows dev’s address with its label suffix (#2139)', async () => {
+    const dev = { ...options, shopLabelSuffix: '-dev' }
+    serve({ 'new-store/options': [dev, dev] })
+    const { NewStore } = await import('./NewStore')
+    await show(<NewStore />)
+    await settle()
+    fireEvent.change(screen.getByLabelText(su3.store), { target: { value: 'Kesari Home' } })
+    expect(screen.getByText(fill(su3.subHelp, { address: 'kesari-home-dev.my-store.one' }))).toBeTruthy()
+  })
+
   it('sends the store step with no texted code, then opens the new store as the acting one', async () => {
     serve({ 'new-store/options': [options, options], 'new-store': [{ ok: true, step: 'done', storeId: 'store-new' }] })
     const { NewStore } = await import('./NewStore')

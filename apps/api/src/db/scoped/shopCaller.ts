@@ -1,3 +1,4 @@
+import { shopHostTail, shopLabelOf, type ShopDomain } from '#core/shopHosts'
 import { demoServed } from './demoStores'
 import type { ScopedSql } from './index'
 
@@ -37,31 +38,23 @@ const storefrontColumns = (tx: ScopedSql) => tx`
   coalesce((select json_object_agg(sf.key, sf.enabled) from store_feature sf where sf.store_id = s.id), '{}'::json) as features
 `
 
-/** `{slug}` of `{slug}.<shopDomain>`, one label deep; a `-preview` name is the preview host's, `demo` the demos' and a `-dev`
- *  name dev's (#2139), never a live one. */
-export const liveSlugOf = (host: string, shopDomain: string | null): string | null => {
-  const label = hostLabelUnder(host, shopDomain)
+/** `{slug}` of its live host (core/shopHosts.ts), one label deep; a `-preview` name is the preview host's, `demo` the demos'
+ *  and a `-dev` name dev's (#2139), never a live one. */
+export const liveSlugOf = (host: string, shopDomain: ShopDomain | null): string | null => {
+  const label = shopLabelOf(host, shopDomain)
   return label !== null && label !== demoLabel && !label.endsWith('-preview') && !label.endsWith('-dev') ? label : null
 }
 /** `demo.<shopDomain>`: every template's demo, the template named by the visitor's choice (storefront PREVIEW.md §9). */
 export const demoLabel = 'demo'
-export const isDemoHost = (host: string, shopDomain: string | null): boolean => hostLabelUnder(host, shopDomain) === demoLabel
-/** `{slug}` of `{slug}-preview.<shopDomain>`. */
-export const previewSlugOf = (host: string, shopDomain: string | null): string | null => {
-  const label = hostLabelUnder(host, shopDomain)
+export const isDemoHost = (host: string, shopDomain: ShopDomain | null): boolean => shopLabelOf(host, shopDomain) === demoLabel
+/** `{slug}` of its preview host, `{slug}-preview` on SHOP_DOMAIN. */
+export const previewSlugOf = (host: string, shopDomain: ShopDomain | null): string | null => {
+  const label = shopLabelOf(host, shopDomain)
   return label !== null && label.endsWith('-preview') && label.length > '-preview'.length ? label.slice(0, -'-preview'.length) : null
-}
-const hostLabelUnder = (host: string, shopDomain: string | null): string | null => {
-  if (!shopDomain) return null
-  const name = host.toLowerCase()
-  const suffix = `.${shopDomain.toLowerCase()}`
-  if (!name.endsWith(suffix)) return null
-  const label = name.slice(0, -suffix.length)
-  return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label) ? label : null
 }
 /** The condition on `store s` that its storefront answers on `host`; shared with the edge Worker's lookup (storefrontEdge.ts),
  *  which also finds a domain the plan paused, to redirect it (SAAS §8). */
-export const storefrontHostMatch = (tx: ScopedSql, host: string, shopDomain: string | null, planPaused = false) => {
+export const storefrontHostMatch = (tx: ScopedSql, host: string, shopDomain: ShopDomain | null, planPaused = false) => {
   const name = host.toLowerCase()
   const slug = liveSlugOf(name, shopDomain)
   return tx`(
@@ -72,12 +65,12 @@ export const storefrontHostMatch = (tx: ScopedSql, host: string, shopDomain: str
     )`
 }
 /** The address a store's others redirect to (SAAS §8): its own domain once made primary and live, else its free address. */
-export const primaryHostOf = (tx: ScopedSql, shopDomain: string | null) => tx`coalesce(
+export const primaryHostOf = (tx: ScopedSql, shopDomain: ShopDomain | null) => tx`coalesce(
   (select lower(c.host) from custom_domain c where c.store_id = s.id and c.is_primary and c.status in ('live', 'expiring') and c.paused_by is null order by c.created_at, c.id limit 1),
-  ${shopDomain === null ? tx`null` : tx`lower(s.slug) || ${`.${shopDomain.toLowerCase()}`}`}
+  ${shopDomain === null ? tx`null` : tx`lower(s.slug) || ${shopHostTail(shopDomain)}`}
 )`
 /** A store's own storefront host: `{slug}.<SHOP_DOMAIN>`, or its live custom domain. */
-export const selectStorefrontByHost = async (tx: ScopedSql, host: string, shopDomain: string | null): Promise<StorefrontRow | null> => {
+export const selectStorefrontByHost = async (tx: ScopedSql, host: string, shopDomain: ShopDomain | null): Promise<StorefrontRow | null> => {
   const rows = await tx<StorefrontRow[]>`
     select ${storefrontColumns(tx)}, false as preview
     from store s join storefront f on f.store_id = s.id

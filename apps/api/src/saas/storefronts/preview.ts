@@ -1,3 +1,4 @@
+import { shopHost, type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import { previewLinkSeconds, type PreviewLinks } from '#auth/previewLink'
@@ -46,9 +47,9 @@ export const checkPreview = async (sql: postgres.Sql, input: unknown): Promise<P
 export const endPreviewLinks = (tx: ScopedSql, storeId: string): Promise<boolean> => movePreviewEpoch(tx, storeId)
 
 /** "Open preview" (§5 step 1): the store's own link, naming the user who asked; the Store API has checked both. */
-export const previewLinkFor = async (sql: postgres.Sql, links: PreviewLinks, domain: string, storeId: string, userId: string, now: Date): Promise<string | null> => {
+export const previewLinkFor = async (sql: postgres.Sql, links: PreviewLinks, domain: ShopDomain, storeId: string, userId: string, now: Date): Promise<string | null> => {
   const store = await withSystemScope(sql, (tx) => selectPreviewKey(tx, storeId))
   if (!store) return null
   const token = await links.seal({ storeId, userId, epoch: store.preview_epoch, expiresAt: Math.floor(now.getTime() / 1000) + previewLinkSeconds })
-  return `https://${store.slug}-preview.${domain}/__open?t=${token}`
+  return `https://${shopHost(domain, `${store.slug}-preview`)}/__open?t=${token}`
 }

@@ -20,7 +20,7 @@ let t: Tenants
 let w: StoreWorld
 let clock = new Date('2026-12-07T09:00:00Z')
 const host = 'store.partner-a.example'
-const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: 'shop.example' }
+const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: { domain: 'shop.example', suffix: '' } }
 const plans = { full: '', basic: '', fullName: '' }
 const facts = { requestId: 'r', ip: '203.0.113.9', userAgent: 'test' }
 

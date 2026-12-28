@@ -21,6 +21,7 @@ let t: Tenants
 let links: PreviewLinks
 const linkKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(3)))
 const domain = 'my-store.localhost'
+const shops = { domain, suffix: '' }
 const now = new Date('2026-10-11T09:00:00Z')
 type Who = 'owner' | 'manager' | 'supplier' | 'bOwner'
 const people: Record<Who, string> = { owner: '', manager: '', supplier: '', bOwner: '' }
@@ -52,8 +53,8 @@ afterAll(async () => {
   await db?.drop()
 })
 
-const openPreview = (who: Who, preview: StoreContext['preview'] = { domain, links }) => ask(who, 'mutation { previewLink }', 'previewLink', preview)
-const ask = async (who: Who, source: string, field: string, preview: StoreContext['preview'] = { domain, links }) => {
+const openPreview = (who: Who, preview: StoreContext['preview'] = { domain: shops, links }) => ask(who, 'mutation { previewLink }', 'previewLink', preview)
+const ask = async (who: Who, source: string, field: string, preview: StoreContext['preview'] = { domain: shops, links }) => {
   const partnerId = who === 'bOwner' ? t.partnerB : t.partnerA
   const facts = { requestId: 'r', ip: null, userAgent: null }
   const headers: Record<string, string> = { cookie: `${storeCookieName}=${cookies[who]}`, [storeHeader]: who === 'bOwner' ? t.storeB1 : t.storeA1, ...(who === 'supplier' ? { [supplierHeader]: t.sellerA1First } : {}) }
@@ -92,7 +93,7 @@ describe('Open preview', () => {
     if (owner.kind !== 'acting') throw new Error('the Owner should act in A1')
     const staff = { sessionId: impersonationId, staff: { id: staffId, name: 'Neha', email: 'preview.staff@dripfunnel.com' }, expiresAt: now }
     const standing = { ...owner, caller: { ...owner.caller, staff, context: { ...owner.caller.context, caller: { kind: 'impersonation' as const, impersonationId, staffId, userId: people.owner } } } }
-    const contextValue: StoreContext = { standing, partnerId: t.partnerA, sql: db.sql, activity: storeActivityFor(standing, activityLog), facts, preview: { domain, links }, now: () => now }
+    const contextValue: StoreContext = { standing, partnerId: t.partnerA, sql: db.sql, activity: storeActivityFor(standing, activityLog), facts, preview: { domain: shops, links }, now: () => now }
     const result = await graphql({ schema: storeSchema as GraphQLSchema, source: 'mutation { previewLink }', contextValue })
     expect(result.errors).toBeUndefined()
     const [entry] = await db.sql<{ actor_id: string; on_behalf_of_id: string }[]>`select actor_id, on_behalf_of_id from activity_log where action = 'storefront.preview_opened' and on_behalf_of_id is not null`

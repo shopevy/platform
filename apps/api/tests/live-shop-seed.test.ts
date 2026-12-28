@@ -32,7 +32,7 @@ describe('seed:live-shop', () => {
     expect(live.address).toBe('store-a1.my-store.localhost')
     const [run] = await db.sql<{ state: string; commit: string }[]>`select state, commit from publish_run where id = ${live.buildId}`
     expect(run?.state).toBe('live')
-    const host = await lookupLiveHost(db.sql, live.address ?? '', { localhost: true, shopDomain: 'my-store.localhost' })
+    const host = await lookupLiveHost(db.sql, live.address ?? '', { localhost: true, shopDomain: { domain: 'my-store.localhost', suffix: '' } })
     expect(host).toMatchObject({ kind: 'store', storeId: t.storeA1, buildId: live.buildId })
   })
 

@@ -54,7 +54,7 @@ const ses: SesApi = { send: async (email) => (sent.push(email), { messageId: `m-
 
 const facts = { requestId: 'r', ip: '203.0.113.5', userAgent: null }
 const shop = async (source: string, cart: string | null = null, on = host) => {
-  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), on, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), on, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   const contextValue: ShopContext = {
     sql: db.sql, shopper: found.shopper, origin: `https://${on}`, activity: activityLog, facts, couriers: null, allowAttempt: async () => true, allowNewCart: async () => true,
@@ -121,11 +121,11 @@ const sweep = async () => {
 const relay = async () => {
   const [row] = await db.sql<{ now: Date }[]>`select now() + interval '1 second' as now`
   const at = row?.now ?? new Date()
-  const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: 'shop.example' }
+  const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: { domain: 'shop.example', suffix: '' } }
   return relayDue(db.sql, {
     'cart.remind': cartRemindDeliverer(db.sql, suppressionKey, whatsappAccounts),
     email: emailDeliverer(db.sql, ses, { hosts, senderDomain: 'mail.dripfunnel.test', suppressionKey }),
-    whatsapp: whatsappDeliverer(db.sql, whatsappAccounts ?? { forPartner: async () => null }, () => whatsappSender, suppressionKey, 'shop.example'),
+    whatsapp: whatsappDeliverer(db.sql, whatsappAccounts ?? { forPartner: async () => null }, () => whatsappSender, suppressionKey, { domain: 'shop.example', suffix: '' }),
   }, { ...defaultRelayOptions, now: () => at })
 }
 /** Sweeps and delivers until nothing more goes: the cron and the outbox, as the Worker runs them. */
@@ -605,7 +605,7 @@ describe('WhatsApp in India (#337)', () => {
   let member = ''
   let session = ''
   const signedIn = async (source: string, cart: string | null = null) => {
-    const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers: { 'x-shop-session': session, ...(cart ? { 'x-shop-cart': cart } : {}) } }), host, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers: { 'x-shop-session': session, ...(cart ? { 'x-shop-cart': cart } : {}) } }), host, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const contextValue: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${host}`, activity: activityLog, facts, couriers: null, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
     return graphql({ schema: shopSchema as GraphQLSchema, source, contextValue })
@@ -665,7 +665,7 @@ describe('WhatsApp in India (#337)', () => {
       const [row] = await db.sql<{ now: Date }[]>`select now() + interval '1 second' as now`
       const opts = { ...defaultRelayOptions, now: () => row?.now ?? new Date() }
       await relayDue(db.sql, { 'cart.remind': cartRemindDeliverer(db.sql, suppressionKey, anAccount) }, opts)
-      await relayDue(db.sql, { whatsapp: whatsappDeliverer(db.sql, gone, () => whatsappSender, suppressionKey, 'shop.example') }, opts)
+      await relayDue(db.sql, { whatsapp: whatsappDeliverer(db.sql, gone, () => whatsappSender, suppressionKey, { domain: 'shop.example', suffix: '' }) }, opts)
       const mailed = mailTo('member.wa@example.com').length
       for (let i = 0; i < 2; i++) await relay()
       expect([await reminders(cart), mailTo('member.wa@example.com').length - mailed]).toMatchObject([[{ state: 'sent', channel: 'email' }], 1])
@@ -686,11 +686,11 @@ describe('WhatsApp in India (#337)', () => {
       const cart = await memberCart()
       await sweep()
       const [row] = await db.sql<{ now: Date }[]>`select now() + interval '1 second' as now`
-      const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: 'shop.example' }
+      const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: { domain: 'shop.example', suffix: '' } }
       const deliverers = {
         'cart.remind': cartRemindDeliverer(db.sql, suppressionKey, accounts),
         email: emailDeliverer(db.sql, ses, { hosts, senderDomain: 'mail.dripfunnel.test', suppressionKey }),
-        whatsapp: whatsappDeliverer(db.sql, accounts, sender, suppressionKey, 'shop.example'),
+        whatsapp: whatsappDeliverer(db.sql, accounts, sender, suppressionKey, { domain: 'shop.example', suffix: '' }),
       }
       for (let i = 0; i < 3; i++) await relayDue(db.sql, deliverers, { ...defaultRelayOptions, now: () => row?.now ?? new Date() })
       return (await reminders(cart))[0]?.channel
@@ -726,7 +726,7 @@ describe('WhatsApp in India (#337)', () => {
       // Decided for WhatsApp; the shopper's answer or address changes before it goes.
       await set()
       const mailed = mailTo('member.wa@example.com').length
-      await relayDue(db.sql, { whatsapp: whatsappDeliverer(db.sql, gone, () => whatsappSender, suppressionKey, 'shop.example') }, opts)
+      await relayDue(db.sql, { whatsapp: whatsappDeliverer(db.sql, gone, () => whatsappSender, suppressionKey, { domain: 'shop.example', suffix: '' }) }, opts)
       for (let i = 0; i < 2; i++) await relay()
       await reset()
       expect([await reminders(cart), mailTo('member.wa@example.com').length - mailed]).toMatchObject([[{ state: 'skipped', skip_reason: reason }], 0])
@@ -746,7 +746,7 @@ describe('WhatsApp in India (#337)', () => {
       // The first try failed (Meta or SES down) and the shopper unsubscribed before the retry.
       await db.sql`update customer set consent_state = 'stopped' where id = ${member}`
       const before = [texts.length, mailTo('member.wa@example.com').length]
-      await relayDue(db.sql, { whatsapp: whatsappDeliverer(db.sql, anAccount, () => whatsappSender, suppressionKey, 'shop.example') }, opts)
+      await relayDue(db.sql, { whatsapp: whatsappDeliverer(db.sql, anAccount, () => whatsappSender, suppressionKey, { domain: 'shop.example', suffix: '' }) }, opts)
       for (let i = 0; i < 2; i++) await relay()
       await db.sql`update customer set consent_state = 'opted_in' where id = ${member}`
       expect([channel, await reminders(cart), texts.length - (before[0] ?? 0), mailTo('member.wa@example.com').length - (before[1] ?? 0)]).toMatchObject([channel, [{ state: 'skipped', skip_reason: 'opted_out' }], 0, 0])
@@ -788,7 +788,7 @@ describe('WhatsApp in India (#337)', () => {
     const [row] = await db.sql<{ now: Date }[]>`select now() + interval '1 second' as now`
     const opts = { ...defaultRelayOptions, now: () => row?.now ?? new Date() }
     await relayDue(db.sql, { 'cart.remind': cartRemindDeliverer(db.sql, suppressionKey, anAccount) }, opts)
-    await relayDue(db.sql, { whatsapp: whatsappDeliverer(db.sql, anAccount, () => refusing, suppressionKey, 'shop.example') }, opts)
+    await relayDue(db.sql, { whatsapp: whatsappDeliverer(db.sql, anAccount, () => refusing, suppressionKey, { domain: 'shop.example', suffix: '' }) }, opts)
     expect(await reminders(cart)).toMatchObject([{ state: 'skipped', skip_reason: 'undeliverable' }])
   })
 })

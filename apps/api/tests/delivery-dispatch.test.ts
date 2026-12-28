@@ -327,7 +327,7 @@ describe('position and isolation', () => {
   it('composes the unassigned email for active fulfilment seats in the partner look and waits for its portal', async () => {
     const d = await delivery(await order())
     const row = { storeId: tenants.storeA1, partnerId: tenants.partnerA, payload: { template: 'delivery-unassigned', deliveryId: d.id } }
-    const hosts = { adminHost: 'admin.example', platformHost: 'platform.example', shopDomain: 'shop.example' }
+    const hosts = { adminHost: 'admin.example', platformHost: 'platform.example', shopDomain: { domain: 'shop.example', suffix: '' } }
     await expect(withSystemScope(db.sql, (tx) => prepareEmail(tx, row, hosts, clock))).rejects.toMatchObject({ code: 'no_portal_host' })
     await db.sql`insert into partner_domain(partner_id,kind,host,status,record_type,expected) values(${tenants.partnerA},'portal','portal.dispatch.example','live','CNAME','example')`
     const email = await withSystemScope(db.sql, (tx) => prepareEmail(tx, row, hosts, clock))

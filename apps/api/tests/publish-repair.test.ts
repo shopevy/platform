@@ -27,7 +27,7 @@ const deps = (repair?: PublishRepair): PublishDeps => ({
   sites,
   assets,
   drafts,
-  assetOrigin: null, shopDomain: 'shop.example', mapsFrameOrigin: null,
+  assetOrigin: null, shopDomain: { domain: 'shop.example', suffix: '' }, mapsFrameOrigin: null,
   dispatch: async (_repo, buildId) => {
     dispatched.push(buildId)
     return true

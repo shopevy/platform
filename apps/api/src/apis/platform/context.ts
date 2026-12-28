@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import type { ActivityLog, RequestFacts } from '#auth/activity'
 import type { PartnerCaller } from '#auth/partnerCaller'
@@ -43,7 +44,7 @@ export interface PlatformContextDeps {
   /** The domain email is sent from (SAAS §3.6): emailFor's, null where email isn't set up. */
   senderDomain: string | null
   /** The domain of every store's free address (SHOP_DOMAIN); null where none is set. */
-  shopDomain: string | null
+  shopDomain: ShopDomain | null
   /** `*.localhost` partner domains, where the local DNS stand-in answers them (DNS_LOCAL). */
   localHosts?: boolean
   /** The AI sign-in flow (SAAS §9.3); absent where the Worker has none. */

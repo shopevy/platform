@@ -213,24 +213,30 @@ jobs:
           env-name: dev
           message: ${{ github.sha }}
 
-      # The proxy's `*/*` shares shopevy.com with production: refuse to deploy it unless the Worker-less routes that
-      # keep production's hosts and dev's database tunnel out of it exist (docs/setup/dev.md §2.11 step 1).
-      - name: Production hosts kept off the dev proxy
+      # shopevy.com's `*/*` is production's store-proxy's, which forwards dev's -dev hosts here (#2140): refuse to deploy the
+      # dev proxy with any route on that zone (docs/setup/dev.md §2.11).
+      - name: Production's zone kept off the dev proxy
         if: steps.changed.outputs.proxy == 'true'
+        working-directory: .
         run: |
           set -euo pipefail
+          routes="$(node -e "const s=require('fs').readFileSync('store-proxy/wrangler.jsonc','utf8').replace(/^\s*\/\/.*$/gm,''); for (const r of JSON.parse(s).env.dev.routes) if (r.zone_name === 'shopevy.com') console.log(r.pattern)")"
+          [ -z "$routes" ] || { echo "env.dev may hold no route on shopevy.com, found: $routes" >&2; exit 1; }
+
+      # Dev's shops share production's my-store.one, every label ending in -dev (#2139): refuse to deploy the proxy
+      # with any other route there, or before the Worker-less route that keeps dev's asset host out of it exists.
+      - name: Production shops kept off the dev proxy
+        if: steps.changed.outputs.proxy == 'true'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          routes="$(node -e "const s=require('fs').readFileSync('store-proxy/wrangler.jsonc','utf8').replace(/^\s*\/\/.*$/gm,''); for (const r of JSON.parse(s).env.dev.routes) if (r.zone_name === 'my-store.one') console.log(r.pattern)")"
+          [ "$routes" = '*-dev.my-store.one/*' ] || { echo "env.dev may hold only *-dev.my-store.one/* on my-store.one, found: $routes" >&2; exit 1; }
           api() { curl -fsS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$1"; }
-          zone="$(api 'zones?name=shopevy.com' | jq -r '.result[0].id // empty')"
-          [ -n "$zone" ] || { echo "Zone shopevy.com not found with this token." >&2; exit 1; }
+          zone="$(api 'zones?name=my-store.one' | jq -r '.result[0].id // empty')"
+          [ -n "$zone" ] || { echo "Zone my-store.one not found with this token." >&2; exit 1; }
           bare="$(api "zones/$zone/workers/routes" | jq -r '.result[] | select((.script // "") == "") | .pattern')"
-          missing=0
-          for pattern in 'shopevy.com/*' 'www.shopevy.com/*' 'mystore.shopevy.com/*' 'db-dev.shopevy.com/*'; do
-            if ! grep -qxF "$pattern" <<< "$bare"; then
-              echo "Missing Worker-less route $pattern on shopevy.com." >&2
-              missing=1
-            fi
-          done
-          exit "$missing"
+          grep -qxF 'sf-assets-dev.my-store.one/*' <<< "$bare" || { echo "Missing Worker-less route sf-assets-dev.my-store.one/* on my-store.one." >&2; exit 1; }
 
       # After the API Worker: the proxy's service binding needs `dripfunnel-api-dev` to exist.
       # It holds the zone's `*/*` route for partner portal hosts (SAAS.md §8).

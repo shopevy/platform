@@ -22,7 +22,7 @@ const hostA1 = 'store-a1.shop.example'
 const commit = (n: number) => n.toString(16).padStart(40, '0')
 const steps: PublishSteps = { do: (_, work) => work(), waitFor: async () => undefined }
 // The checks' waits move this clock instead of sleeping.
-const deps = (): PublishDeps => ({ sql: db.sql, sites, assets, drafts: fakeSites(), assetOrigin: null, shopDomain: 'shop.example', mapsFrameOrigin: null, dispatch: async () => true, now: () => new Date(clock), probe, assetHost: 'sf-assets.my-store.one', wait: async (ms) => void (clock += ms) })
+const deps = (): PublishDeps => ({ sql: db.sql, sites, assets, drafts: fakeSites(), assetOrigin: null, shopDomain: { domain: 'shop.example', suffix: '' }, mapsFrameOrigin: null, dispatch: async () => true, now: () => new Date(clock), probe, assetHost: 'sf-assets.my-store.one', wait: async (ms) => void (clock += ms) })
 
 beforeAll(async () => {
   db = await createTestDatabase()
@@ -119,7 +119,7 @@ describe('the post-deploy checks', () => {
     probe.breakPath(/^\/checkout$/, { status: 500 })
     expect(await runPublish(deps(), { runId, storeId: t.storeA1 }, steps)).toBe('rolled_back')
     expect(await live(t.storeA1)).toBe(previous)
-    expect(await lookupLiveHost(db.sql, hostA1, { localhost: false, shopDomain: 'shop.example' })).toMatchObject({ buildId: previous })
+    expect(await lookupLiveHost(db.sql, hostA1, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toMatchObject({ buildId: previous })
     expect(await runOf(runId)).toMatchObject({ state: 'rolled_back', error: 'check_checkout' })
     expect((await runOf(runId))?.checks?.find((c) => c.name === 'checkout')?.result).toBe('failed')
     expect((await versions(t.storeA1)).map((v) => [v.number, v.state, v.build_id])).toEqual([[1, 'live', previous]])

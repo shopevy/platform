@@ -62,7 +62,7 @@ afterAll(async () => {
   await db?.drop()
 })
 
-const resolve = (host: string, headers: Record<string, string> = {}) => resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers }), host, 'shop.example')
+const resolve = (host: string, headers: Record<string, string> = {}) => resolveShopper(db.sql, new Request(`https://${host}/shop-api`, { headers }), host, { domain: 'shop.example', suffix: '' })
 const shopperOn = async (host: string, headers: Record<string, string> = {}): Promise<Shopper> => {
   const found = await resolve(host, headers)
   if (found.kind !== 'found') throw new Error(`no store on ${host}`)

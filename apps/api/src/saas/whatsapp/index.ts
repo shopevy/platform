@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import { z } from 'zod'
 import { hashSessionId, newSessionId } from '#auth/session'
 import type { SecretBox } from '#auth/secretBox'
@@ -131,7 +132,7 @@ const itemsIn = (n: number) => (n === 1 ? '1 item' : `${n} items`)
  * A cart reminder by WhatsApp, its link minted now and the reminder marked sent, in the transaction that sends it: a
  * failed send leaves neither behind, and a second delivery finds it sent.
  */
-export const prepareWhatsAppReminder = async (tx: ScopedSql, reminderId: string, row: { partnerId: string | null; storeId: string | null }, account: PartnerWhatsAppAccount, shopDomain: string | null, now: Date): Promise<PreparedWhatsApp> => {
+export const prepareWhatsAppReminder = async (tx: ScopedSql, reminderId: string, row: { partnerId: string | null; storeId: string | null }, account: PartnerWhatsAppAccount, shopDomain: ShopDomain | null, now: Date): Promise<PreparedWhatsApp> => {
   const r = await selectReminderToSend(tx, reminderId)
   if (!r || r.state !== 'queued' || r.channel !== 'whatsapp') return { send: false, reason: 'link_closed' }
   if (r.partner_id !== row.partnerId || r.store_id !== row.storeId) return { send: false, reason: 'tenant_mismatch' }

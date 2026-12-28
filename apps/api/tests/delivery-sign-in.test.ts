@@ -24,6 +24,7 @@ let t: Tenants
 let w: StoreWorld
 const now = () => new Date()
 const shopDomain = 'shop.example'
+const shops = { domain: shopDomain, suffix: '' }
 const hostA1 = 'store-a1.shop.example'
 const hostA2 = 'store-a2.shop.example'
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 2, 0x80, 0, 0, 1, 0xe0, 8, 6, 0, 0, 0])
@@ -65,7 +66,7 @@ const invite = async (who: 'owner' | 'a2Owner', name: string, phone: string) => 
 beforeAll(async () => {
   db = await createTestDatabase()
   t = await seedTenants(db.sql)
-  w = await seedStoreWorld(db.sql, t, { now, secrets: null, lookup: null, extra: { domains: { edgeZone: 'dripfunnel.example', localHosts: false, shopDomain } } })
+  w = await seedStoreWorld(db.sql, t, { now, secrets: null, lookup: null, extra: { domains: { edgeZone: 'dripfunnel.example', localHosts: false, shopDomain: shops } } })
   await db.sql`update store set pricing_currency = 'INR', status = 'active' where id in (${t.storeA1}, ${t.storeA2}, ${t.storeB1})`
   await db.sql`update partner set state = 'live' where id in (${t.partnerA}, ${t.partnerB})`
   await allow(t.storeA1, true)
@@ -85,7 +86,7 @@ type Answer = { data: Record<string, unknown> | null | undefined; code: string |
 const delivery = async (source: string, o: { host?: string; token?: string | null; variables?: Record<string, unknown>; codeCheck?: '0'; headers?: Record<string, string> } = {}): Promise<Answer> => {
   const host = o.host ?? hostA1
   const headers = { ...(o.token ? { authorization: `Bearer ${o.token}` } : {}), ...o.headers }
-  const caller = await resolveRider(db.sql, new Request(`https://${host}/delivery-api/`, { headers }), host, shopDomain, now())
+  const caller = await resolveRider(db.sql, new Request(`https://${host}/delivery-api/`, { headers }), host, shops, now())
   if (!caller) throw new Error('no store on that host')
   const deferred: Promise<unknown>[] = []
   const contextValue: DeliveryContext = {
@@ -117,7 +118,7 @@ const riderRow = async (phone: string | null, id?: string) =>
   (await db.sql<{ id: string; status: string; phone: string | null; photo_asset_id: string | null }[]>`select id, status, phone, photo_asset_id from rider where ${id ? db.sql`id = ${id}` : db.sql`phone = ${phone}`}`)[0]
 /** The photo upload, as the rider's app sends it. */
 const upload = async (token: string | null) => {
-  const caller = await resolveRider(db.sql, new Request(`https://${hostA1}/delivery-api/assets`, { headers: token ? { authorization: `Bearer ${token}` } : {} }), hostA1, shopDomain, now())
+  const caller = await resolveRider(db.sql, new Request(`https://${hostA1}/delivery-api/assets`, { headers: token ? { authorization: `Bearer ${token}` } : {} }), hostA1, shops, now())
   const ctx: DeliveryContext = { sql: db.sql, caller, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.7', userAgent: null }, defer: () => undefined, files, now }
   return handleRiderAsset(new Request(`https://${hostA1}/delivery-api/assets`, { method: 'POST', body: png }), ctx)
 }
@@ -527,7 +528,7 @@ describe('who reaches what (ACCESS §11.1, DELIVERY §10)', () => {
 
   it('refuses a rider token on the Shop and Store APIs', async () => {
     const token = await signedIn(ravi)
-    const found = await resolveShopper(db.sql, new Request(`https://${hostA1}/shop-api`, { headers: { authorization: `Bearer ${token}`, 'x-shop-session': token } }), hostA1, shopDomain)
+    const found = await resolveShopper(db.sql, new Request(`https://${hostA1}/shop-api`, { headers: { authorization: `Bearer ${token}`, 'x-shop-session': token } }), hostA1, shops)
     if (found.kind !== 'found') throw new Error('no store')
     expect(found.shopper.context.caller).toMatchObject({ kind: 'shopper', customerId: null })
     const shop: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${hostA1}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.7', userAgent: null }, allowNewCart: async () => true, now }

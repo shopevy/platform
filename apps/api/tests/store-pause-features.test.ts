@@ -26,6 +26,7 @@ let secrets: SecretBox
 const clock = new Date('2026-12-08T09:00:00Z')
 const day = 86_400_000
 const shopDomain = 'my-store.one'
+const shops = { domain: shopDomain, suffix: '' }
 const own = 'www.a1-shop.example'
 const plans = { full: '', basic: '' }
 const ids = { plain: '', group: '', domain: '', bDomain: '', rider: '', idle: '', warehouse: '', version: '' }
@@ -68,9 +69,9 @@ const riderCode = async (phone: string) => {
   const auth = createRiderAuth({ sql: db.sql, storeId: t.storeA1, partnerId: t.partnerA, activity: activityLog, facts, allowAttempt: async () => true, now: () => clock })
   return withSystemScope(db.sql, (tx) => auth.makeCode(tx, phone))
 }
-const edge = (host: string) => lookupLiveHost(db.sql, host, { localhost: false, shopDomain })
-const shopOn = async (host: string) => (await resolveShopper(db.sql, new Request(`https://${host}/shop-api`), host, shopDomain)).kind
-const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain }
+const edge = (host: string) => lookupLiveHost(db.sql, host, { localhost: false, shopDomain: shops })
+const shopOn = async (host: string) => (await resolveShopper(db.sql, new Request(`https://${host}/shop-api`), host, shops)).kind
+const hosts = { adminHost: 'admin.dripfunnel.test', platformHost: 'platform.dripfunnel.test', shopDomain: shops }
 const composed = (payload: unknown) => withSystemScope(db.sql, (tx) => prepareEmail(tx, { payload, partnerId: t.partnerA, storeId: t.storeA1 }, hosts, clock))
 const ownDomain = async (who: 'owner' | 'bOwner' = 'owner') => ((await w.gql(who, '{ subscription { ownDomain { host servesUntil paused } } }')).data?.['subscription'] as { ownDomain: unknown } | null)?.ownDomain
 
@@ -139,7 +140,7 @@ describe('suppliers', () => {
 describe('catalogue sections, "Powered by" and the live site', () => {
   it('hides each section the plan lacks from the Shop API, and the next publish shows "Powered by" again', async () => {
     const all = { sizeCharts: true, badges: true, faqs: true, related: true, aplus: true, video: true, specs: true }
-    const source = () => withSystemScope(db.sql, (tx) => selectSnapshotSource(tx, t.storeA1, shopDomain))
+    const source = () => withSystemScope(db.sql, (tx) => selectSnapshotSource(tx, t.storeA1, shops))
     const brand = (await db.sql<{ powered_by: string }[]>`select powered_by from partner where id = ${t.partnerA}`)[0]
     expect(await featuresInPlan(db.sql, context(t.storeA1), all, clock)).toEqual(all)
     expect((await source())?.powered_by).toBeNull()

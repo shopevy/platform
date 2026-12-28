@@ -27,7 +27,7 @@ const contextFor = (staff: StaffMember | null): AdminContext => {
     isAssigned: assigned,
     staffActivity: null,
     partners: null,
-    stores: staff ? createStoresService({ sql: db.sql, staff, facts: factsOf(request), activity: activityLog, shopDomain: 'shop.example', isAssigned: assigned, now: () => now }) : null,
+    stores: staff ? createStoresService({ sql: db.sql, staff, facts: factsOf(request), activity: activityLog, shopDomain: { domain: 'shop.example', suffix: '' }, isAssigned: assigned, now: () => now }) : null,
     provisioning: null,
     staffSessions: null,
     customers: null,
@@ -473,7 +473,7 @@ describe('the service enforces the assignment itself (ACCESS.md §5.4)', () => {
       staff: as('staff-partner-manager'),
       facts: factsOf(request),
       activity: activityLog,
-      shopDomain: 'shop.example', isAssigned: (staffId, target) => isAssigned(db.sql, staffId, target),
+      shopDomain: { domain: 'shop.example', suffix: '' }, isAssigned: (staffId, target) => isAssigned(db.sql, staffId, target),
       now: () => now,
     })
     expect(await service.get(harbor)).toBeNull()

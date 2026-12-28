@@ -2598,6 +2598,8 @@
       "refused": {
         "NOT_A_HOSTNAME": "That doesn’t look like an address. Use something like {example}.",
         "DRIPFUNNEL_DOMAIN": "Use a domain your company owns, not a Shopevy one.",
+        "DEV_NAME_REQUIRED": "On this test platform, end the first part of the address in -dev, like store-dev.yourcompany.com.",
+        "DEV_NAME_RESERVED": "An address whose first part ends in -dev is for testing. Use another, like {example}.",
         "ALREADY_YOURS": "That’s already one of your addresses. Pick a different address.",
         "HOST_TAKEN": "That address is already in use on Shopevy. Pick a different one.",
         "BARE_DOMAIN_FOR_WILDCARD": "Use a subdomain, like {example}, so it doesn’t clash with your website.",

@@ -1,3 +1,4 @@
+import { shopHostTail, type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import type { PageWindow } from '#core/paging'
 import { pgArray, type ScopedSql } from './index'
@@ -333,12 +334,12 @@ export const markReminderSent = async (tx: ScopedSql, id: string, tokenHash: str
   (await tx`update cart_reminder set state = 'sent', link_token_hash = ${tokenHash}, sent_at = ${now} where id = ${id} and state = 'queued' and channel is not null`).count > 0
 
 /** The store's live shop host, as the partner console shows it: its live custom domain, else its slug on SHOP_DOMAIN. */
-export const selectShopHost = async (tx: ScopedSql, storeId: string, shopDomain: string | null): Promise<string | null> =>
+export const selectShopHost = async (tx: ScopedSql, storeId: string, shopDomain: ShopDomain | null): Promise<string | null> =>
   (
     await tx<{ host: string | null }[]>`
       select coalesce(
         (select c.host from custom_domain c where c.store_id = s.id and c.status = 'live' order by c.host limit 1),
-        ${shopDomain === null ? tx`null` : tx`lower(s.slug) || ${`.${shopDomain.toLowerCase()}`}`}
+        ${shopDomain === null ? tx`null` : tx`lower(s.slug) || ${shopHostTail(shopDomain)}`}
       ) as host
       from store s join partner p on p.id = s.partner_id where s.id = ${storeId} and p.state <> 'closed'
     `

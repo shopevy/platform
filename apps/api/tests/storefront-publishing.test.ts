@@ -104,7 +104,7 @@ const deps = (repair?: PublishRepair): PublishDeps => ({
   sites,
   assets,
   drafts,
-  assetOrigin: null, shopDomain: 'shop.example', mapsFrameOrigin: null,
+  assetOrigin: null, shopDomain: { domain: 'shop.example', suffix: '' }, mapsFrameOrigin: null,
   dispatch: async (_repo, buildId) => {
     dispatched.push(buildId)
     return true
@@ -156,7 +156,7 @@ beforeAll(async () => {
     secrets: null,
     lookup: null,
     studio: local.studio,
-    extra: { preview: { domain: 'my-store.one', links: { seal: async () => 'x', open: async () => null } }, design: { ai: () => provider, models: () => [], screenshots: null, readAsset: null } },
+    extra: { preview: { domain: { domain: 'my-store.one', suffix: '' }, links: { seal: async () => 'x', open: async () => null } }, design: { ai: () => provider, models: () => [], screenshots: null, readAsset: null } },
   })
   host = await sandboxProcess()
   sites = fakeSites()

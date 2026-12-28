@@ -15,7 +15,7 @@ import { startingCountry } from '../auth/startingCountry'
 const words = messages.chooseStore
 const su = messages.auth.signup
 
-type View = { kind: 'loading' } | { kind: 'error' } | { kind: 'refused'; text: string } | { kind: 'store'; countries: Country[]; shopDomain: string | null } | { kind: 'building'; storeId: string; enrol: boolean }
+type View = { kind: 'loading' } | { kind: 'error' } | { kind: 'refused'; text: string } | { kind: 'store'; countries: Country[]; shopDomain: string | null; shopLabelSuffix: string | null } | { kind: 'building'; storeId: string; enrol: boolean }
 
 /** Past a person's stores, support opens the next one: the partner's own contact, as the sign-in footer shows it. */
 const limitText = (limit: number): string => {
@@ -47,7 +47,7 @@ export const NewStore = () => {
     const answer = await newStoreOptions()
     if (!isRefusal(answer)) {
       setDraft((d) => ({ ...d, country: d.country || startingCountry(answer.countries, answer.suggestedCountry) }))
-      return setView({ kind: 'store', countries: answer.countries, shopDomain: answer.shopDomain })
+      return setView({ kind: 'store', countries: answer.countries, shopDomain: answer.shopDomain, shopLabelSuffix: answer.shopLabelSuffix ?? null })
     }
     if (answer.code === 'INVALID_CREDENTIALS') return toSignIn()
     setView(answer.code === 'NOT_CONNECTED' ? { kind: 'error' } : { kind: 'refused', text: refusedText(answer) })
@@ -102,7 +102,7 @@ export const NewStore = () => {
       return (
         <AuthFrame panel="up" title={su.su3.title} sub={su.su3.sub} back={backLink} notice={error ? { text: error, tone: 'error' } : null}>
           <form className="df-portal-auth-form" onSubmit={submit} noValidate>
-            <StoreFields draft={draft} onDraft={setDraft} countries={view.countries} shopDomain={view.shopDomain} />
+            <StoreFields draft={draft} onDraft={setDraft} countries={view.countries} shopDomain={view.shopDomain} shopLabelSuffix={view.shopLabelSuffix} />
             <Primary busy={busy}>{words.create.primary}</Primary>
           </form>
         </AuthFrame>

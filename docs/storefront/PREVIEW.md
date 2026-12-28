@@ -14,7 +14,7 @@ document owns how it is hosted. [AI-STUDIO.md](AI-STUDIO.md) produces the files,
 §6's checks on #317 ("Open preview", the edge Worker's preview path, the access re-check). The studio frame's door
 (`/__studio/`) is #482's.
 
-Last updated: 2026-12-21 (#2107: one Cloudflare account, "Shopevy", for production, dev and feature environments). Before: 2026-11-26 (#1732: the templates' demos on one open host, `demo.my-store.one/?theme=<key>`, §1, §5 step 1, §6, §9; the signed demo link of 2026-11-24 replaced). Before: 2026-11-24 (the Admin API signs a template demo store's link, issued to its Owner, §5 step 1). Before: 2026-11-23 (#1681: test keys also take payments on the live storefront until live keys are added; live keys never serve a preview, §5). Before: 2026-11-17 (#1292: the preview's `/shop-api/*` goes to the API's default fetch, §5). Before: 2026-11-05 (#1241: the preview is written in the background after the frame's swap, §4). Before: 2026-10-31 (#1011: the preview stays client-rendered while the live site prerenders its catalogue). Before: 2026-10-15 (#744/#745 built; with Gaurav: previews move to `{slug}-preview.my-store.one`, the store's slug
+Last updated: 2026-12-23 (#2139: dev's previews on `{slug}-preview-dev.my-store.one`, §2, §8). Before: 2026-12-21 (#2107: one Cloudflare account, "Shopevy", for production, dev and feature environments). Before: 2026-11-26 (#1732: the templates' demos on one open host, `demo.my-store.one/?theme=<key>`, §1, §5 step 1, §6, §9; the signed demo link of 2026-11-24 replaced). Before: 2026-11-24 (the Admin API signs a template demo store's link, issued to its Owner, §5 step 1). Before: 2026-11-23 (#1681: test keys also take payments on the live storefront until live keys are added; live keys never serve a preview, §5). Before: 2026-11-17 (#1292: the preview's `/shop-api/*` goes to the API's default fetch, §5). Before: 2026-11-05 (#1241: the preview is written in the background after the frame's swap, §4). Before: 2026-10-31 (#1011: the preview stays client-rendered while the live site prerenders its catalogue). Before: 2026-10-15 (#744/#745 built; with Gaurav: previews move to `{slug}-preview.my-store.one`, the store's slug
 replacing the preview key, §1, §2, §8; built on #744, store-proxy and dev included). Before: 2026-10-13 (#716: store-proxy forwards every `/__studio/` request, any method, before its GET/HEAD check; locally it runs behind Caddy, setup/local.md §6.3). Before: 2026-10-11 (#317: the preview path built, the link's lifetime and folder retention decided; before it #518: `storefront.preview_key` and the Shop
 API on preview hosts built).
 Before: 2026-10-09 (decided with Gaurav: previews on `{key}.webpreview.store`, built by the
@@ -46,11 +46,11 @@ The domain is the live shops' too ([LIVE-SHOP.md](LIVE-SHOP.md) §6): these step
    and add it to Cloudflare as **its own zone**, apart from `dripfunnel.ai` (#287).
    *Why:* a separate registrable domain keeps preview cookies and scripts away from the
    consoles.
-2. **Add one proxied wildcard DNS record**, `*.my-store.one` (by hand; dev's zone `my-shop.dev` on the Shopevy account gets the same, `*.my-shop.dev`). Cloudflare's free Universal SSL
+2. **Add one proxied wildcard DNS record**, `*.my-store.one` (by hand; dev's shops share it, every label ending in `-dev`, #2139). Cloudflare's free Universal SSL
    certificate covers `*.my-store.one`, one label deep, which is why a preview is
    `{slug}-preview.` and not `{slug}.preview.`.
    *Why:* a new store's preview works the moment it exists, with no DNS or certificate step.
-3. **Add one Worker route**, `*.my-store.one/*` → the edge Worker (prod's store-proxy, #428's; dev's `*.my-shop.dev/*` → dev's store-proxy). Leave the request path and query out of each zone's Logpush (LOGGING §9).
+3. **Add one Worker route**, `*.my-store.one/*` → the edge Worker (prod's store-proxy, #428's; dev's narrower `*-dev.my-store.one/*` → dev's store-proxy, so a dev preview is `{slug}-preview-dev.my-store.one`, #2139). Leave the request path and query out of each zone's Logpush (LOGGING §9).
 4. **Submit `my-store.one` to the Public Suffix List** *(proposed)*, as `github.io`,
    `pages.dev` and `r2.dev` are.
    *Why:* browsers then treat each `{slug}.my-store.one` and `{slug}-preview.my-store.one` as a
@@ -291,8 +291,8 @@ There is no per-store hostname fee.
   with the store (decided 2026-10-09; built on #518, migration 0232). Replaced by the store's slug
   (decided 2026-10-15, §2 step 5, built on #744); #746 drops the column.
 - ~~Previews on dev and locally.~~ The domain is a Worker variable per environment,
-  `SHOP_DOMAIN` (replacing `PREVIEW_DOMAIN`), validated at boot: `my-store.one` in prod, a
-  second domain of its own for dev, `my-shop.dev` (registered 2026-10-15), and `my-store.localhost` locally (decided 2026-10-15;
+  `SHOP_DOMAIN` (replacing `PREVIEW_DOMAIN`), validated at boot: `my-store.one` in prod and on dev, where
+  `SHOP_LABEL_SUFFIX=-dev` ends every label (#2139; `my-shop.dev` before), and `my-store.localhost` locally (decided 2026-10-15;
   before it `webpreview.store`, decided 2026-10-09). It names live and preview hosts alike.
 - ~~Whether the consoles show a store's preview address.~~ They don't: a preview opens only
   through the merchant's signed link (decided 2026-10-09, #518).

@@ -48,7 +48,7 @@ const sent: OutgoingEmail[] = []
 const ses: SesApi = { send: async (email) => (sent.push(email), { messageId: `m-${sent.length}` }) }
 
 const contextFor = async (cart: string | null, on = host): Promise<ShopContext> => {
-  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), on, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), on, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   return { sql: db.sql, shopper: found.shopper, origin: `https://${on}`, activity: activityLog, facts, couriers: null, allowNewCart: async () => true, allowDownload: async () => true, downloadLinks: signer, now: () => new Date() }
 }
@@ -60,7 +60,7 @@ const shop = async (source: string, cart: string | null = null) => {
 const relay = async () => {
   const deliverers = {
     [orderUpdateKind]: orderNotifyDeliverer(db.sql, undefined, r2),
-    email: emailDeliverer(db.sql, ses, { hosts: { adminHost: 'admin.test', platformHost: 'platform.test', shopDomain: 'shop.example', downloadLinks: signer, invoiceLinks: signer }, senderDomain: 'mail.test', suppressionKey: btoa('k'.repeat(32)) }),
+    email: emailDeliverer(db.sql, ses, { hosts: { adminHost: 'admin.test', platformHost: 'platform.test', shopDomain: { domain: 'shop.example', suffix: '' }, downloadLinks: signer, invoiceLinks: signer }, senderDomain: 'mail.test', suppressionKey: btoa('k'.repeat(32)) }),
   }
   for (let i = 0; i < 2; i++) await relayDue(db.sql, deliverers, { ...defaultRelayOptions, baseDelayMs: 0 })
 }
@@ -262,7 +262,7 @@ describe('the invoice on the portal’s order page (#1951)', () => {
     const facts = { requestId: 'r', ip: null, userAgent: null }
     const headers = { cookie: `${storeCookieName}=${seats[who]}`, [storeHeader]: who === 'otherOwner' ? otherStore : store, ...(who === 'supplier' ? { [supplierHeader]: seller } : {}) }
     const standing = await resolveStoreStanding(db.sql, new Request('https://portal.example/api/', { headers }), t.partnerA, new Date(), activityLog, facts)
-    const contextValue: StoreContext = { standing, partnerId: t.partnerA, sql: db.sql, activity: storeActivityFor(standing, activityLog), facts, invoiceLinks: signer, domains: { edgeZone: 'edge.example', localHosts: false, shopDomain: 'shop.example' }, now: () => new Date() }
+    const contextValue: StoreContext = { standing, partnerId: t.partnerA, sql: db.sql, activity: storeActivityFor(standing, activityLog), facts, invoiceLinks: signer, domains: { edgeZone: 'edge.example', localHosts: false, shopDomain: { domain: 'shop.example', suffix: '' } }, now: () => new Date() }
     const result = await graphql({ schema: storeSchema as GraphQLSchema, source: `{ order(id: "${orderId}") { number invoice { number issuedAt url } } }`, contextValue })
     expect(result.errors).toBeUndefined()
     return result.data?.['order'] as { invoice: { number: string; issuedAt: string; url: string } | null } | null

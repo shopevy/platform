@@ -1,3 +1,4 @@
+import { shopHost, type ShopDomain } from '#core/shopHosts'
 import { UNLIMITED } from '#db/scoped/planKeys'
 import { redactSecretsInText } from '#core/secretText'
 import type postgres from 'postgres'
@@ -90,7 +91,7 @@ export interface PartnerStoresDeps {
   facts: RequestFacts
   activity: ActivityLog
   /** The domain of every store's free address, `{slug}.<SHOP_DOMAIN>`; null where none is set. */
-  shopDomain: string | null
+  shopDomain: ShopDomain | null
   now: () => Date
 }
 
@@ -194,7 +195,7 @@ export const createPartnerStoresService = ({ sql, caller, facts, activity, shopD
           partnerName: partner?.name ?? caller.partner.name,
         },
         site: {
-          liveHost: domains.find((d) => d.status === 'live')?.host ?? (shopDomain ? `${row.slug}.${shopDomain}` : null),
+          liveHost: domains.find((d) => d.status === 'live')?.host ?? (shopDomain ? shopHost(shopDomain, row.slug) : null),
           lastPublishAt: row.last_publish_at,
         },
         records: domains.map((d) => ({ host: d.host, status: d.status, type: 'CNAME', value: d.expected_cname, found: d.found_cname, since: d.created_at })),

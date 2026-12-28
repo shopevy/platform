@@ -79,6 +79,9 @@ describe('connecting a domain', () => {
     expect(await refused('*.juniper.example')).toEqual(['INVALID_HOSTNAME', null])
     expect(await refused('127.0.0.1')).toEqual(['INVALID_HOSTNAME', null])
     expect(await refused('shop.dripfunnel.ai')).toEqual(['DRIPFUNNEL_DOMAIN', null])
+    expect(await refused('shop.shopevy.com')).toEqual(['DRIPFUNNEL_DOMAIN', null])
+    // Production's rule here (no SHOP_LABEL_SUFFIX): a first label ending in -dev is dev's on the shared custom hostnames (#2140).
+    expect(await refused('www-dev.juniper.example')).toEqual(['DEV_NAME_RESERVED', null])
     expect(await refused('shop.dripfunnel.example')).toEqual(['DRIPFUNNEL_DOMAIN', null])
     expect(await refused(`${await codeOf(t.storeA2)}.shop.example`)).toEqual(['DRIPFUNNEL_DOMAIN', null])
     expect(await refused('shop.example')).toEqual(['DRIPFUNNEL_DOMAIN', null])
@@ -131,8 +134,8 @@ describe('a connected domain', () => {
     expect((await domainsOf('owner')).domains.map((d) => [d.kind, d.status, d.primary])).toEqual([['free', 'live', false], ['custom', 'live', true]])
     expect((await purges(t.storeA1)).at(-1)).toEqual({ storeId: t.storeA1, host: own, reason: 'domain-primary' })
     const free = `${await codeOf(t.storeA1)}.shop.example`
-    expect(await lookupLiveHost(db.sql, free, { localhost: false, shopDomain: 'shop.example' })).toMatchObject({ kind: 'store', storeId: t.storeA1, primaryHost: own })
-    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: 'shop.example' })).toMatchObject({ kind: 'store', storeId: t.storeA1, primaryHost: own })
+    expect(await lookupLiveHost(db.sql, free, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toMatchObject({ kind: 'store', storeId: t.storeA1, primaryHost: own })
+    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toMatchObject({ kind: 'store', storeId: t.storeA1, primaryHost: own })
     // Made primary again, nothing changes and nothing is purged.
     const count = (await purges(t.storeA1)).length
     await op('owner', 'makeDomainPrimary', id)
@@ -141,7 +144,7 @@ describe('a connected domain', () => {
     // The free address back as primary.
     expect((await op('owner', 'makeDomainPrimary', null)).data?.['makeDomainPrimary']).toBe(true)
     expect((await domainsOf('owner')).domains.map((d) => d.primary)).toEqual([true, false])
-    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: 'shop.example' })).toMatchObject({ primaryHost: free })
+    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toMatchObject({ primaryHost: free })
     expect(await purges(t.storeA1)).toHaveLength(count + 1)
     await op('owner', 'makeDomainPrimary', id)
     // No other store's lookup was purged.
@@ -168,7 +171,7 @@ describe('a connected domain', () => {
     expect((await domainsOf('owner')).domains.map((d) => [d.kind, d.primary])).toEqual([['free', true]])
     expect((await outbox(t.storeA1, 'domain.remove')).map((o) => o.payload)).toEqual([{ host: own }])
     expect((await purges(t.storeA1)).at(-1)).toEqual({ storeId: t.storeA1, host: own, reason: 'domain-removed' })
-    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: 'shop.example' })).toEqual({ kind: 'none' })
+    expect(await lookupLiveHost(db.sql, own, { localhost: false, shopDomain: { domain: 'shop.example', suffix: '' } })).toEqual({ kind: 'none' })
     expect([await purges(t.storeA2), await purges(t.storeB1)]).toEqual([[], []])
     expect((await db.sql<{ action: string }[]>`select action from activity_log where store_id = ${t.storeA1} and action = 'custom_domain.removed'`).map((l) => l.action)).toEqual(['custom_domain.removed'])
     // A waiting domain is cancelled the same way.
@@ -176,5 +179,22 @@ describe('a connected domain', () => {
     expect(again.code).toBeUndefined()
     expect((await op('owner', 'removeDomain', String((again.data?.['connectDomain'] as { id: string }).id))).data?.['removeDomain']).toBe(true)
     expect(await db.sql`select 1 from custom_domain where store_id = ${t.storeA1}`).toHaveLength(0)
+  })
+})
+
+describe('a domain whose merchant re-points it at the current zone (#2140)', () => {
+  it('stays live on either target, and only on those', async () => {
+    const r = await connect('owner', 'www.moving-juniper.example')
+    const id = String((r.data?.['connectDomain'] as { id: string }).id)
+    await goLive(t.storeA1, id)
+    const pointing = (target: string): DnsLookup => ({ resolve: async (_host, type) => (type === 'CNAME' ? [target] : []) })
+    const recheck = (target: string) => customDomainRecheckDeliverer(db.sql, pointing(target), now, null, 'shopevy.example').deliver({ payload: { storeId: t.storeA1, customDomainId: id } } as never, new AbortController().signal)
+    const statusOf = async () => (await db.sql<{ status: string }[]>`select status from custom_domain where id = ${id}`)[0]?.status
+    await recheck('shops.edge.shopevy.example')
+    expect(await statusOf()).toBe('live')
+    await recheck(edge)
+    expect(await statusOf()).toBe('live')
+    await recheck('portal.edge.elsewhere.example')
+    expect(await statusOf()).toBe('broken')
   })
 })

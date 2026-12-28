@@ -195,7 +195,12 @@
       // Stated per environment, as the deployed config: entryOf trusts that no workers.dev or preview name reaches this Worker.
       "workers_dev": false,
       "preview_urls": false,
+      // shopevy.com's hosts since #2140; the dripfunnel.ai ones answer until the clean-up card, hooks for merchants' own dashboards
+      // (OLD_HOOKS_HOST). Applied by `wrangler triggers deploy --env prod` (docs/setup/prod.md §3.10 step 2).
       "routes": [
+        { "pattern": "admin.shopevy.com/api/*", "zone_name": "shopevy.com" },
+        { "pattern": "platform.shopevy.com/api/*", "zone_name": "shopevy.com" },
+        { "pattern": "hooks.shopevy.com", "custom_domain": true },
         { "pattern": "admin.dripfunnel.ai/api/*", "zone_name": "dripfunnel.ai" },
         { "pattern": "platform.dripfunnel.ai/api/*", "zone_name": "dripfunnel.ai" },
         { "pattern": "hooks.dripfunnel.ai", "custom_domain": true }

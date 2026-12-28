@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import { pgArray, type ScopedSql } from './index'
 import { addUsage } from './storeAccount'
 import { primaryHostOf } from './shopCaller'
@@ -307,13 +308,13 @@ export const selectNewerSecurityCore = async (tx: ScopedSql, version: string): P
   )[0]?.version ?? null
 
 /** The address a shopper reaches the store on: its primary one (SAAS §8), else a live domain of its own. */
-export const selectStorefrontHost = async (tx: ScopedSql, storeId: string, shopDomain: string | null): Promise<string | null> => {
+export const selectStorefrontHost = async (tx: ScopedSql, storeId: string, shopDomain: ShopDomain | null): Promise<string | null> => {
   const [row] = await tx<{ host: string | null }[]>`select ${storefrontHostOf(tx, shopDomain)} as host from store s where s.id = ${storeId}`
   return row?.host ?? null
 }
 
 /** `selectStorefrontHost`'s answer for the store `s` in the query around it, so a list asks once for every row. */
-export const storefrontHostOf = (tx: ScopedSql, shopDomain: string | null) =>
+export const storefrontHostOf = (tx: ScopedSql, shopDomain: ShopDomain | null) =>
   tx`coalesce(${primaryHostOf(tx, shopDomain)}, (select lower(c.host) from custom_domain c where c.store_id = s.id and c.status = 'live' order by c.created_at, c.id limit 1))`
 
 /** Builds whose folders clean-up deletes: past the newest `keep` that went live, never live, never a version's; every failed run and bisect probe (LIVE-SHOP §4 step 11). */
@@ -410,7 +411,7 @@ export interface SnapshotSourceRow {
 
 /** The store's address and its "Powered by Shopevy" line, beside the Shop API's own store read; a plan with
  *  `powered_by_removal` removes the line, and one without it shows it again (#1843). */
-export const selectSnapshotSource = async (tx: ScopedSql, storeId: string, shopDomain: string | null): Promise<SnapshotSourceRow | null> =>
+export const selectSnapshotSource = async (tx: ScopedSql, storeId: string, shopDomain: ShopDomain | null): Promise<SnapshotSourceRow | null> =>
   (
     await tx<SnapshotSourceRow[]>`
       select case when p.powered_by = 'off' or exists (

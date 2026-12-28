@@ -75,7 +75,7 @@ afterAll(async () => {
 
 let codeAttempts = true
 const shop = async (source: string, cart: string | null = null, on = host, preview = false) => {
-  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), on, 'shop.example')
+  const found = await resolveShopper(db.sql, new Request(`https://${on}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), on, { domain: 'shop.example', suffix: '' })
   if (found.kind !== 'found') throw new Error('no store')
   const contextValue: ShopContext = { sql: db.sql, shopper: { ...found.shopper, preview }, origin: `https://${on}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: null }, couriers: null, allowAttempt: async () => true, allowCodeAttempt: async () => codeAttempts, allowNewCart: async () => true, now: () => new Date() }
   const result = await graphql({ schema: shopSchema as GraphQLSchema, source, contextValue })
@@ -96,7 +96,7 @@ const issue = (who: Who, email = 'meera@example.com', product = ids.cardProduct,
   merchant(`mutation { issueGiftCard(productId: "${product}", versionId: "${version}", recipientEmail: "${email}", recipientName: "Meera", issueKey: "${key}") }`, who, as)
 /** The card's email, composed as the relay would: its code read back from it. */
 const send = async (giftCardId: string, storeId = stores.kesari) => {
-  const prepared = await withSystemScope(db.sql, (tx) => prepareEmail(tx, { payload: { template: 'gift-card', giftCardId }, partnerId: t.partnerA, storeId }, { adminHost: 'a', platformHost: 'p', shopDomain: 'shop.example' }, new Date()))
+  const prepared = await withSystemScope(db.sql, (tx) => prepareEmail(tx, { payload: { template: 'gift-card', giftCardId }, partnerId: t.partnerA, storeId }, { adminHost: 'a', platformHost: 'p', shopDomain: { domain: 'shop.example', suffix: '' } }, new Date()))
   if (!prepared.send) throw new Error(prepared.reason)
   const line = prepared.content.paragraphs.find((p) => p.startsWith('Your gift card number: ')) ?? ''
   return line.slice('Your gift card number: '.length)

@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { graphql } from 'graphql'
 import { resolveShopper } from '#auth/shopCaller'
@@ -57,7 +58,7 @@ const slugsOf = (page: Page | null) => (page?.nodes ?? []).flatMap((n) => (typeo
  * Asks as a shopper on `host`; null when that host serves no open store. `failed` counts the questions that errored, and
  * `published` gives the answers with their pictures on the asset host, when there is one.
  */
-const askerOn = async (sql: postgres.Sql, host: string, shopDomain: string | null, now: () => Date, copies: PictureCopies | null) => {
+const askerOn = async (sql: postgres.Sql, host: string, shopDomain: ShopDomain | null, now: () => Date, copies: PictureCopies | null) => {
   const resolved = await resolveShopper(sql, new Request(`https://${host}/shop-api`), host, shopDomain)
   if (resolved.kind !== 'found' || !resolved.shopper.available) return null
   // Relative asset addresses, as the snapshot's logo is: the page may be served on any of the store's hosts.
@@ -86,7 +87,7 @@ const askerOn = async (sql: postgres.Sql, host: string, shopDomain: string | nul
 const storeOn = async (ask: NonNullable<Awaited<ReturnType<typeof askerOn>>>['ask']) => (await ask('Store', {}, false))?.['store'] ?? null
 
 /** Everything but the products' own answers: the menu, the listings, the collections, and the products to record. */
-const recordBase = async (sql: postgres.Sql, host: string, shopDomain: string | null, now: () => Date, copies: PictureCopies | null): Promise<CatalogueBase | null> => {
+const recordBase = async (sql: postgres.Sql, host: string, shopDomain: ShopDomain | null, now: () => Date, copies: PictureCopies | null): Promise<CatalogueBase | null> => {
   const asker = await askerOn(sql, host, shopDomain, now, copies)
   if (!asker) return null
   const { ask, answers, errors, published } = asker
@@ -126,7 +127,7 @@ const recordBase = async (sql: postgres.Sql, host: string, shopDomain: string | 
 }
 
 /** Each product's own answer, with the store's market added, and its versions' addresses. */
-const recordProducts = async (sql: postgres.Sql, host: string, shopDomain: string | null, now: () => Date, copies: PictureCopies | null, slugs: readonly string[], store: unknown): Promise<ProductBatch> => {
+const recordProducts = async (sql: postgres.Sql, host: string, shopDomain: ShopDomain | null, now: () => Date, copies: PictureCopies | null, slugs: readonly string[], store: unknown): Promise<ProductBatch> => {
   const asker = await askerOn(sql, host, shopDomain, now, copies)
   if (!asker) return { answers: [], products: [], failed: 0 }
   const { ask, answers, errors, published } = asker
@@ -151,7 +152,7 @@ const recordProducts = async (sql: postgres.Sql, host: string, shopDomain: strin
 }
 
 /** The publish workflow's recorder (saas/storefronts/catalogue.ts), asking this Shop API as `host`'s shoppers do. */
-export const shopCatalogueRecorder = (sql: postgres.Sql, shopDomain: string | null, now: () => Date, copies: PictureCopies | null = null): CatalogueRecorder => ({
+export const shopCatalogueRecorder = (sql: postgres.Sql, shopDomain: ShopDomain | null, now: () => Date, copies: PictureCopies | null = null): CatalogueRecorder => ({
   base: (host) => recordBase(sql, host, shopDomain, now, copies),
   store: async (host) => {
     const asker = await askerOn(sql, host, shopDomain, now, null)

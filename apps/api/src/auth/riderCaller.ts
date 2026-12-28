@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import type { Subscription, TenantContext } from '#core/tenancy'
 import { withSystemScope } from '#db/scoped/index'
@@ -20,7 +21,7 @@ export interface DeliveryCaller {
   token: string | null
 }
 
-export const resolveRider = async (sql: postgres.Sql, request: Request, host: string, shopDomain: string | null, now: Date): Promise<DeliveryCaller | null> => {
+export const resolveRider = async (sql: postgres.Sql, request: Request, host: string, shopDomain: ShopDomain | null, now: Date): Promise<DeliveryCaller | null> => {
   const slug = liveSlugOf(host, shopDomain)
   const store = slug === null ? null : await withSystemScope(sql, (tx) => selectDeliveryStore(tx, slug))
   if (!store) return null

@@ -40,7 +40,7 @@ const queueCode = (partnerId: string, to: string, expiresAt = new Date(now.getTi
 const relay = async (accounts: PartnerWhatsAppAccounts, send: (m: OutgoingWhatsApp) => Promise<void>) => {
   const at = new Date((await dbNow()).getTime() + 1000)
   const sender = () => ({ send: async (m: OutgoingWhatsApp) => (await send(m), { providerId: 'wamid' }) })
-  return relayDue(db.sql, { whatsapp: whatsappDeliverer(db.sql, accounts, sender, 'suppression-key', 'shop.example', () => at) }, { ...defaultRelayOptions, now: () => at, baseDelayMs: 0 })
+  return relayDue(db.sql, { whatsapp: whatsappDeliverer(db.sql, accounts, sender, 'suppression-key', { domain: 'shop.example', suffix: '' }, () => at) }, { ...defaultRelayOptions, now: () => at, baseDelayMs: 0 })
 }
 
 const rowOf = async (id: string | null) =>

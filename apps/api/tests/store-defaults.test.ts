@@ -53,7 +53,7 @@ describe('a new store’s customer accounts (#1492, migration 0408)', () => {
   const options = async (storeId: string) => {
     const [s] = await db.sql<{ code: string }[]>`select code from store where id = ${storeId}`
     const host = `${s?.code ?? ''}.shop.example`
-    const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`), host, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${host}/shop-api`), host, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const contextValue: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${host}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.7', userAgent: null }, allowAttempt: async () => true, sessionToken: null, allowNewCart: async () => true, now: () => new Date() }
     const run = await graphql({ schema: shopSchema, source: '{ signInOptions { email phone } }', contextValue })

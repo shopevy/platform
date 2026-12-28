@@ -1,3 +1,4 @@
+import { type ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { personSecondFactorSkipped, personSignedIn, type ActivityLog, type RequestFacts } from '#auth/activity'
 import type { CodeCheck } from '#auth/codeCheck'
@@ -12,7 +13,7 @@ import { json } from './authHttp'
 
 export interface StoreAuthDeps {
   /** The domain of every store's free address (SHOP_DOMAIN), told to sign-up so it can show the address; null where none is set. */
-  shopDomain?: string | null | undefined
+  shopDomain?: ShopDomain | null | undefined
   sql: postgres.Sql
   activity: ActivityLog
   /** The host's partner; every account and session here is that partner's. */

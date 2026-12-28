@@ -23,7 +23,7 @@ const now = () => new Date()
 beforeAll(async () => {
   db = await createTestDatabase()
   t = await seedTenants(db.sql)
-  w = await seedStoreWorld(db.sql, t, { now, secrets: null, lookup: null, extra: { domains: { edgeZone: 'dripfunnel.example', localHosts: false, shopDomain: 'shop.example' } } })
+  w = await seedStoreWorld(db.sql, t, { now, secrets: null, lookup: null, extra: { domains: { edgeZone: 'dripfunnel.example', localHosts: false, shopDomain: { domain: 'shop.example', suffix: '' } } } })
 }, 60_000)
 
 afterAll(async () => {
@@ -88,7 +88,7 @@ describe('inviting a rider', () => {
     expect(made.rider).toMatchObject({ name: 'Ravi K.', phone: '+919800000011', status: 'invited', online: false, deliveriesDone: 0, currentDeliveryId: null })
     const [text] = await db.sql<{ payload: { message: string; to: string; brand: string; vars: { link: string } }; store_id: string }[]>`select payload, store_id from outbox where kind = 'sms' and payload->>'to' = '+919800000011'`
     const [store] = await db.sql<{ slug: string }[]>`select slug from store where id = ${w.storeOf('owner')}`
-    expect(text).toEqual({ payload: expect.objectContaining({ message: 'rider.invited', to: '+919800000011', brand: 'Store A1', vars: { link: deliveryAppLink(store?.slug ?? '', 'shop.example') } }), store_id: w.storeOf('owner') })
+    expect(text).toEqual({ payload: expect.objectContaining({ message: 'rider.invited', to: '+919800000011', brand: 'Store A1', vars: { link: deliveryAppLink(store?.slug ?? '', { domain: 'shop.example', suffix: '' }) } }), store_id: w.storeOf('owner') })
     const entries = await db.sql<{ target_label: string; actor_id: string; named: boolean; reason: string | null }[]>`select target_label, actor_id, actor_label is not null as named, reason from activity_log where action = 'rider.invited' and target_id = ${made.rider?.id ?? ''}`
     expect(entries).toEqual([{ target_label: 'Ravi K.', actor_id: w.people.owner, named: true, reason: null }])
   })

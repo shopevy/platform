@@ -359,7 +359,7 @@ describe('through the Shop API', () => {
   const host = async () => `${(await db.sql<{ code: string }[]>`select code from store where id = ${tenants.storeA1}`)[0]?.code ?? ''}.shop.example`
   const shop = async (source: string, cart: string | null) => {
     await db.sql`update partner set state = 'live' where id = ${tenants.partnerA}`
-    const found = await resolveShopper(db.sql, new Request(`https://${await host()}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), await host(), 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${await host()}/shop-api`, { headers: cart ? { 'x-shop-cart': cart } : {} }), await host(), { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const contextValue: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${await host()}`, activity: activityLog, facts, couriers: null, secrets, estimates: false, allowAttempt: async () => true, allowNewCart: async () => true, now: () => clock }
     const result = await graphql({ schema: shopSchema as GraphQLSchema, source, contextValue })

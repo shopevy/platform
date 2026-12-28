@@ -8,15 +8,19 @@ const configSchema = z.object({
   ADMIN_HOST: z.string().min(1),
   PLATFORM_HOST: z.string().min(1),
   HOOKS_HOST: z.string().min(1),
+  // A retired hooks host that still answers, since merchants' and partners' own dashboards hold it (#2140); every address built is HOOKS_HOST's.
+  OLD_HOOKS_HOST: z.string().min(1).optional(),
   CF_CUSTOM_HOSTNAMES_TOKEN: z.string().min(1).optional(),
   CF_SAAS_ZONE_ID: z.string().min(1).optional(),
-  EDGE_ZONE: z.string().min(1).default('dripfunnel.ai'),
+  EDGE_ZONE: z.string().min(1).default('shopevy.com'),
   // Purges the edge Worker's cached host lookups by tag on CF_SAAS_ZONE_ID (storefront LIVE-SHOP.md §5 step 1); absent, they expire in 60 seconds.
   CF_CACHE_PURGE_TOKEN: z.string().min(1).optional(),
   // Lets the queue and cron hand a sweep to this Worker's own placed fetch handler (api/README.md §5, #1301); absent, they sweep in place.
   RELAY_KEY: z.string().min(32, 'RELAY_KEY must be at least 32 characters').optional(),
   // Every store's preview is `{key}.<it>` (storefront PREVIEW.md §8): its own registrable domain, never a console's.
   SHOP_DOMAIN: z.string().regex(/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/, 'SHOP_DOMAIN must be a domain such as my-store.one').optional(),
+  // Ends every shop host's label on SHOP_DOMAIN, `-dev` on dev, so dev's shops share production's domain (core/shopHosts.ts, #2139).
+  SHOP_LABEL_SUFFIX: z.string().regex(/^-[a-z0-9]+$/, 'SHOP_LABEL_SUFFIX must be a hyphen and letters or digits, such as -dev').optional(),
   // Seals the preview link's token (storefront PREVIEW.md §5 step 1): 32 bytes in base64. Absent, "Open preview" answers NOT_CONNECTED.
   PREVIEW_LINK_KEY: z
     .string()
@@ -150,6 +154,8 @@ const checkedConfig = configSchema.superRefine((c, ctx) => {
   const r2 = [c.R2_STOREFRONT_ACCOUNT_ID, c.R2_STOREFRONT_ACCESS_KEY_ID, c.R2_STOREFRONT_SECRET_ACCESS_KEY, c.R2_STOREFRONT_API_TOKEN, c.STOREFRONT_SITES_BUCKET, c.STOREFRONT_DRAFTS_BUCKET].filter((v) => v !== undefined).length
   if (r2 !== 0 && r2 !== 6) ctx.addIssue({ code: 'custom', message: 'The four R2_STOREFRONT_* values and the two STOREFRONT_*_BUCKET names go together', path: ['R2_STOREFRONT_ACCOUNT_ID'] })
   if ((c.BROWSER_RENDERING_ACCOUNT_ID === undefined) !== (c.BROWSER_RENDERING_TOKEN === undefined)) ctx.addIssue({ code: 'custom', message: 'BROWSER_RENDERING_ACCOUNT_ID and BROWSER_RENDERING_TOKEN go together', path: ['BROWSER_RENDERING_ACCOUNT_ID'] })
+  if (c.OLD_HOOKS_HOST !== undefined && [c.ADMIN_HOST, c.PLATFORM_HOST, c.HOOKS_HOST].includes(c.OLD_HOOKS_HOST))
+    ctx.addIssue({ code: 'custom', message: 'OLD_HOOKS_HOST must be apart from the consoles’ hosts and HOOKS_HOST', path: ['OLD_HOOKS_HOST'] })
   const ourHosts = [c.ADMIN_HOST, c.PLATFORM_HOST, c.HOOKS_HOST, c.EDGE_ZONE]
   if (c.SHOP_DOMAIN !== undefined && ourHosts.some((h) => h === c.SHOP_DOMAIN || h.endsWith(`.${c.SHOP_DOMAIN}`) || c.SHOP_DOMAIN?.endsWith(`.${h}`)))
     ctx.addIssue({ code: 'custom', message: 'SHOP_DOMAIN must be apart from the consoles’ hosts and EDGE_ZONE', path: ['SHOP_DOMAIN'] })

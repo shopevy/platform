@@ -1,3 +1,4 @@
+import { shopHost, type ShopDomain } from '#core/shopHosts'
 import { DispatchRefused } from '#core/dispatch'
 import { releaseRiderDeliveries } from './dispatch'
 import { eraseRiderData } from './riderData'
@@ -49,7 +50,7 @@ export const ridersAudit = {
 export const textsPerDay = 3
 
 /** The store's delivery app APK, served by `apis/delivery/apk.ts` (DELIVERY §5). */
-export const deliveryAppLink = (slug: string, shopDomain: string): string => `https://${slug}.${shopDomain}/app/delivery.apk`
+export const deliveryAppLink = (slug: string, shopDomain: ShopDomain): string => `https://${shopHost(shopDomain, slug)}/app/delivery.apk`
 
 export type RidersRefusal =
   | { reason: 'FORBIDDEN' | 'RIDER_HAS_PARCEL' | 'NOT_FOUND' | 'INVALID_INPUT' | 'INVALID_PHONE' | 'PHONE_TAKEN' | 'NOT_INVITED' | 'NOT_ACTIVE' | 'NOT_SUSPENDED' | 'RATE_LIMITED' | 'UNAVAILABLE' }
@@ -80,7 +81,7 @@ export interface RidersDeps {
   facts: RequestFacts
   plan: RidersPlan
   /** The store's free addresses' domain (SHOP_DOMAIN); without it there is no app to link to. */
-  shopDomain: string | null
+  shopDomain: ShopDomain | null
   send: SendInvitation
   /** Queues the export job's outbox row in the same transaction. */
   queueExport: (tx: ScopedSql, payload: CatalogJobPayload) => Promise<unknown>
