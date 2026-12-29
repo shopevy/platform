@@ -798,7 +798,7 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
   (§5.4 Cart and checkout).
 - **Regions**: **India and the US**; a UAE store takes Stripe and bank transfer (decided 2026-12-29, #2165).
 - **Payment providers**: Stripe, PayPal (US); Razorpay, Cashfree, PhonePe, cash on delivery
-  (India); bank transfer (both). **US sales tax**: Stripe Tax, on the merchant's own Stripe account
+  (India); Stripe (UAE, #2165); bank transfer (all three). **US sales tax**: Stripe Tax, on the merchant's own Stripe account
   through Connect (decided 2026-10-05 on #284).
 - **Couriers**: Shiprocket (India); USPS, UPS and FedEx through one aggregator, **EasyPost**
   (decided 2026-10-05 on #337).

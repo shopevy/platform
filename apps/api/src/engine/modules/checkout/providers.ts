@@ -19,7 +19,8 @@ const byCountry: Readonly<Record<string, readonly PaymentProvider[]>> = {
   US: ['stripe', 'paypal', 'bank_transfer'],
   AE: ['stripe', 'bank_transfer'],
 }
-export const providersFor = (country: string | null): readonly PaymentProvider[] => (country === null ? [] : (byCountry[country] ?? []))
+// Own keys only: a stored country such as `constructor` must not reach the object's prototype.
+export const providersFor = (country: string | null): readonly PaymentProvider[] => (country !== null && Object.hasOwn(byCountry, country) ? (byCountry[country] ?? []) : [])
 
 /** Ways to pay that work only in India: offered only in a market including India, or with none (decided on #1933). */
 const indiaOnly: readonly PaymentProvider[] = ['phonepe', 'cod']

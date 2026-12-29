@@ -22,5 +22,6 @@ describe('providersIn (#1933)', () => {
     expect(providersFor('AE')).toEqual(['stripe', 'bank_transfer'])
     expect(providersFor('GB')).toEqual([])
     expect(providersFor(null)).toEqual([])
+    expect(providersFor('constructor')).toEqual([])
   })
 })
