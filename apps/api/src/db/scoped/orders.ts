@@ -19,10 +19,12 @@ export interface CartToPlaceRow {
 }
 
 /** The cart, locked; null once it has been placed (a second press of "Pay" finds nothing). */
-export const lockCart = async (tx: ScopedSql, storeId: string, orderId: string): Promise<(CartToPlaceRow & { revision: number }) | null> =>
-  (await tx<(CartToPlaceRow & { revision: number })[]>`select id, customer_id, email, phone, currency, revision from "order" where id = ${orderId} and store_id = ${storeId} and state = 'cart' for update`)[0] ?? null
+export const lockCart = async (tx: ScopedSql, storeId: string, orderId: string): Promise<(CartToPlaceRow & { revision: number; catalog_version: string | null }) | null> =>
+  (await tx<(CartToPlaceRow & { revision: number; catalog_version: string | null })[]>`
+    select id, customer_id, email, phone, currency, revision, (select f.catalog_version::text from storefront f where f.store_id = ${storeId}) as catalog_version
+    from "order" where id = ${orderId} and store_id = ${storeId} and state = 'cart' for update`)[0] ?? null
 
-/** The store's catalogue version (migration 0064's triggers bump it on any price or product change), read around placing. */
+/** The store's catalogue version (migration 0064's triggers bump it on any price or product change), read again when it moved while placing. */
 export const selectCatalogVersion = async (tx: ScopedSql, storeId: string): Promise<string | null> =>
   (await tx<{ version: string }[]>`select catalog_version::text as version from storefront where store_id = ${storeId}`)[0]?.version ?? null
 

@@ -132,6 +132,8 @@ export interface CheckoutDeps extends Omit<CartDeps, 'allowNewCart'> {
   returnUrl: (orderId: string) => string
   /** What a payment link's page calls the purchase: the store's name. */
   paymentTitle: string
+  /** The catalogue's version when the request came in, before the cart is priced: what placing compares with. */
+  catalogVersion: string | null
 }
 
 /** How an order is placed: by the storefront, or for an agent with a link the customer pays on (docs/api/AGENTS.md §4). */
@@ -289,8 +291,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
 
   /** "Pay" (FIRST-RELEASE §19): a card payment is started before placing, so no order exists that couldn't be paid. */
   const place = async (provider: string, app?: AppPaymentInput, ageConfirmed = false, options: PlaceOptions = {}): Promise<CheckoutResult<PlacedOrder>> => {
-    const catalogueNow = () => withSystemScope(sql, (tx) => selectCatalogVersion(tx, storeId))
-    let pricedAt = await catalogueNow()
+    let pricedAt = deps.catalogVersion
     const { cart, also: payableHere } = await createCartService({ ...deps, allowNewCart: async () => false }).cartAnd(payable)
     if (!cart) return { ok: false, reason: 'NOT_FOUND' }
     // Sold out since the shopper reached payment: said as such, however the race fell (before the lock or under it).
@@ -324,7 +325,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
         if (!locked) throw new Refused('ALREADY_PLACED')
         // Changed in another tab since it was priced: the shopper sees the new cart before paying for it.
         if (locked.revision !== cart.revision) throw new Refused('CART_CHANGED')
-        if ((await selectCatalogVersion(tx, storeId)) !== pricedAt) throw new CatalogueMoved()
+        if (locked.catalog_version !== pricedAt) throw new CatalogueMoved()
         const holds = (covered || isManual(option.provider)) && mode === 'live'
         // Under the card's lock: two orders spending one card can't both take what only one can (the race test).
         if (gift) {
@@ -403,7 +404,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
         } catch (error) {
           if (!(error instanceof CatalogueMoved)) throw error
           // Never written at an old price, and never refused for an edit to something else: priced again, and only a different answer refuses.
-          pricedAt = await catalogueNow()
+          pricedAt = await withSystemScope(sql, (tx) => selectCatalogVersion(tx, storeId))
           const again = moves < 3 ? await createCartService({ ...deps, allowNewCart: async () => false }).cart() : null
           if (!again || pricesOf(again) !== pricesOf(cart)) throw new Refused('CART_CHANGED')
         }

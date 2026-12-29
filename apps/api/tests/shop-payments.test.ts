@@ -626,6 +626,11 @@ describe('Disconnecting', () => {
 })
 
 describe('a payment link for an agent (docs/api/AGENTS.md §4)', () => {
+  // 'Disconnecting' above leaves the store without Stripe.
+  beforeAll(async () => {
+    await db.sql`update payment_provider_account set status = 'live', external_account_id = 'acct_columbus' where store_id = ${stores.us} and provider = 'stripe'`
+  })
+
   const placeLink = async (token: string) => {
     const placed = await shop('mutation { placeOrder(provider: "stripe", paymentLink: true) { orderId payBy payment { providerRef paymentUrl clientSecret } } }', token)
     return { code: placed.code, placed: placed.data?.['placeOrder'] as { orderId: string; payBy: string; payment: { providerRef: string; paymentUrl: string; clientSecret: string | null } } | undefined }
