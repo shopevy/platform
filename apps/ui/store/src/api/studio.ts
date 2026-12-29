@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { allPages } from './allPages'
 import { ApiError, isApiError } from '@dripfunnel/shared/graphql'
 import { actingStore } from '../acting'
-import { query } from './client'
+import { publishQuery, query } from './client'
 
 // The agent's clock (8 minutes a change, 15 a build: AI-STUDIO §4 "The agent"), its last turn and the gate after it.
 const afterClockMs = 4 * 60_000
@@ -203,11 +203,11 @@ const runSchema = z.object({
 export type PublishRun = z.infer<typeof runSchema>
 
 /** The draft through the whole site's checks; answers the publish's id for `loadPublishRun`. */
-export const publishDesign = async (): Promise<string> => (await query('mutation { publishDesign }', z.object({ publishDesign: z.string() }))).publishDesign
+export const publishDesign = async (): Promise<string> => (await publishQuery('mutation { publishDesign }', z.object({ publishDesign: z.string() }))).publishDesign
 
 /** "Publish everything before this change": the change a refused publish named. */
 export const publishBefore = async (messageId: string): Promise<string> =>
-  (await query('mutation B($id: ID!) { publishBefore(messageId: $id) }', z.object({ publishBefore: z.string() }), { id: messageId })).publishBefore
+  (await publishQuery('mutation B($id: ID!) { publishBefore(messageId: $id) }', z.object({ publishBefore: z.string() }), { id: messageId })).publishBefore
 
 /** Null for a publish that isn't this store's. */
 export const loadPublishRun = async (id: string): Promise<PublishRun | null> =>
