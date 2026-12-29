@@ -875,7 +875,7 @@ lists every view and checks the filter is there.
 - ~~Confirm the names of the two supplier team roles, Supplier admin and Supplier member (§4.2).~~
   **Settled 2026-10-02**: those names. (No read-only team role: decided 2026-09-28.)
 - ~~From §7 (2026-10-02, #187)~~ **Settled 2026-10-05** (#284, #337): stock is reserved at
-  payment, cash on delivery and bank transfer at placement (§7.4); a fixed product discount
+  placement, a card order's too since 2026-12-29 (#2163; before, at payment) (§7.4); a fixed product discount
   applies **per unit**, and codes match **case-insensitively** (§7.7); a `to-shopper` supplier
   books labels through the store's courier account **or its own, the merchant choosing per
   supplier** (§7.6); **3 options and 100 versions** per product (§7.3); A+ reusable blocks
@@ -1681,7 +1681,7 @@ stock_level         (version_id, warehouse_id, store_id, seller_id NULL, on_hand
                     -- version in another supplier's location (a Stock-only
                     -- supplier may hold the merchant's versions, ACCESS §7.1); reserved =
                     -- sold, not yet fulfilled (PLATFORM-PROMPT §5.4, decided); reserved at
-                    -- payment, at placement for cash on delivery and bank transfer (§6)
+                    -- placement, whatever pays the order (#2163, §6)
 stock_movement      (id, store_id, seller_id NULL, product_id, version_id, warehouse_id, delta integer,
                      resulting_quantity integer, reason ('received'|'returned'|'damaged'|'counted'
                      |'typed'|'order'|'import'|'starting'|'transfer'), source_kind ('order'|'return'
@@ -2058,9 +2058,9 @@ payment             (id, order_id, store_id, provider, provider_account_id, prov
                     -- shipping_option and kind in the shopper's language (AGENTS "Product")
                     -- #309 part 2 (0069): a card payment's row is written at placement with the id its
                     -- provider was given and its provider_ref; it is settled by reading the provider back
-                    -- (webhook, the shopper's return, the sweep), idempotent by its state; payment_due_by is a
-                    -- day for a card order, and cancel_reason gains 'unpaid'. A live card order holds its stock
-                    -- when paid, even past what is free (logged as order.oversold); test-mode orders never hold
+                    -- (webhook, the shopper's return, the sweep), idempotent by its state; payment_due_by is
+                    -- 30 minutes for a card order (#2163; before, a day), and cancel_reason gains 'unpaid'. A live
+                    -- card order holds its stock at placement; test-mode orders never hold
                     -- stock. A payment of a different amount becomes state `mismatch` (0069), logged once and out of
                     -- the sweep for the merchant
 payment_refund      (id, refund_id, payment_id, store_id, provider_ref, state ('pending'|'done'|'failed'),

@@ -64,9 +64,9 @@ const fakeSdk = ({ declines = 0, dismiss = false, incomplete = 0, cashfreeFails 
     },
   }
   g['Razorpay'] = class {
-    constructor(private o: { handler: () => void; order_id: string; modal: { ondismiss: () => void } }) {}
+    constructor(private o: { handler: () => void; order_id: string; timeout?: number; modal: { ondismiss: () => void } }) {}
     open() {
-      went.push(`razorpay:${this.o.order_id}`)
+      went.push(`razorpay:${this.o.order_id}${this.o.timeout === undefined ? '' : `:${this.o.timeout}`}`)
       if (dismiss) this.o.modal.ondismiss()
       else this.o.handler()
     }
@@ -280,6 +280,15 @@ describe('one order per cart', () => {
     await payWith('cashfree')
     expect(page.phase).toMatchObject({ kind: 'leaving', orderId: 'o-1' })
     expect(sealedText(container)).toContain('Taking you to the payment page…')
+  })
+
+  it('opens Razorpay for only as long as the order can be paid', async () => {
+    const asked = shop('test', (a) => (a.query.includes('placeOrder') ? { data: { placeOrder: { orderId: 'o-1', total: usd(2800), instructions: null, payment: { ...start, payWithinSeconds: 1800 } } } } : undefined))
+    const { went } = fakeSdk()
+    mount()
+    await payWith('razorpay')
+    expect(went).toEqual(['razorpay:pi_1:1800'])
+    expect(asked.find((a) => a.query.includes('placeOrder'))?.query).toContain('payWithinSeconds')
   })
 
   it('refuses to open Razorpay without its key', async () => {

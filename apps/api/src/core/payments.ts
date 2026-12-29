@@ -28,6 +28,8 @@ export interface PaymentRequest {
   customer: { email: string | null; phone: string | null }
   /** Where a provider that takes the shopper away sends them back. */
   returnUrl: string
+  /** How long until the order is let go unpaid: a provider's page closes by then where it can (THIRD-PARTY-ACCESS §3.1). */
+  payWithinSeconds: number
   /** Set when the shop app pays with the provider's native sheet (mobile-app/shop/ARCHITECTURE §4). */
   app?: AppPayment
 }
@@ -66,6 +68,8 @@ export interface PaymentStart {
   /** What the attempt is for and in which mode (the checkout fills both): Razorpay's amount and currency, Cashfree's environment. */
   amount?: Money
   mode?: PaymentMode
+  /** The time left to pay (the checkout fills it), which Razorpay's window is opened with. */
+  payWithinSeconds?: number
 }
 
 /** `paymentId`: the provider's own id for the captured payment, where its adapter reads one (#1858). */
@@ -109,7 +113,7 @@ export interface PaymentGateway {
   link?: (account: GatewayAccount, request: PaymentRequest & { title: string; expiresAt: Date }) => Promise<{ providerRef: string; url: string }>
   /** The payment as the provider has it now; a webhook only says when to look (saas/billing/webhook.ts does the same). */
   outcome: (account: GatewayAccount, providerRef: string) => Promise<PaymentOutcome>
-  /** Closes an attempt a retry replaces, so it can't be paid too; throws PaymentRefused once it is paid. */
+  /** Closes an attempt so it can't be paid any more; does nothing to one already closed, and throws PaymentRefused for one paid or still being paid. */
   cancel?: (account: GatewayAccount, providerRef: string) => Promise<void>
   /** Gives part or all of a captured payment back; the same refund id twice is one refund. */
   refund: (account: GatewayAccount, providerRef: string, request: RefundRequest) => Promise<RefundOutcome>

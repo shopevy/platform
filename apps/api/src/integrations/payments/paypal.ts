@@ -157,9 +157,9 @@ export const paypal = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {})
     },
   }
   // PayPal's approval page, returning to the order page, the order captured when read back (docs/api/AGENTS.md §4).
-  gateway.link = async (account, { attemptId, orderId, amount, customer, returnUrl }) => {
+  gateway.link = async (account, { attemptId, orderId, amount, customer, returnUrl, payWithinSeconds }) => {
     const app = { returnUrl, cancelUrl: returnUrl, shopperId: null, stripeApiVersion: null }
-    const started = await gateway.start(account, { attemptId, orderId, amount, customer, returnUrl, app })
+    const started = await gateway.start(account, { attemptId, orderId, amount, customer, returnUrl, payWithinSeconds, app })
     if (!started.redirectUrl) throw new PaymentUnavailable('no approval page')
     return { providerRef: started.providerRef, url: started.redirectUrl }
   }

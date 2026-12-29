@@ -9,7 +9,7 @@ import { resolveStoreStanding, storeHeader } from '#auth/storeCaller'
 import { createUserSession, storeCookieName } from '#auth/storeSession'
 import { withSystemScope } from '#db/scoped/index'
 import type { GatewayAccountRow } from '#db/scoped/payments'
-import type { PaymentWiring } from '#engine/modules/checkout/index'
+import { releaseUnpaidOrders, type PaymentWiring } from '#engine/modules/checkout/index'
 import { openAccount } from '#engine/modules/checkout/providers'
 import { handlePaymentHook, paymentHookOf } from '#hooks/payments'
 import { PaymentRefused, PaymentUnavailable } from '#core/payments'
@@ -37,7 +37,7 @@ const cookies: Record<'owner' | 'staff' | 'other', string> = { owner: '', staff:
 const orders = new Map<string, { amount: number; currency: string; paid: boolean; key: string }>()
 // The key id each read of an order's payments was made with, so a test sees which key set settled it.
 const readWith = new Map<string, string>()
-const cashfreeOrders = new Map<string, { amount: string; currency: string; paid: boolean }>()
+const cashfreeOrders = new Map<string, { amount: string; currency: string; paid: boolean; terminated?: boolean }>()
 // A stand-in for PhonePe's PG API: a token, the website's payment page, and the SDK orders the app's sheet takes.
 const phonepeSdkOrders: { merchantOrderId: string; amount: number; paymentFlow: { type: string } }[] = []
 // Payment links by the id each provider knows them by, and what was paid on them, in minor units.
@@ -95,7 +95,8 @@ const razorpayApi = async (url: string, init?: RequestInit): Promise<Response> =
     const order = cashfreeOrders.get(new URL(url).pathname.split('/').pop() ?? '')
     if (new URL(url).pathname.endsWith('/payments')) return Response.json(cashfreeOrders.get(new URL(url).pathname.split('/').at(-2) ?? '')?.paid ? [{ payment_status: 'SUCCESS', cf_payment_id: 5123456 }] : [])
     if (!order) return Response.json({ message: 'order not found' }, { status: 404 })
-    return Response.json({ order_status: order.paid ? 'PAID' : 'ACTIVE', order_amount: order.amount, order_currency: order.currency })
+    if (init?.method === 'PATCH' && !order.paid) order.terminated = true
+    return Response.json({ order_status: order.paid ? 'PAID' : order.terminated ? 'TERMINATED' : 'ACTIVE', order_amount: order.amount, order_currency: order.currency })
   }
   return Response.json({}, { status: 404 })
 }
@@ -120,7 +121,7 @@ beforeAll(async () => {
   const [p] = await db.sql<{ id: string }[]>`insert into product (store_id, name, slug, visibility) values (${stores.india}, 'Kurta', 'kurta', 'visible') returning id`
   kurta = (await db.sql<{ id: string }[]>`insert into product_version (store_id, product_id, sku, position, track_stock) values (${stores.india}, ${p?.id ?? ''}, 'K1', 0, true) returning id`)[0]?.id ?? ''
   await db.sql`insert into version_price (version_id, store_id, currency, amount) values (${kurta}, ${stores.india}, 'INR', 100000)`
-  await db.sql`insert into stock_level (version_id, warehouse_id, store_id, on_hand) select ${kurta}, w.id, ${stores.india}, 10 from warehouse w where w.store_id = ${stores.india} and w.is_default`
+  await db.sql`insert into stock_level (version_id, warehouse_id, store_id, on_hand) select ${kurta}, w.id, ${stores.india}, 100 from warehouse w where w.store_id = ${stores.india} and w.is_default`
   await db.sql`insert into store_shipping (store_id, flat_enabled, flat_amount, pickup_enabled, pickup_hours, currency, area_mode, saved_at, revision)
     values (${stores.india}, true, 5000, false, null, 'INR', 'everywhere', now(), 1)
     on conflict (store_id) do update set flat_enabled = excluded.flat_enabled, flat_amount = excluded.flat_amount, pickup_enabled = excluded.pickup_enabled, pickup_hours = excluded.pickup_hours, currency = excluded.currency, area_mode = excluded.area_mode, saved_at = excluded.saved_at, revision = excluded.revision`
@@ -335,7 +336,28 @@ describe('Paying through Razorpay', () => {
     const placed = (await shop('mutation { placeOrder(provider: "cashfree") { orderId payment { providerRef } } }', token)).data?.['placeOrder'] as { orderId: string; payment: { providerRef: string } }
     const again = await shop(`mutation { payOrder(orderId: "${placed.orderId}") { providerRef sessionId } }`, token)
     expect(again.code).toBeUndefined()
-    expect((again.data?.['payOrder'] as { providerRef: string }).providerRef).not.toBe(placed.payment.providerRef)
+    const second = (again.data?.['payOrder'] as { providerRef: string }).providerRef
+    expect(second).not.toBe(placed.payment.providerRef)
+    // The attempt it replaces is terminated at Cashfree, so only the new one can be paid.
+    expect(cashfreeOrders.get(placed.payment.providerRef)?.terminated).toBe(true)
+    expect(cashfreeOrders.get(second)?.terminated).toBeUndefined()
+
+    // Left unpaid, the order goes only once Cashfree can no longer take the money for it.
+    const due = new Date(Date.now() + 31 * 60_000)
+    await releaseUnpaidOrders({ sql: db.sql, activity: activityLog, gateways: wiring().gateways, secrets, now: () => due }, due)
+    expect(cashfreeOrders.get(second)?.terminated).toBe(true)
+    expect((await db.sql`select state, cancel_reason from "order" where id = ${placed.orderId}`)[0]).toEqual({ state: 'cancelled', cancel_reason: 'unpaid' })
+  })
+
+  it('tells checkout how long is left to pay: 30 minutes at first, and only the rest on a retry', async () => {
+    const token = await readyCart('phone: "+919845022113"')
+    const placed = (await shop('mutation { placeOrder(provider: "razorpay") { orderId payment { payWithinSeconds } } }', token)).data?.['placeOrder'] as { orderId: string; payment: { payWithinSeconds: number } }
+    expect(placed.payment.payWithinSeconds).toBeGreaterThan(1740)
+    expect(placed.payment.payWithinSeconds).toBeLessThanOrEqual(1800)
+    await db.sql`update "order" set payment_due_by = now() + interval '10 minutes' where id = ${placed.orderId}`
+    const again = (await shop(`mutation { payOrder(orderId: "${placed.orderId}") { payWithinSeconds } }`, token)).data?.['payOrder'] as { payWithinSeconds: number }
+    expect(again.payWithinSeconds).toBeGreaterThan(540)
+    expect(again.payWithinSeconds).toBeLessThanOrEqual(600)
   })
 
   it('asks for a mobile number before Cashfree, which needs one', async () => {
