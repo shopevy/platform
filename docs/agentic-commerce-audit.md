@@ -380,7 +380,7 @@ The user picked the full plan and settled the open questions (decisions in [api/
 | A11, E3 | `/feeds/google.xml`, `/feeds/products.json` | `apis/shop/feeds.ts` |
 | B4, G4 | `deliveryQuote` without a cart | `engine/modules/cart/index.ts` |
 | B7, D8, C7 | Payment links for Stripe, Razorpay, Cashfree, PhonePe and PayPal; UAE's Stripe moved to #2165 | `integrations/*`, `engine/modules/checkout` |
-| B8 | `cancelMyOrder` (unpaid only), `requestReturn` (within the window): moved to #2166 (approved 2026-12-29) | — |
+| B8 | `cancelMyOrder` (unpaid only), `requestReturn` (within the window), approved 2026-12-29 (#2166) | `engine/modules/checkout/index.ts` |
 | B9 | Depth, alias and size limits on the public Shop API | `apis/graphql/limits.ts` |
 | C1, C4 | Placing re-checks the catalogue version; stock is held at placement and a card order has 30 minutes to be paid (#2163) | `engine/modules/checkout/*`, PLATFORM-PROMPT §5.4 |
 | C5 | Razorpay events older than 2 days ignored | `integrations/payments/razorpay.ts` |

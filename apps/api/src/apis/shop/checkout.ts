@@ -3,7 +3,7 @@ import { agentLabelOf } from '#core/agents'
 import { logEvent } from '#core/log'
 import type { Page } from '#core/paging'
 import type { PaymentStart } from '#core/payments'
-import { appPaymentInput, checkoutAudit, createCheckout, type AppPaymentInput, type CheckoutDeps, type CheckoutResult, type PaymentOption, type PlacedOrder, type ShopOrderRow, type ShopOrderSummaryRow } from '#engine/modules/checkout/index'
+import { appPaymentInput, checkoutAudit, createCheckout, returnRequestedAudit, type AppPaymentInput, type CheckoutDeps, type CheckoutResult, type PaymentOption, type PlacedOrder, type ShopOrderRow, type ShopOrderSummaryRow } from '#engine/modules/checkout/index'
 import { downloadUrl } from '#engine/modules/deliveries/index'
 import { invoiceLinkSeconds, invoiceUrl } from '#engine/modules/invoices/index'
 import { paymentModeOf, shopOf, stripeTaxOf, type ShopContext } from './access'
@@ -34,6 +34,9 @@ const words: Record<string, string> = {
   INVALID_APP_PAYMENT: 'That app payment request isn’t valid.',
   INVALID_CURSOR: 'That page cursor isn’t valid.',
   AGENTS_OFF: 'This shop doesn’t take orders from AI agents. Open the shop’s own website to buy.',
+  INVALID_INPUT: 'Check the items, how many of each, the reason and the note, then ask again.',
+  NOT_SHIPPED: 'Only items that have been sent can be returned.',
+  RETURNS_CLOSED: 'This order can no longer be returned. Contact the shop.',
 }
 
 /** One technical log line for a refused checkout call: the operation and its reason, with the request and the store, and nothing of the cart, the amount or the shopper (LOGGING §9). A payment provider's failure reaches here as its refusal's code. */
@@ -176,7 +179,7 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
   })
   const Line = builder.objectRef<ShopOrderRow['lines'][number] & { currency: string }>('ShopOrderLine').implement({
     fields: (t) => ({
-      // How an agent names the line (docs/api/AGENTS.md §3).
+      // What requestReturn names.
       id: t.exposeID('id'),
       name: t.exposeString('name'),
       gift: t.field({ type: OrderGift, nullable: true, resolve: (l) => l.gift }),
@@ -284,6 +287,7 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
   })
 
   const access = { api: 'shop', scope: 'shop', permission: null } as const
+  const ReturnLineInput = builder.inputType('ShopReturnLineInput', { fields: (t) => ({ lineId: t.id({ required: true }), quantity: t.int({ required: true }) }) })
 
   builder.queryFields((t) => ({
     paymentOptions: t.field({ type: [Option], extensions: { access }, resolve: async (_, __, ctx) => (await checkoutOf(ctx)).options() }),
@@ -340,6 +344,21 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
       args: { orderId: t.arg.id({ required: true }), app: t.arg({ type: AppPayment }) },
       extensions: { access: { ...access, audit: checkoutAudit.retried } },
       resolve: async (_, args, ctx) => answered(ctx, 'payOrder', await (await checkoutOf(ctx)).pay(String(args.orderId), appPaymentOf(ctx, 'payOrder', args.app))),
+    }),
+    // The shopper's own order, cancelled while unpaid and unshipped (storefront ARCHITECTURE §2.1); a paid one is the store's.
+    cancelMyOrder: t.boolean({
+      args: { orderId: t.arg.id({ required: true }) },
+      extensions: { access: { ...access, audit: checkoutAudit.cancelled } },
+      resolve: async (_, args, ctx) => answered(ctx, 'cancelMyOrder', await (await checkoutOf(ctx)).cancelOwn(String(args.orderId), { agent: ctx.agent ?? null })),
+    }),
+    // A return asked for on shipped lines within the store's window, for the store to receive and refund (docs/api/AGENTS.md §5).
+    requestReturn: t.string({
+      args: { orderId: t.arg.id({ required: true }), lines: t.arg({ type: [ReturnLineInput], required: true }), reason: t.arg.string({ required: true }), note: t.arg.string() },
+      extensions: { access: { ...access, audit: returnRequestedAudit } },
+      resolve: async (_, args, ctx) => {
+        const input = { orderId: String(args.orderId), lines: args.lines.map((l) => ({ lineId: String(l.lineId), quantity: l.quantity })), reason: args.reason, note: args.note ?? null }
+        return answered(ctx, 'requestReturn', await (await checkoutOf(ctx)).requestReturn(input, { agent: ctx.agent ?? null })).number
+      },
     }),
   }))
 }

@@ -705,12 +705,133 @@ describe('Disconnecting', () => {
   })
 })
 
-describe('a payment link for an agent (docs/api/AGENTS.md §4)', () => {
+describe('a shopper cancelling their own card order (#2166)', () => {
   // 'Disconnecting' above leaves the store without Stripe.
   beforeAll(async () => {
     await db.sql`update payment_provider_account set status = 'live', external_account_id = 'acct_columbus' where store_id = ${stores.us} and provider = 'stripe'`
   })
 
+  const cancel = (orderId: string, token: string | null, host = live, session: string | null = null) => shop(`mutation { cancelMyOrder(orderId: "${orderId}") }`, token, host, session)
+  const stateOf = async (id: string) => (await db.sql<{ state: string; payment_state: string }[]>`select state, payment_state from "order" where id = ${id}`)[0]
+
+  it('closes the payment at the provider, then cancels and lets its stock go', async () => {
+    const token = await readyCart(1)
+    const before = await reserved()
+    const { placed } = await placeStripe(token)
+    expect(await reserved()).toBe((before ?? 0) + 1)
+    expect((await cancel(placed?.orderId ?? '', token)).data?.['cancelMyOrder']).toBe(true)
+    expect(cancelled).toContain(placed?.payment?.providerRef)
+    expect(await stateOf(placed?.orderId ?? '')).toEqual({ state: 'cancelled', payment_state: 'pending' })
+    expect(await reserved()).toBe(before)
+  })
+
+  it('never cancels an order whose payment went through before anyone told us', async () => {
+    const token = await readyCart(1)
+    const { placed } = await placeStripe(token)
+    const id = placed?.orderId ?? ''
+    const ref = placed?.payment?.providerRef ?? ''
+    outcomes.set(ref, { state: 'captured', amount: { amount: await totalOf(id), currency: 'USD' } })
+    expect((await cancel(id, token)).code).toBe('ALREADY_PAID')
+    expect(await stateOf(id)).toEqual({ state: 'placed', payment_state: 'paid' })
+    // Read back, not learnt from a refused close: Razorpay and PhonePe have no close to refuse.
+    expect(cancelled).not.toContain(ref)
+  })
+
+  it('leaves an order paid at another amount for the shop to look at', async () => {
+    const token = await readyCart(1)
+    const { placed } = await placeStripe(token)
+    const id = placed?.orderId ?? ''
+    outcomes.set(placed?.payment?.providerRef ?? '', { state: 'captured', amount: { amount: 1n, currency: 'USD' } })
+    expect((await cancel(id, token)).code).toBe('PAYMENT_MISMATCH')
+    expect(await stateOf(id)).toEqual({ state: 'placed', payment_state: 'pending' })
+  })
+
+  it('leaves the order alone while the payment is still going through, or the provider can’t be asked', async () => {
+    const token = await readyCart(1)
+    const id = (await placeStripe(token)).placed?.orderId ?? ''
+    try {
+      stillProcessing = true
+      expect((await cancel(id, token)).code).toBe('PAYMENT_PENDING')
+      unavailable = true
+      expect((await cancel(id, token)).code).toBe('PAYMENT_UNAVAILABLE')
+    } finally {
+      stillProcessing = false
+      unavailable = false
+    }
+    expect(await stateOf(id)).toEqual({ state: 'placed', payment_state: 'pending' })
+  })
+
+  const signedIn = async (email: string) => {
+    const [c] = await db.sql<{ id: string }[]>`insert into customer (store_id, email, email_verified_at, status) values (${stores.us}, ${email}, now(), 'active') returning id`
+    const session = crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
+    await db.sql`insert into customer_session (id_hash, store_id, customer_id, created_at, last_seen_at, expires_at) values (${await hashSessionId(session)}, ${stores.us}, ${c?.id ?? ''}, now(), now(), now() + interval '1 day')`
+    return { id: c?.id ?? '', session }
+  }
+  const ship = async (id: string, deliveredAt: Date | null = null) => {
+    await db.sql`
+      insert into fulfilment (order_part_id, order_id, store_id, kind, warehouse_id, courier_name, tracking_number, tracking_url, shipped_at, delivered_at, created_by)
+      select p.id, p.order_id, p.store_id, 'manual', w.id, 'UPS', 'X1', 'https://track.example/X1', ${deliveredAt ?? new Date()}, ${deliveredAt}, ${people.owner}
+      from order_part p join warehouse w on w.store_id = p.store_id and w.is_default where p.order_id = ${id}`
+    await db.sql`update order_line set fulfilled_quantity = quantity where order_id = ${id}`
+  }
+
+  it('refuses a shipped order before touching its payment, so it can still be paid', async () => {
+    const token = await readyCart(1)
+    const { placed } = await placeStripe(token)
+    await ship(placed?.orderId ?? '')
+    expect((await cancel(placed?.orderId ?? '', token)).code).toBe('NOT_PENDING')
+    expect(cancelled).not.toContain(placed?.payment?.providerRef)
+  })
+
+  it('takes a return from the signed-in customer whose order it is, in this store only, within the window from delivery', async () => {
+    const owner = await signedIn('return-owner@example.com')
+    const other = await signedIn('return-other@example.com')
+    const id = (await placeStripe(await readyCart(2))).placed?.orderId ?? ''
+    await db.sql`update "order" set customer_id = ${owner.id}, payment_state = 'paid', paid_at = now(), payment_due_by = null where id = ${id}`
+    await ship(id, new Date(Date.now() - 20 * 86_400_000))
+    const line = (await db.sql<{ id: string }[]>`select id from order_line where order_id = ${id}`)[0]?.id ?? ''
+    const ask = (session: string, host = live) => shop(`mutation { requestReturn(orderId: "${id}", lines: [{ lineId: "${line}", quantity: 1 }], reason: "damaged") }`, null, host, session)
+    try {
+      expect((await ask(other.session)).code).toBe('NOT_FOUND')
+      expect((await ask(owner.session, 'dayton.shop.example')).code).toBe('NOT_FOUND')
+      // Delivered 20 days ago: past a window of 14, inside one of 30.
+      await db.sql`update store set returns_accepted = true, return_window_days = 14 where id = ${stores.us}`
+      expect((await ask(owner.session)).code).toBe('RETURNS_CLOSED')
+      await db.sql`update store set return_window_days = 30 where id = ${stores.us}`
+      // No location to send it back to: said as the shop's to sort out, never as an unfinished checkout.
+      const homes = await db.sql<{ id: string }[]>`update warehouse set is_default = false where store_id = ${stores.us} and is_default returning id`
+      try {
+        expect((await ask(owner.session)).code).toBe('RETURNS_CLOSED')
+      } finally {
+        for (const home of homes) await db.sql`update warehouse set is_default = true where id = ${home.id}`
+      }
+      expect(await db.sql`select 1 from "return" where order_id = ${id}`).toHaveLength(0)
+      expect((await ask(owner.session)).code).toBeUndefined()
+      expect(await db.sql`select created_by from "return" where order_id = ${id}`).toEqual([{ created_by: owner.id }])
+      expect(await db.sql`select actor_kind, actor_id from activity_log where action = 'order.return_requested' and target_id = ${id}`).toEqual([{ actor_kind: 'customer', actor_id: owner.id }])
+    } finally {
+      await db.sql`update store set returns_accepted = null, return_window_days = null where id = ${stores.us}`
+    }
+  })
+
+  it('finds no order for another guest, another customer or another store', async () => {
+    const token = await readyCart(1)
+    const id = (await placeStripe(token)).placed?.orderId ?? ''
+    expect((await cancel(id, null)).code).toBe('NOT_FOUND')
+    expect((await cancel(id, await readyCart(1))).code).toBe('NOT_FOUND')
+    expect((await cancel(id, token, 'dayton.shop.example')).code).toBe('NOT_FOUND')
+
+    const owner = await signedIn('cancel-owner@example.com')
+    const other = await signedIn('cancel-other@example.com')
+    await db.sql`update "order" set customer_id = ${owner.id} where id = ${id}`
+    expect((await cancel(id, null, live, other.session)).code).toBe('NOT_FOUND')
+    expect(await stateOf(id)).toEqual({ state: 'placed', payment_state: 'pending' })
+    expect((await cancel(id, null, live, owner.session)).data?.['cancelMyOrder']).toBe(true)
+    expect((await db.sql`select actor_kind from activity_log where action = 'order.cancelled' and target_id = ${id}`)[0]).toEqual({ actor_kind: 'customer' })
+  })
+})
+
+describe('a payment link for an agent (docs/api/AGENTS.md §4)', () => {
   const placeLink = async (token: string) => {
     const placed = await shop('mutation { placeOrder(provider: "stripe", paymentLink: true) { orderId payBy payment { providerRef paymentUrl clientSecret } } }', token)
     return { code: placed.code, placed: placed.data?.['placeOrder'] as { orderId: string; payBy: string; payment: { providerRef: string; paymentUrl: string; clientSecret: string | null } } | undefined }
@@ -769,6 +890,7 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     const named = (n: string) => listed.find((t) => t.name === n)?.annotations
     expect(named('search_products')).toMatchObject({ readOnlyHint: true, destructiveHint: false })
     expect(named('create_checkout')).toMatchObject({ readOnlyHint: false, destructiveHint: false })
+    expect(named('cancel_order')).toMatchObject({ readOnlyHint: false, destructiveHint: true })
     // The customer's own orders only on the signed-in endpoint.
     expect(listed.map((t) => t.name)).not.toContain('list_my_orders')
   })
@@ -793,6 +915,36 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect((await tool('get_order_status', { order_id: orderId, cart_token: cartToken }))?.structuredContent).toMatchObject({ state: 'placed', payment_state: 'pending' })
     // Another caller without the token sees nothing of it.
     expect((await tool('get_order_status', { order_id: orderId }))?.isError).toBe(true)
+    expect((await tool('cancel_order', { order_id: orderId, cart_token: cartToken }))?.structuredContent).toEqual({ order_id: orderId, cancelled: true })
+    expect((await db.sql`select actor_kind, actor_label, api from activity_log where action = 'order.cancelled' and target_id = ${orderId}`)[0]).toEqual({ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' })
+  })
+
+  it('asks the shop for a return of shipped items as the agent, with the guest’s cart token only', async () => {
+    const token = await readyCart(1)
+    const id = (await placeStripe(token)).placed?.orderId ?? ''
+    await db.sql`update "order" set payment_state = 'paid', paid_at = now(), payment_due_by = null where id = ${id}`
+    const line = ((await tool('get_order_status', { order_id: id, cart_token: token }))?.structuredContent?.['lines'] as { id: string }[])[0]?.id ?? ''
+    const ask = (args: Record<string, unknown> = {}) => tool('request_return', { order_id: id, cart_token: token, lines: [{ line_id: line, quantity: 1 }], reason: 'damaged', ...args })
+    const accepts = (value: boolean | null) => db.sql`update store set returns_accepted = ${value} where id = ${stores.us}`
+    await accepts(true)
+    expect((await ask().finally(() => accepts(null)))?.structuredContent?.['error']).toBe('NOT_SHIPPED')
+    await db.sql`
+      insert into fulfilment (order_part_id, order_id, store_id, kind, warehouse_id, courier_name, tracking_number, tracking_url, shipped_at, created_by)
+      select p.id, p.order_id, p.store_id, 'manual', w.id, 'UPS', 'X1', 'https://track.example/X1', now(), ${people.owner}
+      from order_part p join warehouse w on w.store_id = p.store_id and w.is_default where p.order_id = ${id}`
+    await db.sql`update order_line set fulfilled_quantity = quantity where order_id = ${id}`
+    expect((await ask({ reason: 'bored' }))?.structuredContent?.['error']).toBe('INVALID_INPUT')
+    expect((await tool('request_return', { order_id: id, lines: [{ line_id: line, quantity: 1 }], reason: 'damaged' }))?.structuredContent?.['error']).toBe('NOT_FOUND')
+    // A store that hasn't said it takes returns takes none; one that sets no number of days has no limit.
+    expect((await ask())?.structuredContent?.['error']).toBe('RETURNS_CLOSED')
+    await db.sql`update fulfilment set shipped_at = now() - interval '400 days' where order_id = ${id}`
+    await accepts(true)
+    const asked = await ask().finally(() => accepts(null))
+    expect(asked?.isError).toBe(false)
+    expect((await db.sql`select number, state, reason from "return" where order_id = ${id}`)[0]).toEqual({ number: asked?.structuredContent?.['return_number'], state: 'requested', reason: 'damaged' })
+    expect((await db.sql`select actor_kind, actor_label, api from activity_log where action = 'order.return_requested' and target_id = ${id}`)[0]).toEqual({ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' })
+    // A shipped order is the shop's to cancel.
+    expect((await tool('cancel_order', { order_id: id, cart_token: token }))?.isError).toBe(true)
   })
 
   it('never places an order for something age-restricted, whatever the agent says', async () => {
