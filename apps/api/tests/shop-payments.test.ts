@@ -610,8 +610,13 @@ describe('a payment link for an agent (docs/api/AGENTS.md §4)', () => {
     expect(placed?.payment).toEqual({ providerRef: 'cs_test_link1', paymentUrl: 'https://checkout.stripe.com/c/pay/cs_test_link1', clientSecret: null })
     const id = placed?.orderId ?? ''
     expect(linked[0]).toMatchObject({ orderId: id, title: expect.any(String), returnUrl: `https://${live}/order/${id}/` })
-    // A card order is due in a day, longer than Stripe keeps a page open, so the page closes at its 23 hours.
-    expect(Math.round(((linked[0]?.expiresAt.getTime() ?? 0) - Date.now()) / 3_600_000)).toBe(23)
+    // Due in 23 hours, not a card's day: the page Stripe closes within 24 stays open past what the customer is told.
+    const payBy = Date.parse(placed?.payBy ?? '')
+    expect(Math.round((payBy - Date.now()) / 3_600_000)).toBe(23)
+    const outlives = (linked[0]?.expiresAt.getTime() ?? 0) - payBy
+    expect(outlives).toBeGreaterThan(0)
+    expect(outlives).toBeLessThanOrEqual(60_000)
+    expect((await db.sql<{ due: Date }[]>`select payment_due_by as due from "order" where id = ${id}`)[0]?.due.getTime()).toBe(payBy)
     expect((await db.sql`select state, payment_state, stock_reserved, source, agent from "order" where id = ${id}`)[0]).toEqual({ state: 'placed', payment_state: 'pending', stock_reserved: false, source: 'agent', agent: 'Other agent' })
     expect((await db.sql`select actor_kind, actor_label, api from activity_log where action = 'order.placed' and target_id = ${id}`)[0]).toEqual({ actor_kind: 'agent', actor_label: 'Other agent', api: 'mcp' })
     outcomes.set('cs_test_link1', { state: 'captured', amount: { amount: await totalOf(id), currency: 'USD' } })

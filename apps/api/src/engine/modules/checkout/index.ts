@@ -71,8 +71,8 @@ const giftCardOption = { provider: giftCardMethod, kind: 'other', instructions: 
 
 /** The most orders one page of the shopper's order history holds (ui/store/FIRST-RELEASE, Shop API). */
 export const maxOrderHistoryPage = 50
-/** Stripe closes a Checkout Session within 24 hours: a link outlives its order by a minute only where that fits (docs/api/AGENTS.md §4). */
-const linkMaxMs = 23 * 3_600_000
+/** How long an order placed for a link waits: Stripe keeps a page open for 24 hours at most, and the link outlives the order (docs/api/AGENTS.md §4). */
+const linkPaymentMs = Math.min(cardPaymentMs, 23 * 3_600_000)
 
 export const checkoutAudit = { placed: 'order.placed', retried: 'order.payment_retried', markedPaid: 'order.marked_paid', cancelled: 'order.cancelled' } as const
 
@@ -222,7 +222,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
     try {
       const request = { attemptId, orderId, amount, customer, returnUrl: deps.returnUrl(orderId) }
       // A link outlives the order's due time by a minute, so the sweep closes it at the provider before letting the order go.
-      const linked = asLink && gateway.link ? await gateway.link(account, { ...request, title: deps.paymentTitle, expiresAt: new Date(now().getTime() + Math.min(cardPaymentMs + 60_000, linkMaxMs)) }) : null
+      const linked = asLink && gateway.link ? await gateway.link(account, { ...request, title: deps.paymentTitle, expiresAt: new Date(now().getTime() + linkPaymentMs + 60_000) }) : null
       const started: PaymentStart = linked
         ? { providerRef: linked.providerRef, publicKey: null, accountId: null, clientSecret: null, sessionId: null, redirectUrl: null, paymentUrl: linked.url }
         : await gateway.start(account, { ...request, ...(app ? { app: appOf(app, orderId) } : {}) })
@@ -329,7 +329,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
         const modes = new Map([...versions.values()].map((v) => [v.seller_id ?? 'store', v.shipping_mode]))
         const number = await takeOrderNumber(tx, storeId)
         const at = now()
-        const dueIn = option.provider === 'bank_transfer' ? transferDaysMs : card ? cardPaymentMs : null
+        const dueIn = option.provider === 'bank_transfer' ? transferDaysMs : card ? (options.link ? linkPaymentMs : cardPaymentMs) : null
         const payBy = dueIn === null || covered ? null : new Date(at.getTime() + dueIn)
         await writeSnapshot(tx, storeId, {
           orderId: cart.id,
