@@ -20,6 +20,7 @@ import { resolveAgentBearer } from '#apis/mcp/oauth'
 import { handleStripeConnectCallback } from '#hooks/stripeConnect'
 import { signPayload, type StripeApi } from '#integrations/stripe/index'
 import { activityLog } from '#saas/activity/index'
+import { prepareEmail } from '#saas/email/compose'
 import { createTestDatabase, type TestDatabase } from './support/database'
 import { seedTenants, type Tenants } from './support/fixtures'
 
@@ -755,6 +756,54 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     await withSystemScope(db.sql, async (tx) => insertAgentToken(tx, { tokenHash: await hashSessionId(expired), clientId: client.id, storeId: stores.us, customerId: customer?.id ?? '', expiresAt: new Date(Date.now() - 1_000) }))
     expect(await resolveAgentBearer(db.sql, stores.us, new Request(`https://${live}/mcp/account`, { headers: { authorization: `Bearer ${expired}` } }), new Date())).toBeNull()
     expect((await mcp('tools/list', {}, { path: '/mcp/account', bearer: expired })).status).toBe(401)
+  })
+
+  it('signs the customer in on the authorize page, binding the code to its client, address and PKCE challenge', async () => {
+    const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/authorize`), live, 'shop.example')
+    if (found.kind !== 'found') throw new Error('no store')
+    const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.11', userAgent: null }, couriers: null, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
+    const client = await withSystemScope(db.sql, (tx) => insertAgentClient(tx, stores.us, 'Claude', ['https://agent.example/cb']))
+    const verifier = 'q'.repeat(43)
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+    const params = { response_type: 'code', client_id: client.id, redirect_uri: 'https://agent.example/cb', code_challenge: challenge, code_challenge_method: 'S256', state: 's1' }
+    const authorize = (fields: Record<string, string>) =>
+      handleAgentRequest(new Request(`https://${live}/oauth/authorize`, { method: 'POST', body: new URLSearchParams(fields) }), new URL(`https://${live}/oauth/authorize`), context, { allowAgentCall: async () => true })
+    const grants = async () => Number((await db.sql<{ n: number }[]>`select count(*)::int as n from agent_grant where client_id = ${client.id}`)[0]?.n)
+
+    // An address the client never registered is never redirected to.
+    const elsewhere = await authorize({ ...params, redirect_uri: 'https://evil.example/cb', step: 'start' })
+    expect(elsewhere.status).toBe(400)
+    expect(elsewhere.headers.get('location')).toBeNull()
+    expect((await authorize({ ...params, step: 'start' })).status).toBe(200)
+
+    const to = 'oauth-buyer@example.com'
+    expect((await authorize({ ...params, step: 'send', to })).status).toBe(200)
+    const [mail] = await db.sql<{ payload: unknown; partner_id: string }[]>`select payload, partner_id from outbox where kind = 'email' and payload->>'template' = 'shopper-code' order by created_at desc limit 1`
+    const prepared = await withSystemScope(db.sql, (tx) => prepareEmail(tx, { payload: mail?.payload, partnerId: mail?.partner_id ?? null }, { adminHost: 'a', platformHost: 'p', shopDomain: { domain: 'shop.example', suffix: '' } }, new Date()))
+    if (!prepared.send) throw new Error('no email')
+    const code = /\b(\d{6})\b/.exec(prepared.content.paragraphs.join(' '))?.[1] ?? ''
+
+    // A wrong code issues nothing and goes nowhere.
+    const wrong = await authorize({ ...params, step: 'verify', to, code: code === '000000' ? '111111' : '000000' })
+    expect(wrong.status).toBe(400)
+    expect(wrong.headers.get('location')).toBeNull()
+    expect(await grants()).toBe(0)
+
+    const allowed = await authorize({ ...params, step: 'verify', to, code })
+    expect(allowed.status).toBe(302)
+    const back = new URL(allowed.headers.get('location') ?? '')
+    expect(`${back.origin}${back.pathname}`).toBe('https://agent.example/cb')
+    expect(back.searchParams.get('state')).toBe('s1')
+    expect(back.searchParams.get('iss')).toBe(`https://${live}`)
+    const [grant] = await db.sql<{ client_id: string; code_challenge: string; redirect_uri: string; store_id: string; email: string }[]>`
+      select g.client_id, g.code_challenge, g.redirect_uri, g.store_id, c.email from agent_grant g join customer c on c.id = g.customer_id where g.client_id = ${client.id}`
+    expect(grant).toEqual({ client_id: client.id, code_challenge: challenge, redirect_uri: 'https://agent.example/cb', store_id: stores.us, email: to })
+
+    // The code goes only to its own client, at its own address, with the verifier of its challenge.
+    const exchange = (fields: Record<string, string>) => handleAgentRequest(new Request(`https://${live}/oauth/token`, { method: 'POST', body: new URLSearchParams(fields) }), new URL(`https://${live}/oauth/token`), context, { allowAgentCall: async () => true })
+    const form = { grant_type: 'authorization_code', code: back.searchParams.get('code') ?? '', redirect_uri: 'https://agent.example/cb', client_id: client.id, code_verifier: verifier }
+    const other = await withSystemScope(db.sql, (tx) => insertAgentClient(tx, stores.us, 'Other', ['https://agent.example/cb']))
+    expect((await exchange({ ...form, client_id: other.id })).status).toBe(400)
   })
 
   it('keeps OAuth under the agent budget, and clears clients a day old that hold no code or token', async () => {

@@ -1,6 +1,10 @@
 import type { PageWindow } from '#core/paging'
 import { pgArray, type ScopedSql } from './index'
 
+/** Why a return is asked for, as migration 0072 checks it: the store's Start return and a shopper's request take the same list. */
+export const returnReasons = ['doesnt_fit', 'changed_mind', 'damaged', 'wrong_item', 'not_as_described'] as const
+export type ReturnReason = (typeof returnReasons)[number]
+
 // Returns, refunds and the supplier ledger (migration 0072; DATA-MODEL §7.6), written in system scope: the engine names
 // the store and the caller's owner from its context and holds every line to them, and the database caps each line's refund.
 
