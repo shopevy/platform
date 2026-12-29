@@ -76,6 +76,8 @@ const stripe: PaymentGateway = {
   cancel: async (_, ref) => {
     // Stripe won't cancel an intent still processing (a bank debit): refused, and it stays pending.
     if (stillProcessing) throw new PaymentRefused('payment_intent_unexpected_state')
+    // Nor close a page that has already expired.
+    if (outcomes.get(ref)?.state === 'failed') throw new PaymentRefused('session_expired')
     if (paidBeforeCancel) {
       outcomes.set(ref, paidBeforeCancel)
       throw new PaymentRefused('payment_intent_unexpected_state')
@@ -662,6 +664,38 @@ describe('a payment still going through', () => {
     const token = await readyCart(1)
     const id = (await placeStripe(token)).placed?.orderId ?? ''
     expect((await shop(`mutation { payOrder(orderId: "${id}") { providerRef } }`, token, preview)).code).toBe('MODE_MISMATCH')
+  })
+})
+
+describe('a payment page that expired unpaid, which its provider refuses to close (#2175)', () => {
+  const placeExpired = async () => {
+    const token = await readyCart(1)
+    const { placed } = await placeStripe(token)
+    outcomes.set(placed?.payment?.providerRef ?? '', { state: 'failed' })
+    return { token, id: placed?.orderId ?? '' }
+  }
+  const orderOf = async (id: string) => (await db.sql`select state, cancel_reason, stock_reserved from "order" where id = ${id}`)[0]
+
+  it('is let go by the sweep, its stock with it', async () => {
+    const due = new Date(Date.now() + 35 * 60_000)
+    // Earlier orders first, so only this one's stock moves below.
+    await releaseUnpaidOrders(settleDeps(due), due)
+    const before = await reserved()
+    const { id } = await placeExpired()
+    expect(await reserved()).toBe((before ?? 0) + 1)
+    await releaseUnpaidOrders(settleDeps(due), due)
+    expect(await orderOf(id)).toEqual({ state: 'cancelled', cancel_reason: 'unpaid', stock_reserved: false })
+    expect(await reserved()).toBe(before)
+  })
+
+  it('lets its shopper cancel, or pay again', async () => {
+    const before = await reserved()
+    const gone = await placeExpired()
+    expect((await shop(`mutation { cancelMyOrder(orderId: "${gone.id}") }`, gone.token)).data?.['cancelMyOrder']).toBe(true)
+    expect(await orderOf(gone.id)).toEqual({ state: 'cancelled', cancel_reason: 'shopper', stock_reserved: false })
+    expect(await reserved()).toBe(before)
+    const again = await placeExpired()
+    expect((await shop(`mutation { payOrder(orderId: "${again.id}") { providerRef } }`, again.token)).data?.['payOrder']).toEqual({ providerRef: `pi_test${started.length}` })
   })
 })
 

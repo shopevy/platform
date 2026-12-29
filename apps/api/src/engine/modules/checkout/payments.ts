@@ -151,7 +151,8 @@ export const settlePayment = async (deps: SettleDeps, payment: Pick<PaymentToSet
 
 /**
  * Closes the order's latest attempt at its provider before anything replaces or cancels it: `open` when the provider
- * won't (a payment still processing), `paid` when it was paid meanwhile, `closed` otherwise or where it can't close one.
+ * won't (a payment still processing), `paid` when it was paid meanwhile, `closed` otherwise, where it can't close one, or
+ * where it refuses because the attempt has expired (docs/api/AGENTS.md §4).
  */
 export const closeLatestAttempt = async (deps: SettleDeps, storeId: string, orderId: string): Promise<'closed' | 'paid' | 'open'> => {
   const latest = await withSystemScope(deps.sql, (tx) => selectLatestPayment(tx, storeId, orderId))
@@ -168,6 +169,7 @@ export const closeLatestAttempt = async (deps: SettleDeps, storeId: string, orde
   } catch (error) {
     if (!(error instanceof PaymentRefused)) throw error
     const settled = await settlePayment(deps, latest)
+    if (settled === 'failed') return 'closed'
     return settled === 'paid' || settled === 'already' ? 'paid' : 'open'
   }
 }
