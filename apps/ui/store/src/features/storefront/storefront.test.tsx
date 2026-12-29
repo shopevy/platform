@@ -10,6 +10,7 @@ import type { StorefrontBrand, StorefrontDomains, StorefrontMeters, StorefrontOv
 import { setBrand } from '../../brand/current'
 import { historyPageSize } from '../../api/storefront'
 import { fill, formatTime, messages } from '../../messages'
+import { exampleDomain } from './domainView'
 import { frameTimeoutMs, LiveFrame } from './LiveFrame'
 import { storefrontTabs, storefrontViews } from './storefrontAccess'
 import { storefrontSearch } from './storefrontSearch'
@@ -970,12 +971,28 @@ describe('site settings › brand', () => {
 })
 
 describe('site settings › domains', () => {
+  it.each([
+    ['store-dev.shopevy.com', 'www-dev.yourshop.com'],
+    ['kshitijshop-dev.gauravkunal.com', 'www-dev.yourshop.com'],
+    ['mystore.shopevy.com', 'www.yourshop.com'],
+    ['12-offers-store.shopevy.com', 'www.yourshop.com'],
+    ['localhost', 'www.yourshop.com'],
+  ])('on %s suggests %s', async (portalHost, example) => {
+    vi.spyOn(window.location, 'hostname', 'get').mockReturnValue(portalHost)
+    expect(exampleDomain(portalHost)).toBe(example)
+    await show({ tab: 'settings' })
+    const domains = card(d.title)
+    expect((domains.getByLabelText(d.connectLabel) as HTMLInputElement).placeholder).toBe(example)
+    fireEvent.click(domains.getByRole('button', { name: d.connect }))
+    expect(domains.getByRole('alert').textContent).toBe(fill(d.hostMissing, { example }))
+  })
+
   it('connects a domain, and shows the refusal in its own card only', async () => {
     api.connectDomain.mockRejectedValueOnce(new ApiError('APEX_NOT_AVAILABLE', 'Use a subdomain.', { suggested: 'www.kesari.in' }))
     await show({ tab: 'settings' })
     const domains = card(d.title)
     fireEvent.click(domains.getByRole('button', { name: d.connect }))
-    expect(domains.getByRole('alert').textContent).toBe(d.hostMissing)
+    expect(domains.getByRole('alert').textContent).toBe(fill(d.hostMissing, { example: 'www.yourshop.com' }))
     fireEvent.change(domains.getByLabelText(d.connectLabel), { target: { value: 'kesari.in' } })
     fireEvent.click(domains.getByRole('button', { name: d.connect }))
     await settle()

@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { StorefrontDomain, StorefrontDomains } from '../../api/storefront'
 import { fill, formatTime, messages } from '../../messages'
-import { canCancel, canMakePrimary, domainNote, domainPill, domainRefusal, inProgress, needsRecords, recordsTitle, recordsZoneNote } from './domainView'
+import { canCancel, canMakePrimary, domainNote, domainPill, domainRefusal, exampleDomain, inProgress, needsRecords, recordsTitle, recordsZoneNote } from './domainView'
 import type { StorefrontApi } from './storefrontApi'
 
 const words = messages.storefront.domains
@@ -24,6 +24,7 @@ export interface DomainsCardProps {
 /** Site settings › Domains (PortalStorefront, SAAS §8 "The merchant's side"): the free address, the store's own, and connecting one. */
 export const DomainsCard = ({ domains, onDomains, canEdit, canUpgrade, api, onToast }: DomainsCardProps) => {
   const id = useId()
+  const example = exampleDomain(window.location.hostname)
   const [host, setHost] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -68,7 +69,7 @@ export const DomainsCard = ({ domains, onDomains, canEdit, canUpgrade, api, onTo
   }
 
   const connect = () => {
-    if (host.trim() === '') return setProblem(words.hostMissing)
+    if (host.trim() === '') return setProblem(fill(words.hostMissing, { example }))
     void act('connect', async () => {
       await api.connectDomain(host.trim())
       setHost('')
@@ -129,7 +130,7 @@ export const DomainsCard = ({ domains, onDomains, canEdit, canUpgrade, api, onTo
           {domains.customDomainAllowed ? (
             <>
               <span className="df-sf-connect-row">
-                <input id={`${id}-host`} value={host} placeholder={words.placeholder} autoComplete="off" spellCheck={false} inputMode="url" onChange={(e) => setHost(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && connect()} />
+                <input id={`${id}-host`} value={host} placeholder={example} autoComplete="off" spellCheck={false} inputMode="url" onChange={(e) => setHost(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && connect()} />
                 <button type="button" className="df-button" disabled={busy !== null} onClick={connect}>
                   {busy === 'connect' ? words.connecting : words.connect}
                 </button>
