@@ -53,6 +53,7 @@ const cartFields = `currency readyToPay problems email phone lines { id versionI
   codes { code state } subtotal { amount currency } discount { amount currency } shipping { amount currency } tax { amount { amount currency } } total { amount currency }
   shippingOption shippingOptions { id amount { amount currency } minDays maxDays }`
 
+// UCP takes minor units as JSON integers. Exact: no amount passes `maxAmount`, 10^15, and a double holds integers to 2^53.
 const minor = (m: Money) => (m?.amount ? Number(m.amount) : 0)
 
 /** The cart as a UCP checkout: amounts in minor units, totals by type, what is still missing as messages. */

@@ -93,7 +93,8 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 - **Revoking** (decided 2026-12-29, Kshitij): a token lasts 30 days unless it is ended first.
   - `/oauth/revoke` (RFC 7009) ends the token an assistant sends, as when its customer disconnects it. It answers 200 for any token, and a live one is logged as `customer.agent_disconnected`.
   - Turning agents off in Settings ends every token of the store and drops codes not yet exchanged, for good: turned on again, each customer connects again.
-  - It relies on the assistant asking: a list of connected assistants in the shopper's own account is not built.
+  - A new password ends every assistant connected to that customer with their sessions, and an account no longer active stops theirs.
+  - Otherwise it relies on the assistant asking: a list of connected assistants in the shopper's own account is not built.
 - **Clean-up:** the daily cron clears expired codes and tokens, and clients a day old that hold neither.
 
 **Shop API additions** (also usable directly):

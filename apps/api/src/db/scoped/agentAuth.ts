@@ -57,7 +57,7 @@ export const selectAgentToken = async (tx: ScopedSql, storeId: string, tokenHash
   (
     await tx<{ customer_id: string; client_name: string }[]>`
       select t.customer_id, c.client_name from agent_token t join agent_client c on c.id = t.client_id
-      join customer u on u.id = t.customer_id and u.store_id = t.store_id
+      join customer u on u.id = t.customer_id and u.store_id = t.store_id and u.status = 'active'
       where t.token_hash = ${tokenHash} and t.store_id = ${storeId} and t.revoked_at is null and t.expires_at > ${now}
     `
   )[0] ?? null

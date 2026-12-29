@@ -10,6 +10,7 @@ import { createUserSession, storeCookieName } from '#auth/storeSession'
 import { PaymentRefused, PaymentUnavailable, type OAuthConnect, type PaymentGateway, type PaymentOutcome, type PaymentRequest } from '#core/payments'
 import type { TenantContext } from '#core/tenancy'
 import { withScope, withSystemScope } from '#db/scoped/index'
+import { endShopperSessions } from '#db/scoped/shopper'
 import { applyOutcome, releaseUnpaidOrders, settleOrder, type PaymentWiring, type SettleDeps } from '#engine/modules/checkout/index'
 import { handleStripeHook } from '#hooks/stripe'
 import { handleAgentRequest } from '#apis/mcp/server'
@@ -817,6 +818,14 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect(await revoke({ token: gone, client_id: client.id })).toBe(200)
     expect(await works(gone)).toBe(false)
     expect(await works(kept)).toBe(true)
+    // Nor does a token outlive the account it reads, or a new password, which ends every session (ACCESS §2).
+    await db.sql`update customer set status = 'unverified' where id = ${customer?.id ?? ''}`
+    expect(await works(kept)).toBe(false)
+    await db.sql`update customer set status = 'active' where id = ${customer?.id ?? ''}`
+    await withSystemScope(db.sql, (tx) => endShopperSessions(tx, customer?.id ?? '', stores.other, new Date()))
+    expect(await works(kept)).toBe(true)
+    await withSystemScope(db.sql, (tx) => endShopperSessions(tx, customer?.id ?? '', stores.us, new Date()))
+    expect(await works(kept)).toBe(false)
     // Asked twice, it is logged once.
     expect(await revoke({ token: gone })).toBe(200)
     expect(await db.sql`select actor_kind, actor_label, api from activity_log where action = 'customer.agent_disconnected' and target_id = ${customer?.id ?? ''}`).toEqual([{ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' }])
