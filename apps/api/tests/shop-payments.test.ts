@@ -10,6 +10,7 @@ import { createUserSession, storeCookieName } from '#auth/storeSession'
 import { PaymentRefused, PaymentUnavailable, type OAuthConnect, type PaymentGateway, type PaymentOutcome, type PaymentRequest } from '#core/payments'
 import type { TenantContext } from '#core/tenancy'
 import { withScope, withSystemScope } from '#db/scoped/index'
+import { endShopperSessions } from '#db/scoped/shopper'
 import { applyOutcome, releaseUnpaidOrders, settleOrder, type PaymentWiring, type SettleDeps } from '#engine/modules/checkout/index'
 import { handleStripeHook } from '#hooks/stripe'
 import { handleAgentRequest } from '#apis/mcp/server'
@@ -48,6 +49,8 @@ let refused = false
 let paidBeforeCancel: PaymentOutcome | null = null
 const cancelled: string[] = []
 let stillProcessing = false
+// What happens elsewhere while the payment is being started, after the cart was priced and before the order is written.
+let whileStarting: (() => Promise<unknown>) | null = null
 const linked: (PaymentRequest & { title: string; expiresAt: Date })[] = []
 const stripe: PaymentGateway = {
   available: () => true,
@@ -60,6 +63,7 @@ const stripe: PaymentGateway = {
   start: async (account, request) => {
     started.push(request)
     const ref = `pi_test${started.length}`
+    await whileStarting?.()
     outcomes.set(ref, { state: 'pending' })
     return { providerRef: ref, publicKey: account.mode === 'test' ? 'pk_test_platform' : 'pk_live_platform', accountId: account.externalAccountId, clientSecret: `${ref}_secret_x`, sessionId: null, redirectUrl: null, ...(request.app?.shopperId ? { customerId: 'cus_app', ephemeralKeySecret: 'ek_test_x' } : {}) }
   },
@@ -357,6 +361,28 @@ describe('Paying by card', () => {
     expect(await updates(id)).toEqual([])
     // A test order on the preview makes no customer (#312).
     expect(await db.sql`select 1 from customer where email = 'preview@example.com'`).toHaveLength(0)
+  })
+
+  it('places an order through an edit to something else, and refuses one whose own price changed', async () => {
+    const version = async () => (await db.sql<{ v: string }[]>`select catalog_version::text as v from storefront where store_id = ${stores.us}`)[0]?.v
+    try {
+      const before = await version()
+      whileStarting = () => db.sql`insert into product (store_id, name, slug, visibility) values (${stores.us}, 'Plate', 'plate', 'visible')`
+      const through = await placeStripe(await readyCart(1))
+      expect(await version()).not.toBe(before)
+      expect(through.code).toBeUndefined()
+      expect(await totalOf(through.placed?.orderId ?? '')).toBe(started.at(-1)?.amount.amount)
+
+      const token = await readyCart(1)
+      whileStarting = () => db.sql`update version_price set amount = 2100 where version_id = ${mug}`
+      expect((await placeStripe(token)).code).toBe('CART_CHANGED')
+      // Nothing was placed: the cart is still there, at the new price.
+      expect((await shop('{ cart { lines { unitPrice { amount } } } }', token)).data?.['cart']).toEqual({ lines: [{ unitPrice: { amount: '2100' } }] })
+    } finally {
+      whileStarting = null
+      await db.sql`update version_price set amount = 2000 where version_id = ${mug}`
+      await db.sql`update product set deleted_at = now() where store_id = ${stores.us} and slug = 'plate'`
+    }
   })
 
   it('holds stock that sold out meanwhile, since the money is taken, and says so for the merchant', async () => {
@@ -827,6 +853,18 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect((await tool('cancel_order', { order_id: id, cart_token: token }))?.isError).toBe(true)
   })
 
+  it('never places an order for something age-restricted, whatever the agent says', async () => {
+    const [p] = await db.sql<{ id: string }[]>`select product_id as id from product_version where id = ${mug}`
+    await db.sql`insert into product_flag (product_id, store_id, age_restricted, hazardous) values (${p?.id ?? ''}, ${stores.us}, true, false)`
+    try {
+      const refusal = await tool('create_checkout', { cart_token: await readyCart(1), age_confirmed: true })
+      expect(refusal?.structuredContent?.['error']).toBe('AGE_CONFIRMATION_REQUIRED')
+      expect(String(refusal?.structuredContent?.['next'])).toContain('website')
+    } finally {
+      await db.sql`delete from product_flag where product_id = ${p?.id ?? ''}`
+    }
+  })
+
   it('filters by price in the shop’s currency as decimal strings, never through a float', async () => {
     const ids = async (args: Record<string, unknown>) => ((await tool('search_products', { query: 'mug', ...args }))?.structuredContent?.['products'] as { product_id: string }[] | undefined)?.length
     expect(await ids({ min_price: '20.00', max_price: '20' })).toBe(1)
@@ -935,6 +973,14 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect(await revoke({ token: gone, client_id: client.id })).toBe(200)
     expect(await works(gone)).toBe(false)
     expect(await works(kept)).toBe(true)
+    // Nor does a token outlive the account it reads, or a new password, which ends every session (ACCESS §2).
+    await db.sql`update customer set status = 'unverified' where id = ${customer?.id ?? ''}`
+    expect(await works(kept)).toBe(false)
+    await db.sql`update customer set status = 'active' where id = ${customer?.id ?? ''}`
+    await withSystemScope(db.sql, (tx) => endShopperSessions(tx, customer?.id ?? '', stores.other, new Date()))
+    expect(await works(kept)).toBe(true)
+    await withSystemScope(db.sql, (tx) => endShopperSessions(tx, customer?.id ?? '', stores.us, new Date()))
+    expect(await works(kept)).toBe(false)
     // Asked twice, it is logged once.
     expect(await revoke({ token: gone })).toBe(200)
     expect(await db.sql`select actor_kind, actor_label, api from activity_log where action = 'customer.agent_disconnected' and target_id = ${customer?.id ?? ''}`).toEqual([{ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' }])
@@ -961,6 +1007,11 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect(start.status).toBe(200)
     const shown = await start.text()
     expect(shown).toContain('An app calling itself “Claude”')
+    // Nor does taking the store's own name, or markup, make it read as the store.
+    const posing = await withSystemScope(db.sql, (tx) => insertAgentClient(tx, stores.us, '<b>Columbus</b>', ['https://agent.example/cb']))
+    const posed = await (await authorize({ ...params, client_id: posing.id, step: 'start' })).text()
+    expect(posed).toContain('An app calling itself “&#60;b&#62;Columbus&#60;/b&#62;”')
+    expect(posed).not.toContain('<b>Columbus')
     expect(shown).toContain('<strong>agent.example</strong>')
 
     const to = 'oauth-buyer@example.com'
@@ -1019,9 +1070,13 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     // One address runs out at 30 an hour, and leaves every other one able to register; the address itself is never kept.
     const [mine] = await db.sql<{ registered_from: string }[]>`select registered_from from agent_client where id = ${clientId}`
     expect(mine?.registered_from).toMatch(/^[0-9a-f]{64}$/)
+    // Where an earlier client came from is forgotten once its hour has passed.
+    const [earlier] = await db.sql<{ id: string }[]>`insert into agent_client (store_id, client_name, redirect_uris, registered_from, created_at) values (${stores.us}, 'Flood', '{https://agent.example/cb}', ${mine?.registered_from ?? null}, now() - interval '61 minutes') returning id`
+    expect((await register(true)).status).toBe(201)
+    expect(await db.sql`select registered_from from agent_client where id = ${earlier?.id ?? ''}`).toEqual([{ registered_from: null }])
     const flood = (n: number, from: string | null) => db.sql`insert into agent_client (store_id, client_name, redirect_uris, registered_from) select ${stores.us}, 'Flood', '{https://agent.example/cb}', ${from} from generate_series(1, ${n}::int)`
     try {
-      await flood(29, mine?.registered_from ?? null)
+      await flood(28, mine?.registered_from ?? null)
       expect((await register(true)).status).toBe(429)
       context.facts = { ...context.facts, ip: '203.0.113.10' }
       expect((await register(true)).status).toBe(201)

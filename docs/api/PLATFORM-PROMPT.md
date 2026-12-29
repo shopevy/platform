@@ -409,8 +409,9 @@ Design each module's responsibilities, tables, public API, events and invariants
 - **Cart and checkout**: pricing is computed server-side, always. Carts expire; prices and
   offers are re-evaluated on change; **stock is reserved when the order is paid** ("reserved" is
   sold and not yet shipped, Inventory above) and checkout re-checks availability at payment
-  (decided 2026-10-04 on #184). Placing is refused as `CART_CHANGED` if the store's catalogue
-  changed since the cart was priced, checked under the cart's lock (decided 2026-12-29). **Orders paid later** (cash on delivery, bank transfer; decided
+  (decided 2026-10-04 on #184). Placing is refused as `CART_CHANGED` if a catalogue
+  change made since the cart was priced alters what it costs or holds, checked under the cart's lock; an edit to
+  anything else lets it through (decided 2026-12-29). **Orders paid later** (cash on delivery, bank transfer; decided
   2026-10-05 on #284): the order is accepted when placed, so it reserves then, after the same
   re-check; cancelling it releases the stock, and so does a bank transfer left unpaid for **3
   days**, a system cancellation logged with the system as actor (LOGGING §3); "Mark as paid"

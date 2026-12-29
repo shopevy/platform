@@ -47,6 +47,7 @@ const nextFor: Record<string, string> = {
   OUT_OF_STOCK: 'Call get_cart, lower the quantity or remove the sold-out item, then try again.',
   CART_CHANGED: 'Prices or the cart changed. Call get_cart, show the customer the new total, then try again.',
   METHOD_UNAVAILABLE: 'Call get_store_policies for the payment methods this shop takes.',
+  AGE_CONFIRMATION_REQUIRED: 'Something in the cart is for adults only, and only the customer can confirm their age. Send them to the shop’s website to buy it, or take it out of the cart.',
   AGENTS_OFF: 'This shop does not take orders from AI agents. Send the customer to the shop’s website.',
   NOT_FOUND: 'Check the id. A guest order needs the cart_token it was placed with.',
   INVALID_INPUT: 'Check the arguments against the tool’s schema.',
@@ -315,9 +316,9 @@ export const tools: readonly Tool[] = [
     description:
       'Place the order from a ready cart and return a payment_url on the payment provider’s own page for the customer to pay. Never charges: the customer pays there. Unpaid by pay_by, the order is cancelled. Show the customer the total first.',
     annotations: writes('Create checkout'),
-    input: z.object({ cart_token: token, payment_method: z.string().max(40).optional().describe('One of get_store_policies’ payment_methods; the first is used when left out'), age_confirmed: z.boolean().optional() }),
+    input: z.object({ cart_token: token, payment_method: z.string().max(40).optional().describe('One of get_store_policies’ payment_methods; the first is used when left out') }),
     run: async (input, call) => {
-      const i = input as { cart_token: string; payment_method?: string; age_confirmed?: boolean }
+      const i = input as { cart_token: string; payment_method?: string }
       const options = ((await call('{ paymentOptions { provider } }', {})).data?.['paymentOptions'] as { provider: string }[] | null) ?? []
       const usable = options.map((o) => o.provider).filter((p) => agentProviders.has(p))
       const provider = i.payment_method ?? usable[0]
@@ -325,8 +326,8 @@ export const tools: readonly Tool[] = [
       const ready = await call('mutation { checkout { readyToPay problems } }', {}, i.cart_token)
       if (ready.error) return failed(ready.error)
       const r = await call(
-        'mutation P($p: String!, $age: Boolean) { placeOrder(provider: $p, ageConfirmed: $age, paymentLink: true) { orderId number total { amount currency } payBy payment { paymentUrl } } }',
-        { p: provider, age: i.age_confirmed ?? null },
+        'mutation P($p: String!) { placeOrder(provider: $p, paymentLink: true) { orderId number total { amount currency } payBy payment { paymentUrl } } }',
+        { p: provider },
         i.cart_token,
       )
       if (r.error) return failed(r.error)

@@ -75,6 +75,8 @@ describe('an order with an age-restricted product', () => {
     const token = await readyCart([v.adults])
     expect((await place(token)).code).toBe('AGE_CONFIRMATION_REQUIRED')
     expect((await place(token, ', ageConfirmed: false')).code).toBe('AGE_CONFIRMATION_REQUIRED')
+    // An agent's say-so is not the shopper's: a payment link is refused even with the confirmation (#2157).
+    expect((await place(token, ', ageConfirmed: true, paymentLink: true')).code).toBe('AGE_CONFIRMATION_REQUIRED')
     expect(await db.sql`select 1 from "order" where store_id = ${mine} and state = 'placed' and age_confirmed_at is not null`).toHaveLength(0)
   })
 

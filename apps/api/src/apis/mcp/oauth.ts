@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { hashSessionId, newSessionId } from '#auth/session'
 import { agentLabelFrom } from '#core/agents'
 import { resolveShopperSession } from '#auth/shopperAuth'
-import { countAgentClientsSince, insertAgentClient, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, selectAgentToken, takeAgentGrant } from '#db/scoped/agentAuth'
+import { countAgentClientsSince, forgetRegisteredFrom, insertAgentClient, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, selectAgentToken, takeAgentGrant } from '#db/scoped/agentAuth'
 import { withSystemScope } from '#db/scoped/index'
 
 // OAuth 2.1 for agents acting for a store's signed-in customer (docs/api/AGENTS.md §3; MCP's authorization spec): the
@@ -65,7 +65,7 @@ export interface OAuthDeps {
   partnerId: string
   storeName: string
   origin: string
-  /** The caller's address, kept only hashed. */
+  /** The caller's address, kept as a hash for the hour it is counted over. */
   address: string
   now: () => Date
   activity: ActivityLog
@@ -83,6 +83,7 @@ export const handleRegister = async (request: Request, deps: OAuthDeps): Promise
   const since = new Date(deps.now().getTime() - 3_600_000)
   const from = await hashSessionId(`${deps.storeId}:${deps.address}`)
   const client = await withSystemScope(deps.sql, async (tx) => {
+    await forgetRegisteredFrom(tx, deps.storeId, since)
     const recent = await countAgentClientsSince(tx, deps.storeId, from, since)
     return recent.address >= clientsPerHour.address || recent.store >= clientsPerHour.store ? null : insertAgentClient(tx, deps.storeId, name, parsed.data.redirect_uris, from)
   })

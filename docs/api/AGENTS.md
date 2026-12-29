@@ -73,7 +73,7 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 | `get_order_status` | read | State, payment, shipments and delivery; a guest order needs its `cart_token` |
 | `create_cart` | write | A guest cart; returns `cart_token` (64 hex), which every later call needs |
 | `update_cart` | write | Quantities (0 removes), discount code, contact, shipping address (phone required), shipping option |
-| `create_checkout` | write | Places the order and returns `payment_url` and `pay_by`; never charges |
+| `create_checkout` | write | Places the order and returns `payment_url` and `pay_by`; never charges. A cart with an age-restricted product is refused (`AGE_CONFIRMATION_REQUIRED`): only the customer can confirm their age, on the store's site |
 | `cancel_order` | write, destructive | Only an unpaid, unshipped order |
 | `request_return` | write | Shipped lines, within the store's window (§5) |
 
@@ -95,7 +95,8 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 - **Revoking** (decided 2026-12-29, Kshitij): a token lasts 30 days unless it is ended first.
   - `/oauth/revoke` (RFC 7009) ends the token an assistant sends, as when its customer disconnects it. It answers 200 for any token, and a live one is logged as `customer.agent_disconnected`.
   - Turning agents off in Settings ends every token of the store and drops codes not yet exchanged, for good: turned on again, each customer connects again.
-  - It relies on the assistant asking: a list of connected assistants in the shopper's own account is not built.
+  - A new password ends every assistant connected to that customer with their sessions, and an account no longer active stops theirs.
+  - Otherwise it relies on the assistant asking: a list of connected assistants in the shopper's own account is not built.
 - **Clean-up:** the daily cron clears expired codes and tokens, and clients a day old that hold neither.
 
 **Shop API additions** (also usable directly):
@@ -188,7 +189,7 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
   - Each agent path is under the Shop API's per-address limit.
   - It is also under a budget per store, agent and address: `API_RATE_LIMITER`, key `mcp:{store}:{agent}:{address}`, 1,200 a minute. The address is part of it because an anonymous agent's label comes from its User-Agent, which it can vary.
   - The OAuth paths (register, authorize, token) share that budget per store and address: key `oauth:{store}:{address}`.
-  - One address registers at most 30 new clients an hour at a store, and a store takes at most 1,000; past either, `/oauth/register` answers 429. The address is kept only as a hash with the store (`agent_client.registered_from`).
+  - One address registers at most 30 new clients an hour at a store, and a store takes at most 1,000; past either, `/oauth/register` answers 429. The address is kept as a hash with the store (`agent_client.registered_from`), which can be guessed back, so it is emptied once the hour has passed: at the store's next registration, or by the daily cron.
   - New carts keep `CART_RATE_LIMITER` per store and address.
 
 ---
