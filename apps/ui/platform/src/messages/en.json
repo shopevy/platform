@@ -2735,6 +2735,7 @@
       "provider": "Automatic",
       "support_session": "Support session",
       "anonymous": "Someone signed out",
+      "agent": "AI agent",
       "api_key": "API key",
       "app_grant": "App"
     },

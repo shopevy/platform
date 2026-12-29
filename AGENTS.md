@@ -26,6 +26,7 @@ document disagrees. Then open only the part your task touches:
 | Partners, merchant accounts, provisioning, plans, billing, domains, publishing, fleet | [docs/api/SAAS.md](docs/api/SAAS.md) |
 | Activity (audit) log, technical logs, anything users can search about who did what | [docs/api/LOGGING.md](docs/api/LOGGING.md) |
 | Own delivery, riders, dispatch, delivery tracking, the Delivery API | [docs/api/DELIVERY.md](docs/api/DELIVERY.md) |
+| AI agents: the stores' MCP servers and OAuth, payment links, feeds, UCP, cross-store comparison | [docs/api/AGENTS.md](docs/api/AGENTS.md) |
 | Any SPA: structure, API calls, text, navigation, states, adding a screen | [docs/ui/README.md](docs/ui/README.md) |
 | Merchant portal (`apps/ui/store`) | [docs/ui/store/](docs/ui/store/README.md) and its DESIGN-BRIEF, CATALOG-DESIGN, OFFERS-DESIGN |
 | Partner console (`apps/ui/platform`) | [docs/ui/platform/](docs/ui/platform/README.md) |

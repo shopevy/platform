@@ -34,6 +34,8 @@ export interface ShopContext extends Record<string, unknown> {
   codeCheck?: CodeCheck
   /** Whether a text goes through AWS Notify, for its longer resend wait (ACCESS.md §4). */
   codeChannels?: CodeChannelCheck
+  /** Set by the MCP server (docs/api/AGENTS.md §7): the agent this request acts for, which its orders and log entries name. */
+  agent?: string | null
   /** The session token this request presents (X-Shop-Session), for signing out. */
   sessionToken?: string | null
   /** Signs and checks a paid order's download links; null where CREDENTIALS_KEK isn't set. */

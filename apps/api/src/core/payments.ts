@@ -61,6 +61,8 @@ export interface PaymentStart {
   /** PhonePe, for the app: its own order id and the order token its SDK takes; `publicKey` is then the merchant id. */
   providerOrderId?: string | null
   token?: string | null
+  /** A payment link's page on the provider's site (`PaymentGateway.link`); null or absent for every other start. */
+  paymentUrl?: string | null
   /** What the attempt is for and in which mode (the checkout fills both): Razorpay's amount and currency, Cashfree's environment. */
   amount?: Money
   mode?: PaymentMode
@@ -99,6 +101,11 @@ export interface PaymentGateway {
   /** Checks a webhook's signature with the store's own secret; a webhook only says which payment to read back. */
   webhook?: (account: GatewayAccount, delivery: WebhookDelivery) => Promise<WebhookReading>
   start: (account: GatewayAccount, request: PaymentRequest) => Promise<PaymentStart>
+  /**
+   * A page on the provider's own site the customer pays on, closed at `expiresAt`, for an order an agent prepared
+   * (docs/api/AGENTS.md §4): never charged here. `outcome`, `cancel` and `refund` take its `providerRef` as they take a payment's.
+   */
+  link?: (account: GatewayAccount, request: PaymentRequest & { title: string; expiresAt: Date }) => Promise<{ providerRef: string; url: string }>
   /** The payment as the provider has it now; a webhook only says when to look (saas/billing/webhook.ts does the same). */
   outcome: (account: GatewayAccount, providerRef: string) => Promise<PaymentOutcome>
   /** Closes an attempt a retry replaces, so it can't be paid too; throws PaymentRefused once it is paid. */

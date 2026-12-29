@@ -407,9 +407,12 @@ Design each module's responsibilities, tables, public API, events and invariants
   collections, order and shipping, combination rules, deterministic application order,
   per-currency amounts, bulk codes, usage counting that survives concurrency.
 - **Cart and checkout**: pricing is computed server-side, always. Carts expire; prices and
-  offers are re-evaluated on change; **stock is reserved when the order is paid** ("reserved" is
-  sold and not yet shipped, Inventory above) and checkout re-checks availability at payment
-  (decided 2026-10-04 on #184). **Orders paid later** (cash on delivery, bank transfer; decided
+  offers are re-evaluated on change; **stock is reserved when the order is placed**, whatever
+  pays it ("reserved" is sold and not yet shipped, Inventory above), under the cart's lock, and
+  the order is refused as `CART_CHANGED` if the store's catalogue changed since the cart was
+  priced. A card order unpaid **30 minutes** after placing is cancelled and its stock, codes and
+  gift card go back (decided 2026-12-29, replacing "reserved at payment", 2026-10-04 on #184,
+  and "a card order unpaid for a day", #309). **Orders paid later** (cash on delivery, bank transfer; decided
   2026-10-05 on #284): the order is accepted when placed, so it reserves then, after the same
   re-check; cancelling it releases the stock, and so does a bank transfer left unpaid for **3
   days**, a system cancellation logged with the system as actor (LOGGING §3); "Mark as paid"
@@ -793,10 +796,10 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
   and checkout; orders with supplier parts, returns and refunds; customers with groups and
   consent; abandoned carts; import and export (CSV and Shopify); reports with a custom
   builder; the AI storefront and the merchant's own; API keys, webhooks and apps.
-- **Stock reservation**: at payment; cash on delivery and bank transfer at placement (a transfer
+- **Stock reservation**: at placement for every order, a card order released after 30 minutes unpaid (decided 2026-12-29); cash on delivery and bank transfer at placement too (a transfer
   unpaid after 3 days is cancelled; decided 2026-10-05)
   (§5.4 Cart and checkout).
-- **Regions**: **India and the US**.
+- **Regions**: **India and the US**; a UAE store takes Stripe and bank transfer (decided 2026-12-29, api/AGENTS.md §1).
 - **Payment providers**: Stripe, PayPal (US); Razorpay, Cashfree, PhonePe, cash on delivery
   (India); bank transfer (both). **US sales tax**: Stripe Tax, on the merchant's own Stripe account
   through Connect (decided 2026-10-05 on #284).
@@ -867,7 +870,7 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
 - ~~Digital products, services, gift cards: first release or later?~~ ~~Which "needs backend" items
   from the catalogue and offers prompts are first release?~~ **All of them** (decided 2026-10-04
   on #184, §8; ui/store/FIRST-RELEASE.md §1).
-- ~~When is stock reserved: added to cart, checkout started, or payment?~~ **At payment** (decided
+- ~~When is stock reserved: added to cart, checkout started, or payment?~~ **At placement**, a card order's for 30 minutes until paid (decided 2026-12-29). Before: **at payment** (decided
   2026-10-04 on #184, §5.4 and §8).
 
 **Brand and billing**

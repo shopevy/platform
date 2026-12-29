@@ -12,7 +12,7 @@ export const maxVersions = 100
 export const maxValuesPerOption = 100
 
 /** The longest each listing text may be, shared by the save and by the import that names which one a file broke. */
-export const textLimits = { name: 255, description: 20_000, category: 120, longText: 5000, seoTitle: 120, seoDescription: 320, optionName: 60, optionValue: 60, sku: 64, versionName: 255, customs: 255, barcode: 14 } as const
+export const textLimits = { name: 255, description: 20_000, category: 120, longText: 5000, seoTitle: 120, seoDescription: 320, optionName: 60, optionValue: 60, sku: 64, versionName: 255, customs: 255, barcode: 14, brand: 120 } as const
 export const maxPhotos = 20
 export const maxFilterValues = 100
 
@@ -118,6 +118,8 @@ export interface ProductInput {
   returnsText?: string | null | undefined
   seoTitle?: string | null | undefined
   seoDescription?: string | null | undefined
+  /** Left out keeps the product's brand, so a client that doesn't know the field never clears it. */
+  brand?: string | null | undefined
   options: readonly OptionInput[]
   versions: readonly VersionInput[]
   /** In order; the first is the main photo. Absent keeps the product's photos as they are. */
@@ -210,6 +212,8 @@ export interface CleanProduct {
   returnsText: string | null
   seoTitle: string | null
   seoDescription: string | null
+  /** Undefined: keep the stored brand. */
+  brand: string | null | undefined
   options: CleanOption[]
   versions: CleanVersion[]
   /** Null leaves the product's photos as they are. */
@@ -412,6 +416,8 @@ export const cleanProduct = (input: ProductInput, pricingCurrency: string): Clea
   const category = text(input.category, textLimits.category)
   if (category === false) return 'INVALID_INPUT'
   if (category !== null && isRefusedCategory(category)) return 'CATEGORY_REFUSED'
+  const brand = input.brand === undefined ? undefined : text(input.brand, textLimits.brand)
+  if (brand === false) return 'INVALID_INPUT'
   const extras = [text(input.warrantyText, textLimits.longText), text(input.returnsText, textLimits.longText), text(input.seoTitle, textLimits.seoTitle), text(input.seoDescription, textLimits.seoDescription)]
   if (extras.includes(false)) return 'INVALID_INPUT'
   const slugGiven = Boolean(input.slug?.trim())
@@ -493,6 +499,7 @@ export const cleanProduct = (input: ProductInput, pricingCurrency: string): Clea
     returnsText: returnsText ?? null,
     seoTitle: seoTitle ?? null,
     seoDescription: seoDescription ?? null,
+    brand,
     options,
     // Only a physical item is counted in stock: a download, a service and a gift card have none (CATALOG T14).
     versions: productType === 'physical' ? versions : versions.map((v) => ({ ...v, trackStock: false })),

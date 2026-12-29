@@ -1,0 +1,63 @@
+import { pgArray, type ScopedSql } from './index'
+
+// OAuth for agents acting for a store's customer (docs/api/AGENTS.md §3; migration 0459), in system scope: every query
+// names the store the request's host resolved, so a client, code or token of one store is never found on another's.
+
+export interface AgentClientRow {
+  id: string
+  client_name: string
+  redirect_uris: string[]
+}
+
+export const insertAgentClient = async (tx: ScopedSql, storeId: string, name: string, redirectUris: readonly string[]): Promise<AgentClientRow> => {
+  const [row] = await tx<AgentClientRow[]>`
+    insert into agent_client (store_id, client_name, redirect_uris) values (${storeId}, ${name}, ${pgArray(redirectUris)}::text[]) returning id, client_name, redirect_uris
+  `
+  if (!row) throw new Error('agent client not written')
+  return row
+}
+
+export const selectAgentClient = async (tx: ScopedSql, storeId: string, id: string): Promise<AgentClientRow | null> =>
+  (await tx<AgentClientRow[]>`select id, client_name, redirect_uris from agent_client where id = ${id} and store_id = ${storeId}`)[0] ?? null
+
+export const insertAgentGrant = async (
+  tx: ScopedSql,
+  g: { codeHash: string; clientId: string; storeId: string; customerId: string; redirectUri: string; codeChallenge: string; expiresAt: Date },
+): Promise<void> => {
+  await tx`
+    insert into agent_grant (code_hash, client_id, store_id, customer_id, redirect_uri, code_challenge, expires_at)
+    values (${g.codeHash}, ${g.clientId}, ${g.storeId}, ${g.customerId}, ${g.redirectUri}, ${g.codeChallenge}, ${g.expiresAt})
+  `
+}
+
+/** A code is taken once: the grant is deleted as it is read, so a second exchange finds nothing. */
+export const takeAgentGrant = async (tx: ScopedSql, storeId: string, codeHash: string, now: Date) =>
+  (
+    await tx<{ client_id: string; customer_id: string; redirect_uri: string; code_challenge: string }[]>`
+      delete from agent_grant where code_hash = ${codeHash} and store_id = ${storeId} and expires_at > ${now}
+      returning client_id, customer_id, redirect_uri, code_challenge
+    `
+  )[0] ?? null
+
+export const insertAgentToken = async (tx: ScopedSql, t: { tokenHash: string; clientId: string; storeId: string; customerId: string; expiresAt: Date }): Promise<void> => {
+  await tx`
+    insert into agent_token (token_hash, client_id, store_id, customer_id, expires_at)
+    values (${t.tokenHash}, ${t.clientId}, ${t.storeId}, ${t.customerId}, ${t.expiresAt})
+  `
+}
+
+/** The customer and the client's name a live token stands for, in this store only. */
+export const selectAgentToken = async (tx: ScopedSql, storeId: string, tokenHash: string, now: Date) =>
+  (
+    await tx<{ customer_id: string; client_name: string }[]>`
+      select t.customer_id, c.client_name from agent_token t join agent_client c on c.id = t.client_id
+      join customer u on u.id = t.customer_id and u.store_id = t.store_id
+      where t.token_hash = ${tokenHash} and t.store_id = ${storeId} and t.revoked_at is null and t.expires_at > ${now}
+    `
+  )[0] ?? null
+
+/** Codes and tokens past their time, cleared by the daily cron. */
+export const deleteExpiredAgentAuth = async (tx: ScopedSql, now: Date): Promise<void> => {
+  await tx`delete from agent_grant where expires_at < ${now}`
+  await tx`delete from agent_token where expires_at < ${new Date(now.getTime() - 30 * 86_400_000)}`
+}

@@ -58,6 +58,14 @@ describe('Razorpay', () => {
     expect(await razorpay().webhook?.(account({ keyId: 'k', keySecret: 's' }), { body, headers, now: new Date() })).toEqual({ valid: false })
   })
 
+  it('ignores a signed webhook replayed after Razorpay’s retry window', async () => {
+    const sentAt = new Date('2026-12-01T10:00:00Z')
+    const body = JSON.stringify({ event: 'payment.captured', created_at: sentAt.getTime() / 1000, payload: { payment: { entity: { id: 'pay_2', order_id: 'order_ABC123' } } } })
+    const headers = new Headers({ 'x-razorpay-signature': await hmacHex('whsecret', body) })
+    expect(await razorpay().webhook?.(keys, { body, headers, now: new Date(sentAt.getTime() + 3_600_000) })).toEqual({ valid: true, providerRef: 'order_ABC123' })
+    expect(await razorpay().webhook?.(keys, { body, headers, now: new Date(sentAt.getTime() + 3 * 86_400_000) })).toEqual({ valid: true, providerRef: null })
+  })
+
   it('tells refused keys from Razorpay being down', async () => {
     await expect(razorpay({ fetchImpl: stub(() => Response.json({}, { status: 401 })).fetchImpl }).verify?.(keys)).rejects.toBeInstanceOf(PaymentRefused)
     await expect(razorpay({ fetchImpl: stub(() => new Response('', { status: 503 })).fetchImpl }).verify?.(keys)).rejects.toBeInstanceOf(PaymentUnavailable)

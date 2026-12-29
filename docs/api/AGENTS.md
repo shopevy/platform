@@ -1,0 +1,210 @@
+# AGENTS.md (docs/api): agentic commerce
+
+How AI agents (Claude, ChatGPT, Gemini and browser agents) search, compare, build a cart and prepare checkout on every
+store. **The customer always approves the payment on the payment provider's own page: nothing here charges anyone.**
+This document is the specification. Each decision cites the audit item it closes ([../agentic-commerce-audit.md](../agentic-commerce-audit.md)).
+
+This is not the repo-root `AGENTS.md`, which holds the rules for coding agents working on this repo.
+
+Last updated: 2026-12-29 (first version, decided with the user on 2026-12-29).
+
+---
+
+## 1. Decisions
+
+| Decision | Why |
+|---|---|
+| **Every store has a remote MCP server at `/mcp` on its own host**: the free address `{slug}.<SHOP_DOMAIN>` and its live custom domain. store-proxy forwards it to the API Worker | There is no new DNS or certificate. Custom domains work, and the host lookup is the Shop API's own (ARCHITECTURE §2) |
+| **Agent access is on for every store by default**, and the merchant can turn it off in Settings › AI agents | Every store is reachable on day one. Turning it off needs no migration or backfill (`store.agent_access default true`) |
+| **Tools run Shop API operations**; nothing in the MCP layer prices, reserves stock or writes on its own | One engine for pricing, offers, tax, stock and isolation (B10). An agent can never get a price the storefront wouldn't give |
+| **`create_checkout` places the order and returns a hosted payment link**: Stripe Checkout, Razorpay Payment Links, Cashfree Payment Links, PhonePe's page or PayPal's approval page | The customer approves on the provider's page (D8). Cash on delivery, bank transfer and Fastrr are never offered to agents, so an agent can't commit a customer to pay without the customer seeing the payment |
+| **Every order holds its stock when placed; an unpaid card order is cancelled after 30 minutes**, and its payment link expires a minute later | An agent's order can't oversell, and abandoned links don't hold stock for long. This replaces "reserved at payment" (PLATFORM-PROMPT §5.4) |
+| **Agents are identified by their OAuth client's name, or else by User-Agent** (Claude, ChatGPT, Gemini, Perplexity, Other agent). The name is a label only: it never grants access | It is used for order tagging, the activity log and the per-store budget (§7). It needs no Cloudflare configuration |
+| **OAuth only for the customer's own data** (`/mcp/account`). Search, guest carts, checkout links and guest orders work without sign-in on `/mcp` | Anonymous access for shopping; sign-in only where personal data is shown (D6) |
+| **UAE stores take Stripe and bank transfer**; no other new country | C7, decided 2026-12-29 |
+| **Cross-store comparison is opt-in per store** and can be blocked per partner. It is served read-only on the shop domain's own address | It doesn't list a merchant's products beside competitors' without asking (G2) |
+
+---
+
+## 2. Settings › AI agents (merchant portal)
+
+Owner (`settings`) writes; the merchant side reads (`catalog.read`). Store API `agentSettings`, `saveAgentSettings`
+(`apps/api/src/apis/store/agents.ts`); screen `apps/ui/store/src/features/settings/AgentsTab.tsx`. There is no prototype
+screen yet (designs/MISSING-FEATURES.md should gain a row).
+
+The tab has four parts:
+
+- **Let AI agents shop here** (`store.agent_access`, default on). When it is off:
+  - every agent path answers 403, except the OAuth metadata;
+  - `placeOrder(paymentLink: true)` is refused as `AGENTS_OFF`.
+- **The store's MCP address**: `https://<primary host>/mcp`, with a copy button and how to add it to Claude as a custom connector.
+- **Cross-store comparison** (`store.cross_store_listing`, default off). It can't be turned on while the partner's
+  `partner.cross_store_allowed` is false (`CROSS_STORE_OFF`).
+- **Return policy**:
+  - whether returns are accepted (or not stated);
+  - days from delivery;
+  - who pays return shipping;
+  - how refunds are given.
+
+  Not taking returns leaves the other fields empty (migration 0461's check).
+
+---
+
+## 3. The store's MCP server
+
+Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
+
+- **Methods:** POST only; GET answers 405 (no SSE). `initialize`, `ping`, `tools/list` and `tools/call` are answered. A notification answers 202.
+- **Protocol versions:** 2025-11-25, 2025-06-18 and 2025-03-26.
+- **Origin:** a request whose `Origin` is not the host's own is refused (DNS rebinding).
+- **Bad arguments:** answered as the tool's own error (`isError`), with the issues, so the model can fix them.
+
+**Tools on `/mcp`** (`apps/api/src/apis/mcp/tools.ts`), with each tool's `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`:
+
+| Tool | Kind | Does |
+|---|---|---|
+| `search_products` | read | Words, category (collection slug), price range in major units, `in_stock`, sort, cursor |
+| `get_product` | read | By `product_id`: variants with attributes, SKU, GTIN, price, stock; specs; return policy |
+| `compare_products` | read | 2–5 of this store's products side by side |
+| `get_delivery_quote` | read | Items, country, postal code: options, prices and days, with today's item prices; nothing written |
+| `get_store_policies` | read | Name, currency, whether prices include tax, the payment methods an agent may use, return policy, categories |
+| `get_cart` | read | The cart for a `cart_token` |
+| `get_order_status` | read | State, payment, shipments and delivery; a guest order needs its `cart_token` |
+| `create_cart` | write | A guest cart; returns `cart_token` (64 hex), which every later call needs |
+| `update_cart` | write | Quantities (0 removes), discount code, contact, shipping address (phone required), shipping option |
+| `create_checkout` | write | Places the order and returns `payment_url` and `pay_by`; never charges |
+| `cancel_order` | write, destructive | Only an unpaid, unshipped order |
+| `request_return` | write | Shipped lines, within the store's window (§5) |
+
+**`/mcp/account`** adds `list_my_orders` and answers 401 without a bearer token. The 401 carries
+`WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp/account"` (RFC 9728).
+
+**OAuth** (`apps/api/src/apis/mcp/oauth.ts`): OAuth 2.1 with the store's own host as both the authorization server and the resource.
+
+- **Discovery:** `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`.
+- **Registration:** `/oauth/register` (RFC 7591, public clients). Redirect URIs must be https, or loopback http.
+- **Authorize:** `/oauth/authorize` is a page on the store's host.
+  - The customer gives an email or mobile number and receives the storefront's own sign-in code (Shop API `requestSignInCode` and `verifySignInCode`, with their limits and log).
+  - The page states what is allowed: orders read for 30 days, never paying.
+  - It returns a one-time code bound to the S256 PKCE challenge, valid for 10 minutes.
+  - The page is never framed, and is English only until the API carries the store's messages.
+- **Token:** `/oauth/token` exchanges the code once for a 30-day bearer token.
+- **Storage:** codes and tokens are stored only as SHA-256 hashes (migration 0461: `agent_client`, `agent_grant`, `agent_token`, system scope only). A token stands for its customer in its store only.
+
+**Shop API additions** (also usable directly):
+
+- `product(id:)` beside `product(slug:)`;
+- `products(inStock:)`;
+- `ShopProduct.brand`, `ShopProduct.returnPolicy`, `ShopProduct.updatedAt` and `ShopVersion.gtin`;
+- `returnPolicy`;
+- `deliveryQuote(lines, country, postalCode, region)`;
+- `ShopOrderLine.id`;
+- `placeOrder(paymentLink:)` returning `payment.paymentUrl` and `payBy`;
+- `cancelMyOrder(orderId)`;
+- `requestReturn(orderId, lines, reason, note)`.
+
+The public Shop API refuses documents deeper than 12, with more than 30 aliases or more than 1,000 selections (`QUERY_TOO_LARGE`).
+
+---
+
+## 4. Payment links
+
+`PaymentGateway.link` (`apps/api/src/core/payments.ts`) makes a page on the provider's site that closes at `expiresAt`.
+
+- **Expiry:** checkout sets it one minute past the order's 30-minute due time, so the unpaid sweep closes the page at the provider (`cancel`) before letting the order go.
+- **Read-back, cancel and refund:** `outcome`, `cancel` and `refund` take the link's reference as they take a payment's.
+
+| Provider | Link | Reference |
+|---|---|---|
+| Stripe | Checkout Session on the connected account (`expires_at`, `success_url` and `cancel_url` the order page) | `cs_…`; webhooks `checkout.session.*` |
+| Razorpay | Payment Link (`expire_by`, no SMS or email from Razorpay) | `plink_…`; the order the link makes is read back for capture and refunds; webhook `payment_link.*` |
+| Cashfree | Payment Link (`link_expiry_time`; needs the customer's phone) | `dl_` + the attempt id; webhook `data.link_id` |
+| PhonePe | Its checkout page, closing after 20 minutes | as a storefront payment |
+| PayPal | Its approval page, returning to the order page | as a storefront payment |
+
+The return page is the storefront's order page, which needs the guest's cart token to show the order. A customer paying
+on another device sees "not found" there, although the payment settles by webhook and the confirmation is sent.
+A signed order link is a follow-up.
+
+---
+
+## 5. Product and policy data
+
+- **Brand:** `product.brand` (migration 0461), up to 120 characters.
+  - It is written by the merchant editor's Brand field and the Store API's `saveProduct(brand:)`.
+  - Left out of a save, it is kept, so the mobile app and older clients never clear it. `null` clears it.
+- **GTIN:** `product_version.barcode`, checked when saved. The web editor sends it back unchanged on every save; before 2026-12-29 a save cleared it.
+- **Return policy:** stored on `store` (`returns_accepted`, `return_window_days`, `return_shipping_paid_by`, `refund_method`). Each product's free-text returns stays on its page.
+- **Returns by the shopper:**
+  - A shopper or agent may ask for a return on shipped lines until `return_window_days` after the last parcel's delivery (or shipping, when no delivery is recorded).
+  - It is recorded as a `return` in state `requested`, for the store to receive and refund (FIRST-RELEASE SAPI 11).
+  - `created_by` is the signed-in customer's id, or for a guest the order's own id.
+- **Cancelling by the shopper:** a shopper may cancel only an unpaid, unshipped order. Its stock, codes and gift card go back.
+
+Both shopper actions follow storefront ARCHITECTURE §2.1's proposal on #285, which still awaits approval.
+
+---
+
+## 6. Cross-store comparison
+
+`https://<SHOP_DOMAIN>/mcp` (store-proxy route `<SHOP_DOMAIN>/mcp`; its DNS record must be proxied) is a read-only MCP server (`apps/api/src/apis/mcp/crossStore.ts`).
+
+**Tools:**
+
+- `search_across_stores`: words, brand or GTIN.
+- `compare_offers`: a GTIN, or brand and model.
+
+**Which stores are included:** only stores that opted in, whose partner allows it, that take agents and are open. Only products and versions a shopper can see there, priced in the store's own currency.
+
+**What each offer carries:** its store's own MCP address and the product's URL, so delivery quotes, carts and payment links are made there. Landed price is item plus that store's `get_delivery_quote`. Each offer's `updated_at` is the product's or version's last change; prices and stock are read live.
+
+**What never crosses stores:** customer data and carts.
+
+---
+
+## 7. Attribution, the activity log and limits
+
+- **Orders:** `order.source` is `storefront`, `app` or `agent`; `order.agent` is the agent's label (migration 0461).
+- **Activity log:** an agent's placing, cancelling and return request are logged with actor kind `agent`, the label, and API `mcp` (LOGGING §4). Carts and searches are not logged, as for shoppers (LOGGING §3).
+- **Limits:**
+  - Each agent path is under the Shop API's per-address limit.
+  - It is also under a budget per store and agent: `API_RATE_LIMITER`, key `mcp:{store}:{agent}`, 1,200 a minute.
+  - New carts keep `CART_RATE_LIMITER` per store and address.
+
+---
+
+## 8. Feeds and structured data
+
+**Feeds:** `/feeds/google.xml` (Google Merchant Center RSS) and `/feeds/products.json` (OpenAI's product-feed fields, `enable_checkout: false`).
+
+- One item per priced version, at most 1,000 products.
+- Brand, GTIN and SKU are included as MPN. Where neither identifier exists, Google is told `identifier_exists=no`.
+- A feed is built when asked and kept in the data centre's cache per catalogue version, so a catalogue change refreshes it.
+- Feeds are served for every open, non-preview store, whatever its agent setting.
+
+**Structured data:** a product's JSON-LD names its brand, and a one-version product's SKU and GTIN. Several priced versions are an AggregateOffer with their range (storefront-core minor). Sitemap entries carry the product's `updatedAt`.
+
+---
+
+## 9. UCP
+
+`/.well-known/ucp` publishes the business profile (ucp.dev 2026-08-25): the `dev.ucp.shopping` service over the MCP transport at `/ucp/mcp`, and the checkout, fulfillment and discount capabilities. It has no payment handlers.
+
+`/ucp/mcp` maps `create_checkout`, `get_checkout`, `update_checkout`, `complete_checkout` and `cancel_checkout` onto a guest cart, whose id is the cart token.
+
+`complete_checkout` places the order and answers `requires_escalation` with `continue_url`, the provider's page where the buyer pays.
+
+---
+
+## 10. Rollout
+
+**What reaches every store at once:** the Worker's and store-proxy's deploy brings the MCP server, OAuth, feeds, UCP, payment links and settings to every store, new and existing.
+
+**What needs a migration:** migration 0461. Its defaults need no backfill.
+
+**Structured data:** reaches live stores with the storefront-core minor release, through the core rollout.
+
+**Operator steps:**
+
+- **Cross-store server:** needs the `<SHOP_DOMAIN>/mcp` route and a proxied apex DNS record.
+- **Self-hosted copies:** get all of it by pulling, migrating and deploying the API, store-proxy and a core release.

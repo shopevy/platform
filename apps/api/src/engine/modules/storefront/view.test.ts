@@ -4,10 +4,10 @@ import { productView, type ViewFacts } from './view'
 
 const now = new Date('2026-10-07T09:00:00Z')
 const version = (id: string, prices: { currency: string; amount: string; compare_at_amount: string | null }[], over: Partial<ShopProductRow['versions'][number]> = {}) =>
-  ({ id, name: null, sku: null, weight_grams: null, track_stock: true, continue_selling: false, prices, choices: [], ...over })
+  ({ id, name: null, sku: null, barcode: null, weight_grams: null, track_stock: true, continue_selling: false, prices, choices: [], ...over })
 const row = (over: Partial<ShopProductRow> = {}): ShopProductRow => ({
   id: 'p', name: 'Kurta', slug: 'kurta', description: '', product_type: 'physical', created_at: new Date('2026-08-01T00:00:00Z'), seo_title: null, seo_description: null,
-  warranty_text: null, returns_text: null, size_chart_id: null, photos: [], manual_badges: [],
+  warranty_text: null, returns_text: null, brand: null, updated_at: new Date('2026-12-01T00:00:00Z'), size_chart_id: null, photos: [], manual_badges: [],
   download_limit: 5, download_days: 30, service_duration: null, service_location: null, gift_card_expiry_months: null,
   versions: [version('v1', [{ currency: 'INR', amount: '149900', compare_at_amount: '199900' }]), version('v2', [{ currency: 'INR', amount: '99900', compare_at_amount: null }])],
   ...over,

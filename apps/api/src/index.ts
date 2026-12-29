@@ -17,6 +17,10 @@ import { handlePlatformAuth, isPlatformAuthPath } from '#apis/platform/auth'
 import { brandUploadPath, handleBrandUpload } from '#apis/platform/uploads'
 import { platformSchema, type PlatformContext } from '#apis/platform/schema'
 import { shopSchema, type ShopContext } from '#apis/shop/schema'
+import { handleAgentRequest, isAgentPath } from '#apis/mcp/server'
+import { handleCrossStore } from '#apis/mcp/crossStore'
+import { handleFeed, isFeedPath } from '#apis/shop/feeds'
+import { selectReturnPolicy } from '#db/scoped/agentSettings'
 import { deliverySchema, type DeliveryContext } from '#apis/delivery/schema'
 import { handleRiderAsset, riderAssetsPath } from '#apis/delivery/assets'
 import { handleShopAsset, isShopAssetPath } from '#apis/shop/assets'
@@ -152,6 +156,7 @@ import { fastrr } from '#integrations/checkout/fastrr'
 import { handleRazorpayBillingHook, razorpayBillingHookOf } from '#hooks/razorpayBilling'
 import { handleStripePlanHook, stripePlanHookOf } from '#hooks/stripePlanBilling'
 import { deleteExpiredCarts } from '#db/scoped/cart'
+import { deleteExpiredAgentAuth } from '#db/scoped/agentAuth'
 import { storeEventKind } from '#db/scoped/storeEvents'
 import { deleteOldDeliveries } from '#db/scoped/webhooks'
 import { webhookDeliveryKind, webhookReleaseKind } from '#saas/webhooks/index'
@@ -226,7 +231,8 @@ const servers = {
   admin: createServer<AdminContext>(adminSchema, '/api'),
   platform: createServer<PlatformContext>(platformSchema, '/api'),
   store: createServer<StoreContext>(storeSchema, '/api'),
-  shop: createServer<ShopContext>(shopSchema, '/shop-api'),
+  // Public to anyone, agents included: a ceiling on one request (agentic-commerce-audit §6).
+  shop: createServer<ShopContext>(shopSchema, '/shop-api', { maxDepth: 12, maxAliases: 30, maxFields: 1000 }),
   delivery: createServer<DeliveryContext>(deliverySchema, '/delivery-api'),
 }
 
@@ -951,6 +957,9 @@ const handleShop = async (request: Request, url: URL, config: Config, env: Env, 
     if (found.kind === 'unknown') return notFound()
     const shopSecrets = await (secretsFor(config) ?? null)
     const context: ShopContext = { sql, shopper: found.shopper, origin: url.origin, activity: activityLog, facts, couriers: couriersOf(sql, config, shopSecrets), payments: paymentsFor(config), secrets: shopSecrets, mapFrame: mapFrameFor(config, sql, shopSecrets), estimates: config.GOOGLE_MAPS_SERVER_KEY !== undefined, allowAttempt: async (key) => (env.SIGN_IN_RATE_LIMITER ? (await env.SIGN_IN_RATE_LIMITER.limit({ key })).success : false), allowNewCart: async (key) => (await carts.limit({ key })).success, allowCodeAttempt: async (key) => (env.OFFER_CODE_RATE_LIMITER ? (await env.OFFER_CODE_RATE_LIMITER.limit({ key })).success : false), codeCheck: config.CODE_CHECK, codeChannels: codeChannelsOf(config, shopSecrets), sessionToken: found.shopper.preview ? null : request.headers.get(shopSessionHeader), downloadLinks: await (downloadLinksFor(config) ?? null), allowDownload: async (key) => (env.DOWNLOAD_RATE_LIMITER ? (await env.DOWNLOAD_RATE_LIMITER.limit({ key })).success : false), allowUploadToCart: async (key) => (env.UPLOAD_RATE_LIMITER ? (await env.UPLOAD_RATE_LIMITER.limit({ key })).success : false), allowUploadFromAddress: async (key) => (env.UPLOAD_ADDRESS_RATE_LIMITER ? (await env.UPLOAD_ADDRESS_RATE_LIMITER.limit({ key })).success : false), now: () => new Date() }
+    // The store's MCP server and its OAuth (docs/api/AGENTS.md §3): a budget per store and agent beside the address's own.
+    if (isFeedPath(url.pathname)) return handleFeed(request, url, context, { cache: dataCentreCache(), returnPolicy: () => withSystemScope(sql, (tx) => selectReturnPolicy(tx, found.shopper.context.storeId)), keep: (work) => ctx.waitUntil(work) })
+    if (isAgentPath(url.pathname)) return handleAgentRequest(request, url, context, { allowAgentCall: async (key) => (env.API_RATE_LIMITER ? (await env.API_RATE_LIMITER.limit({ key })).success : false) })
     if (isShopAssetPath(url.pathname)) return handleShopAsset(request, context, env.ASSETS ?? null)
     if (isDownloadPath(url.pathname)) return handleDownload(request, context, env.ASSETS ?? null)
     if (isInvoicePath(url.pathname)) return handleInvoice(request, context, env.ASSETS ?? null)
@@ -1080,6 +1089,15 @@ const studioLiveFor = (env: Env): ((context: TenantContext, input: { sessionHash
   return (context, input) => studioOf(namespace, context).fetch(liveUpgrade(context.storeId, input))
 }
 
+// Cross-store comparison on the shop domain's own address (docs/api/AGENTS.md §6): read-only, its own budget per address.
+const handleCompare = async (request: Request, config: Config, env: Env, ctx: ExecutionContext): Promise<Response> => {
+  const facts = factsOf(request)
+  const limiter = env.SHOP_RATE_LIMITER
+  if (!config.HYPERDRIVE || !limiter) return notFound()
+  if (!facts.ip || !(await limiter.limit({ key: `compare:${facts.ip}` })).success) return shopRefusal(429, 'RATE_LIMITED', 'Too many requests. Try again in a minute.')
+  return withConnection(config.HYPERDRIVE, ctx, (sql) => handleCrossStore(request, sql, config.SHOP_DOMAIN ?? null))
+}
+
 // The studio frame on a preview host (storefront AI-STUDIO §3 step 6): the host's store's Durable Object, or nothing.
 const studioFrame = async (request: Request, config: Config, env: Env, ctx: ExecutionContext): Promise<Response> => {
   const namespace = env.STUDIO_SESSION as DurableObjectNamespace<StudioSessionObject> | undefined
@@ -1116,6 +1134,7 @@ const route = async (request: Request, env: Env, ctx: ExecutionContext, reached:
   }
   if (area === 'studio') return { response: await studioFrame(request, config, env, ctx), area }
   if (area === 'delivery') return { response: await handleDelivery(request, url, config, env, ctx), area }
+  if (area === 'compare') return { response: await handleCompare(request, config, env, ctx), area }
   // As a portal entry nothing answers before the host is found among the live portal rows.
   if (entry === 'public' && isHealthPath(area, url.pathname)) {
     return { response: await handleHealthCheck(request, area, config, ctx, env.HEALTH_RATE_LIMITER, env.CF_VERSION_METADATA.id, env.ASSETS !== undefined), area }
@@ -1297,7 +1316,7 @@ const failStuckExports: CronJob = async (sql) => {
   })
 }
 
-// Bank transfers unpaid after 3 days and card payments not completed in a day are cancelled, their stock released (FIRST-RELEASE §1).
+// Bank transfers unpaid after 3 days and card payments not completed in 30 minutes are cancelled, their stock released (FIRST-RELEASE §1).
 const releaseUnpaid: CronJob = async (sql, config) => {
   const settle = { sql, activity: activityLog, gateways: paymentsFor(config).gateways, secrets: await (secretsFor(config) ?? null), now: () => new Date() }
   const released = await releaseUnpaidOrders(settle, new Date()).catch((error: unknown) => {
@@ -1468,6 +1487,13 @@ const purgeCarts: CronJob = async (sql) => {
   })
 }
 
+// Agents' sign-in codes past their 10 minutes and tokens a month past expiry (docs/api/AGENTS.md §3).
+const purgeAgentAuth: CronJob = async (sql) => {
+  await withSystemScope(sql, (tx) => deleteExpiredAgentAuth(tx, new Date())).catch((error: unknown) => {
+    logEvent({ event: 'agent_auth_purge_failed', api: 'system', code: error instanceof Error ? error.name : 'unknown' })
+  })
+}
+
 // The webhook delivery log keeps a month (LOGGING §8's technical logs); replays reach back a week.
 const purgeWebhookLog: CronJob = async (sql) => {
   await drained(() => withSystemScope(sql, (tx) => deleteOldDeliveries(tx, new Date(Date.now() - 30 * 86_400_000), purgeBatch)), runsPerDay).catch((error: unknown) => {
@@ -1514,7 +1540,7 @@ export const cronGroups: Readonly<Record<string, readonly CronJob[]>> = {
   '* * * * *': [sweepDeliveries, expireSms, expireWhatsAppCodes, advanceCoreRollouts, relayOrHandOff, publishDuePosts],
   '*/5 * * * *': [queueDomainChecks, queueTracking, failStuckExports, releaseUnpaid, applyScheduledMoves, endDueTrials, suspendOverdue, markAbandoned, queueReminders, queueWishlistReminders, autoPublish],
   '0 * * * *': [refreshRates, rankProducts, purgeExpiredExports, purgeShopperSignIns, purgeRiderCodes, purgeSignups, followPlanSubscriptions],
-  '0 3 * * *': [purgeCarts, purgeWebhookLog, pruneStorefrontHistory, cleanStorefrontFiles, readStorefrontVitals, retireOldCoreImages, remindRenewals, endDomainGrace],
+  '0 3 * * *': [purgeCarts, purgeAgentAuth, purgeWebhookLog, pruneStorefrontHistory, cleanStorefrontFiles, readStorefrontVitals, retireOldCoreImages, remindRenewals, endDomainGrace],
 }
 
 const runCron = async (cron: string, env: Env): Promise<void> => {

@@ -1586,7 +1586,8 @@
       "support_session": "Support session",
       "job": "System job",
       "provider": "Provider",
-      "anonymous": "Unknown"
+      "anonymous": "Unknown",
+      "agent": "AI agent"
     },
     "levels": {
       "admin": "Admin",

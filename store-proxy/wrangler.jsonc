@@ -49,7 +49,8 @@
       "routes": [
         { "pattern": "*/*", "zone_name": "shopevy.com" },
         { "pattern": "*/*", "zone_name": "dripfunnel.ai" },
-        { "pattern": "*.my-store.one/*", "zone_name": "my-store.one" }
+        { "pattern": "*.my-store.one/*", "zone_name": "my-store.one" },
+        { "pattern": "my-store.one/mcp", "zone_name": "my-store.one" }
       ]
     }
   }

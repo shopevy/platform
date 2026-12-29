@@ -1320,6 +1320,7 @@ type Mutation {
   revokeInvitation(invitationId: ID!): Boolean
   revokeSupplierInvitation(invitationId: ID!): Boolean
   rotateApiKey(id: ID!): IssuedApiKey
+  saveAgentSettings(input: StoreAgentSettingsInput!): StoreAgentSettings
   saveBadge(id: ID, input: BadgeInput!): ID
   saveBillingDetails(input: BillingDetailsInput!): BillingDetails
   saveBlogPost(id: ID, input: BlogPostInput!, revision: Int): ContentEntry
@@ -2089,6 +2090,7 @@ type PricingPrice {
 
 type Product {
   approval: String
+  brand: String
   category: String
   createdAt: String
   customiseDisplay: String
@@ -2173,6 +2175,7 @@ input ProductFilterValueInput {
 }
 
 input ProductInput {
+  brand: String
   category: String
   customiseDisplay: String
   description: String
@@ -2519,6 +2522,7 @@ type Query {
   abandonedCarts(after: String, before: String, first: Int, search: String, tab: String!): AbandonedCartPage
   activityExport(id: ID!): StoreActivityExport
   activityLog(after: String, before: String, filter: StoreActivityFilter, first: Int): StoreActivityPage
+  agentSettings: StoreAgentSettings
   apiKeyChoices: ApiKeyChoices
   apiKeys(after: String, before: String, first: Int): ApiKeyPage
   apps(after: String, before: String, first: Int): InstalledAppPage
@@ -3238,6 +3242,20 @@ input StoreAddressInput {
   street: String
 }
 
+type StoreAgentSettings {
+  agentAccess: Boolean
+  crossStoreListing: Boolean
+  mcpUrl: String
+  partnerAllowsCrossStore: Boolean
+  returns: StoreReturnPolicy
+}
+
+input StoreAgentSettingsInput {
+  agentAccess: Boolean!
+  crossStoreListing: Boolean!
+  returns: StoreReturnPolicyInput!
+}
+
 type StoreAiAccount {
   accountLabel: String
   authType: String
@@ -3422,6 +3440,20 @@ type StoreReport {
   tax(first: Int): ReportTax
   timeZone: String
   to: String
+}
+
+type StoreReturnPolicy {
+  accepted: Boolean
+  refundMethod: String
+  shippingPaidBy: String
+  windowDays: Int
+}
+
+input StoreReturnPolicyInput {
+  accepted: Boolean
+  refundMethod: String
+  shippingPaidBy: String
+  windowDays: Int
 }
 
 type StoreState {

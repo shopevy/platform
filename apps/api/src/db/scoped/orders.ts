@@ -22,6 +22,10 @@ export interface CartToPlaceRow {
 export const lockCart = async (tx: ScopedSql, storeId: string, orderId: string): Promise<(CartToPlaceRow & { revision: number }) | null> =>
   (await tx<(CartToPlaceRow & { revision: number })[]>`select id, customer_id, email, phone, currency, revision from "order" where id = ${orderId} and store_id = ${storeId} and state = 'cart' for update`)[0] ?? null
 
+/** The store's catalogue version (migration 0064's triggers bump it on any price or product change), read around placing. */
+export const selectCatalogVersion = async (tx: ScopedSql, storeId: string): Promise<string | null> =>
+  (await tx<{ version: string }[]>`select catalog_version::text as version from storefront where store_id = ${storeId}`)[0]?.version ?? null
+
 export interface SnapshotVersionRow {
   id: string
   product_id: string
@@ -123,8 +127,13 @@ export interface OrderSnapshot {
   paymentMethod: string
   paymentDueBy: Date | null
   stockReserved: boolean
+  /** Where it was placed, and by which agent (migration 0459); left out for the ways that don't say. */
+  source?: OrderSource | null
+  agent?: string | null
   now: Date
 }
+
+export type OrderSource = 'storefront' | 'app' | 'agent'
 
 export const writeSnapshot = async (tx: ScopedSql, storeId: string, s: OrderSnapshot): Promise<void> => {
   // Independent rows, sent together on the transaction: one round trip, not one each (#1590).
@@ -147,7 +156,7 @@ export const writeSnapshot = async (tx: ScopedSql, storeId: string, s: OrderSnap
     update "order" set state = 'placed', number = ${s.number}, placed_at = ${s.now}, tax_inclusive = ${s.tax.inclusive},
       subtotal_amount = ${s.subtotal.toString()}, discount_amount = ${s.discount.toString()}, shipping_amount = ${(s.shipping?.amount ?? 0n).toString()}, tax_amount = ${s.tax.amount.toString()},
       total_amount = ${s.total.toString()}, shipping_method_label = ${s.shipping?.label ?? null}, shipping_option = ${s.shippingOption}, delivery_warehouse_id = ${s.deliveryWarehouseId}, payment_method = ${s.paymentMethod},
-      age_confirmed_at = ${s.ageConfirmedAt}, payment_due_by = ${s.paymentDueBy}, stock_reserved = ${s.stockReserved}, checkout_step = null, cart_expires_at = null,
+      age_confirmed_at = ${s.ageConfirmedAt}, payment_due_by = ${s.paymentDueBy}, stock_reserved = ${s.stockReserved}, source = ${s.source ?? null}, agent = ${s.agent ?? null}, checkout_step = null, cart_expires_at = null,
       updated_at = ${s.now}, revision = revision + 1
     where id = ${s.orderId} and store_id = ${storeId}
   `
@@ -294,7 +303,7 @@ export interface ShopOrderRow {
   shipping_option: 'courier' | 'flat' | 'pickup' | 'own_delivery' | null
   placed_at: Date
   payment_due_by: Date | null
-  lines: { name: string; version_name: string | null; quantity: number; unit_amount: string; line_total_amount: string; gift: { recipientName: string; recipientEmail: string; sendOn: string | null } | null; answers: SnapshotAnswer[] | null }[]
+  lines: { id: string; name: string; version_name: string | null; quantity: number; unit_amount: string; line_total_amount: string; gift: { recipientName: string; recipientEmail: string; sendOn: string | null } | null; answers: SnapshotAnswer[] | null }[]
   /** Each paid download's grant, and each key the order took (migration 0171): none before payment. */
   downloads: { id: string; name: string; uses_left: number; expires_at: string }[]
   keys: { name: string; key: string }[]
@@ -316,7 +325,7 @@ export const selectShopOrder = async (tx: ScopedSql, storeId: string, orderId: s
       select o.id, o.number, o.state, o.payment_state, o.payment_method, o.email, o.phone, o.currency, o.subtotal_amount::text as subtotal_amount,
         o.discount_amount::text as discount_amount, o.shipping_amount::text as shipping_amount, o.tax_amount::text as tax_amount, o.total_amount::text as total_amount, o.gift_card_amount::text as gift_card_amount, o.tax_inclusive,
         o.shipping_method_label, o.shipping_option, o.placed_at, o.payment_due_by,
-        coalesce((select json_agg(json_build_object('name', l.name, 'version_name', l.version_name, 'quantity', l.quantity,
+        coalesce((select json_agg(json_build_object('id', l.id, 'name', l.name, 'version_name', l.version_name, 'quantity', l.quantity,
           'unit_amount', l.unit_amount::text, 'line_total_amount', l.line_total_amount::text, 'answers', l.answers, 'gift', case when l.gift_recipient_email is null then null
             else json_build_object('recipientName', l.gift_recipient_name, 'recipientEmail', l.gift_recipient_email, 'sendOn', l.gift_send_on) end) order by l.position)
           from order_line l where l.order_id = o.id), '[]'::json) as lines,

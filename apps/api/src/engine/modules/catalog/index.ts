@@ -176,6 +176,7 @@ const fieldsOf = (clean: CleanProduct, visibility: 'visible' | 'hidden'): Produc
   returnsText: clean.returnsText,
   seoTitle: clean.seoTitle,
   seoDescription: clean.seoDescription,
+  brand: clean.brand,
 })
 
 const versionFieldsOf = (v: CleanVersion, position: number): VersionFields => ({
@@ -484,6 +485,7 @@ export const createCatalogService = ({ sql, context, actor, activity, facts, now
         returnsText: source.returns_text,
         seoTitle: source.seo_title,
         seoDescription: source.seo_description,
+        brand: source.brand,
         options: source.options.map((o) => ({ id: null, name: o.name, values: o.values.map((v) => ({ id: null, name: v.name })) })),
         versions: source.versions.map((v) => ({
           id: null,

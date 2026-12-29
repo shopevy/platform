@@ -12,6 +12,10 @@ import type { TenantContext } from '#core/tenancy'
 import { withScope, withSystemScope } from '#db/scoped/index'
 import { applyOutcome, releaseUnpaidOrders, settleOrder, type PaymentWiring, type SettleDeps } from '#engine/modules/checkout/index'
 import { handleStripeHook } from '#hooks/stripe'
+import { handleAgentRequest } from '#apis/mcp/server'
+import { crossStoreTools } from '#apis/mcp/crossStore'
+import { handleFeed } from '#apis/shop/feeds'
+import { insertAgentClient, insertAgentGrant } from '#db/scoped/agentAuth'
 import { handleStripeConnectCallback } from '#hooks/stripeConnect'
 import { signPayload, type StripeApi } from '#integrations/stripe/index'
 import { activityLog } from '#saas/activity/index'
@@ -42,8 +46,15 @@ let refused = false
 let paidBeforeCancel: PaymentOutcome | null = null
 const cancelled: string[] = []
 let stillProcessing = false
+const linked: (PaymentRequest & { title: string; expiresAt: Date })[] = []
 const stripe: PaymentGateway = {
   available: () => true,
+  link: async (_, request) => {
+    linked.push(request)
+    const ref = `cs_test_link${linked.length}`
+    outcomes.set(ref, { state: 'pending' })
+    return { providerRef: ref, url: `https://checkout.stripe.com/c/pay/${ref}` }
+  },
   start: async (account, request) => {
     started.push(request)
     const ref = `pi_test${started.length}`
@@ -105,7 +116,7 @@ beforeAll(async () => {
   const [p] = await db.sql<{ id: string }[]>`insert into product (store_id, name, slug, visibility) values (${stores.us}, 'Mug', 'mug', 'visible') returning id`
   mug = (await db.sql<{ id: string }[]>`insert into product_version (store_id, product_id, sku, position, track_stock) values (${stores.us}, ${p?.id ?? ''}, 'M1', 0, true) returning id`)[0]?.id ?? ''
   await db.sql`insert into version_price (version_id, store_id, currency, amount) values (${mug}, ${stores.us}, 'USD', 2000)`
-  await db.sql`insert into stock_level (version_id, warehouse_id, store_id, on_hand) select ${mug}, w.id, ${stores.us}, 5 from warehouse w where w.store_id = ${stores.us} and w.is_default`
+  await db.sql`insert into stock_level (version_id, warehouse_id, store_id, on_hand) select ${mug}, w.id, ${stores.us}, 100 from warehouse w where w.store_id = ${stores.us} and w.is_default`
   await db.sql`insert into store_shipping (store_id, flat_enabled, flat_amount, pickup_enabled, pickup_hours, currency, area_mode, saved_at, revision)
     values (${stores.us}, true, 799, false, null, 'USD', 'everywhere', now(), 1)
     on conflict (store_id) do update set flat_enabled = excluded.flat_enabled, flat_amount = excluded.flat_amount, pickup_enabled = excluded.pickup_enabled, pickup_hours = excluded.pickup_hours, currency = excluded.currency, area_mode = excluded.area_mode, saved_at = excluded.saved_at, revision = excluded.revision`
@@ -257,15 +268,18 @@ describe('Paying by card', () => {
     taxDown = false
   })
 
-  it('starts the payment on the connected account first, then places the order unpaid with no stock held', async () => {
+  it('starts the payment on the connected account first, then places the order unpaid with its stock held', async () => {
     const token = await readyCart(2)
     const { placed } = await placeStripe(token)
     expect(placed?.payment).toEqual({ providerRef: 'pi_test1', publicKey: 'pk_live_platform', accountId: 'acct_columbus', clientSecret: 'pi_test1_secret_x' })
     paid = placed?.orderId ?? ''
     expect(started[0]).toMatchObject({ orderId: paid, amount: { amount: await totalOf(paid), currency: 'USD' }, customer: { email: 'sam@example.com' }, returnUrl: `https://${live}/order/${paid}/` })
-    expect((await db.sql`select state, payment_state, stock_reserved from "order" where id = ${paid}`)[0]).toEqual({ state: 'placed', payment_state: 'pending', stock_reserved: false })
+    expect((await db.sql`select state, payment_state, stock_reserved from "order" where id = ${paid}`)[0]).toEqual({ state: 'placed', payment_state: 'pending', stock_reserved: true })
     expect(await db.sql`select provider_ref, state, mode from payment where order_id = ${paid}`).toEqual([{ provider_ref: 'pi_test1', state: 'pending', mode: 'live' }])
-    expect(await reserved()).toBe(0)
+    expect(await reserved()).toBe(2)
+    // Due in 30 minutes, after which the sweep lets the order and its stock go (decided 2026-12-29).
+    const due = (await db.sql<{ minutes: number }[]>`select round(extract(epoch from payment_due_by - placed_at) / 60)::int as minutes from "order" where id = ${paid}`)[0]?.minutes
+    expect(due).toBe(30)
     // A card order goes through on payment, so the shopper hears nothing yet (#312).
     expect(await updates(paid)).toEqual([])
     // A live guest is a customer from placement, whatever pays (#312).
@@ -346,27 +360,24 @@ describe('Paying by card', () => {
     expect(await db.sql`select 1 from customer where email = 'preview@example.com'`).toHaveLength(0)
   })
 
-  it('holds stock that sold out meanwhile, since the money is taken, and says so for the merchant', async () => {
+  it('refuses a card order for stock already held by others, so a paid order is never oversold', async () => {
     const token = await readyCart(1)
-    const { placed } = await placeStripe(token)
-    const id = placed?.orderId ?? ''
     await db.sql`update stock_level set on_hand = reserved where version_id = ${mug}`
     try {
-      outcomes.set(placed?.payment?.providerRef ?? '', { state: 'captured', amount: { amount: await totalOf(id), currency: 'USD' } })
-      expect(await settleOrder(settleDeps(), stores.us, id)).toBe('paid')
-      // Written in one transaction, so in no set order.
-      expect((await actions(id)).sort()).toEqual(['order.oversold:provider', 'order.paid:provider', 'order.placed:anonymous'])
+      const before = await reserved()
+      expect((await placeStripe(token)).code).toBe('OUT_OF_STOCK')
+      expect(await reserved()).toBe(before)
     } finally {
-      await db.sql`update stock_level set on_hand = 50 where version_id = ${mug}`
+      await db.sql`update stock_level set on_hand = 100 where version_id = ${mug}`
     }
   })
 
-  it('lets a card order unpaid for a day go, unless Stripe says it was paid, or can’t be asked', async () => {
+  it('lets a card order unpaid for 30 minutes go, its stock with it, unless Stripe says it was paid, or can’t be asked', async () => {
     const unpaid = (await placeStripe(await readyCart(1))).placed?.orderId ?? ''
     const late = (await placeStripe(await readyCart(1))).placed
     const lateId = late?.orderId ?? ''
     outcomes.set(late?.payment?.providerRef ?? '', { state: 'captured', amount: { amount: await totalOf(lateId), currency: 'USD' } })
-    const tomorrow = new Date(Date.now() + 86_400_000 + 60_000)
+    const tomorrow = new Date(Date.now() + 30 * 60_000 + 60_000)
     unavailable = true
     expect(await releaseUnpaidOrders(settleDeps(tomorrow), tomorrow)).toBe(0)
     unavailable = false
@@ -583,5 +594,193 @@ describe('Disconnecting', () => {
       { provider: 'paypal', live: false },
       { provider: 'bank_transfer', live: true },
     ])
+  })
+})
+
+describe('a payment link for an agent (docs/api/AGENTS.md §4)', () => {
+  const placeLink = async (token: string) => {
+    const placed = await shop('mutation { placeOrder(provider: "stripe", paymentLink: true) { orderId payBy payment { providerRef paymentUrl clientSecret } } }', token)
+    return { code: placed.code, placed: placed.data?.['placeOrder'] as { orderId: string; payBy: string; payment: { providerRef: string; paymentUrl: string; clientSecret: string | null } } | undefined }
+  }
+
+  it('places the order with its stock held and hands back Stripe’s page, never charging, tagged as an agent’s', async () => {
+    const { placed } = await placeLink(await readyCart(1))
+    expect(placed?.payment).toEqual({ providerRef: 'cs_test_link1', paymentUrl: 'https://checkout.stripe.com/c/pay/cs_test_link1', clientSecret: null })
+    const id = placed?.orderId ?? ''
+    expect(linked[0]).toMatchObject({ orderId: id, title: expect.any(String), returnUrl: `https://${live}/order/${id}/` })
+    // The page outlives the order's 30 minutes by one, so the sweep closes it before letting the order go.
+    expect(Math.round(((linked[0]?.expiresAt.getTime() ?? 0) - Date.parse(placed?.payBy ?? '')) / 1000)).toBe(60)
+    expect((await db.sql`select state, payment_state, stock_reserved, source, agent from "order" where id = ${id}`)[0]).toEqual({ state: 'placed', payment_state: 'pending', stock_reserved: true, source: 'agent', agent: 'Other agent' })
+    expect((await db.sql`select actor_kind, actor_label, api from activity_log where action = 'order.placed' and target_id = ${id}`)[0]).toEqual({ actor_kind: 'agent', actor_label: 'Other agent', api: 'mcp' })
+    outcomes.set('cs_test_link1', { state: 'captured', amount: { amount: await totalOf(id), currency: 'USD' } })
+    expect(await settleOrder(settleDeps(), stores.us, id)).toBe('paid')
+  })
+
+  it('tags a storefront’s order as the storefront’s', async () => {
+    const id = (await placeStripe(await readyCart(1))).placed?.orderId ?? ''
+    expect((await db.sql`select source, agent from "order" where id = ${id}`)[0]).toEqual({ source: 'storefront', agent: null })
+  })
+
+  it('refuses a link where the merchant turned agents off', async () => {
+    await db.sql`update store set agent_access = false where id = ${stores.us}`
+    try {
+      expect((await placeLink(await readyCart(1))).code).toBe('AGENTS_OFF')
+    } finally {
+      await db.sql`update store set agent_access = true where id = ${stores.us}`
+    }
+  })
+})
+
+describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
+  let rpcId = 0
+  const mcp = async (method: string, params: Record<string, unknown> = {}, opts: { path?: string; bearer?: string; origin?: string; agentCalls?: boolean } = {}) => {
+    const found = await resolveShopper(db.sql, new Request(`https://${live}/mcp`), live, 'shop.example')
+    if (found.kind !== 'found') throw new Error('no store')
+    const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: 'Claude-User/1.0' }, couriers: null, payments: wiring, secrets: null, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
+    const headers: Record<string, string> = { 'content-type': 'application/json', ...(opts.bearer ? { authorization: `Bearer ${opts.bearer}` } : {}), ...(opts.origin ? { origin: opts.origin } : {}) }
+    const request = new Request(`https://${live}${opts.path ?? '/mcp'}`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }) })
+    const response = await handleAgentRequest(request, new URL(request.url), context, { allowAgentCall: async () => opts.agentCalls ?? true })
+    const text = await response.text()
+    return { status: response.status, headers: response.headers, body: text ? (JSON.parse(text) as { result?: { structuredContent?: Record<string, unknown>; isError?: boolean; tools?: { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean } }[]; protocolVersion?: string }; error?: { code: number } }) : null }
+  }
+  const tool = async (name: string, args: Record<string, unknown>, opts: { path?: string; bearer?: string } = {}) => (await mcp('tools/call', { name, arguments: args }, opts)).body?.result
+
+  it('starts a session and lists read tools apart from write tools, each annotated', async () => {
+    expect((await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } })).body?.result?.protocolVersion).toBe('2025-06-18')
+    const listed = (await mcp('tools/list')).body?.result?.tools ?? []
+    const named = (n: string) => listed.find((t) => t.name === n)?.annotations
+    expect(named('search_products')).toMatchObject({ readOnlyHint: true, destructiveHint: false })
+    expect(named('create_checkout')).toMatchObject({ readOnlyHint: false, destructiveHint: false })
+    expect(named('cancel_order')).toMatchObject({ readOnlyHint: false, destructiveHint: true })
+    // The customer's own orders only on the signed-in endpoint.
+    expect(listed.map((t) => t.name)).not.toContain('list_my_orders')
+  })
+
+  it('goes from search to a payment link as a guest, never charging, the order an agent’s', async () => {
+    const found = await tool('search_products', { query: 'mug', in_stock: true })
+    const productId = ((found?.structuredContent?.['products'] as { product_id: string }[])[0])?.product_id ?? ''
+    const product = await tool('get_product', { product_id: productId })
+    const variantId = (product?.structuredContent?.['variants'] as { variant_id: string }[])[0]?.variant_id ?? ''
+    expect(variantId).toBe(mug)
+    const quote = await tool('get_delivery_quote', { items: [{ variant_id: mug, quantity: 1 }], country: 'US', postal_code: '10001' })
+    expect(quote?.structuredContent).toMatchObject({ deliverable: true, items_subtotal: { amount: '20.00', currency: 'USD' } })
+    const cart = await tool('create_cart', { items: [{ variant_id: mug, quantity: 1 }] })
+    const cartToken = String(cart?.structuredContent?.['cart_token'])
+    const ready = await tool('update_cart', { cart_token: cartToken, contact: { email: 'sam@example.com' }, shipping_address: { name: 'Sam', line1: '1 High St', city: 'New York', region: 'NY', postal_code: '10001', country: 'US', phone: '+12125550100' }, shipping_option: 'flat' })
+    expect(ready?.isError).toBe(false)
+    const placed = await tool('create_checkout', { cart_token: cartToken })
+    expect(placed?.isError).toBe(false)
+    expect(String(placed?.structuredContent?.['payment_url'])).toMatch(/^https:\/\/checkout\.stripe\.com\//)
+    const orderId = String(placed?.structuredContent?.['order_id'])
+    expect((await db.sql`select source, agent, payment_state from "order" where id = ${orderId}`)[0]).toEqual({ source: 'agent', agent: 'Claude', payment_state: 'pending' })
+    expect((await tool('get_order_status', { order_id: orderId, cart_token: cartToken }))?.structuredContent).toMatchObject({ state: 'placed', payment_state: 'pending' })
+    // Another caller without the token sees nothing of it.
+    expect((await tool('get_order_status', { order_id: orderId }))?.isError).toBe(true)
+    expect((await tool('cancel_order', { order_id: orderId, cart_token: cartToken }))?.structuredContent).toEqual({ order_id: orderId, cancelled: true })
+    expect((await db.sql`select actor_kind, actor_label, api from activity_log where action = 'order.cancelled' and target_id = ${orderId}`)[0]).toEqual({ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' })
+  })
+
+  it('answers bad arguments as the tool’s own error, with what to fix', async () => {
+    const r = await tool('get_product', { product_id: 'not-an-id' })
+    expect(r?.isError).toBe(true)
+    expect(r?.structuredContent?.['error']).toBe('INVALID_INPUT')
+  })
+
+  it('refuses a page on another site, a shop with agents off, and an agent past its budget', async () => {
+    expect((await mcp('tools/list', {}, { origin: 'https://evil.example' })).status).toBe(403)
+    expect((await mcp('tools/list', {}, { agentCalls: false })).status).toBe(429)
+    await db.sql`update store set agent_access = false where id = ${stores.us}`
+    try {
+      expect((await mcp('tools/list')).status).toBe(403)
+    } finally {
+      await db.sql`update store set agent_access = true where id = ${stores.us}`
+    }
+  })
+
+  it('asks for sign-in on the account endpoint, and with a token lists that customer’s orders only, in this store only', async () => {
+    const unsigned = await mcp('tools/list', {}, { path: '/mcp/account' })
+    expect(unsigned.status).toBe(401)
+    expect(unsigned.headers.get('www-authenticate')).toContain('resource_metadata="https://columbus.shop.example/.well-known/oauth-protected-resource/mcp/account"')
+    const [customer] = await db.sql<{ id: string }[]>`insert into customer (store_id, email, status) values (${stores.us}, 'agent-buyer@example.com', 'active') returning id`
+    const client = await withSystemScope(db.sql, (tx) => insertAgentClient(tx, stores.us, 'Claude', ['https://claude.ai/api/mcp/auth_callback']))
+    const verifier = 'v'.repeat(43)
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+    const code = 'c'.repeat(64)
+    await withSystemScope(db.sql, async (tx) => insertAgentGrant(tx, { codeHash: await hashSessionId(code), clientId: client.id, storeId: stores.us, customerId: customer?.id ?? '', redirectUri: 'https://claude.ai/api/mcp/auth_callback', codeChallenge: challenge, expiresAt: new Date(Date.now() + 60_000) }))
+    const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/token`), live, 'shop.example')
+    if (found.kind !== 'found') throw new Error('no store')
+    const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: null }, couriers: null, allowNewCart: async () => true, now: () => new Date() }
+    const exchange = (body: Record<string, string>) => handleAgentRequest(new Request(`https://${live}/oauth/token`, { method: 'POST', body: new URLSearchParams(body) }), new URL(`https://${live}/oauth/token`), context, { allowAgentCall: async () => true })
+    const form = { grant_type: 'authorization_code', code, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', client_id: client.id }
+    expect((await exchange({ ...form, code_verifier: 'w'.repeat(43) })).status).toBe(400)
+    // A wrong verifier spends the code, as a stolen one would.
+    await withSystemScope(db.sql, async (tx) => insertAgentGrant(tx, { codeHash: await hashSessionId(code), clientId: client.id, storeId: stores.us, customerId: customer?.id ?? '', redirectUri: form.redirect_uri, codeChallenge: challenge, expiresAt: new Date(Date.now() + 60_000) }))
+    const issued = await exchange({ ...form, code_verifier: verifier })
+    const accessToken = ((await issued.json()) as { access_token: string }).access_token
+    expect(issued.status).toBe(200)
+    expect((await exchange({ ...form, code_verifier: verifier })).status).toBe(400)
+    const listed = (await mcp('tools/list', {}, { path: '/mcp/account', bearer: accessToken })).body?.result?.tools ?? []
+    expect(listed.map((t) => t.name)).toContain('list_my_orders')
+    expect((await tool('list_my_orders', {}, { path: '/mcp/account', bearer: accessToken }))?.structuredContent).toEqual({ orders: [], next_cursor: null })
+    // The token is this store's only: on another store's host it stands for nobody.
+    expect(await withSystemScope(db.sql, async (tx) => (await tx`select 1 from agent_token where store_id = ${stores.other}`).length)).toBe(0)
+  })
+})
+
+describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §9)', () => {
+  const contextOf = async (path: string) => {
+    const found = await resolveShopper(db.sql, new Request(`https://${live}${path}`), live, 'shop.example')
+    if (found.kind !== 'found') throw new Error('no store')
+    const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: 'ChatGPT-User/1.0' }, couriers: null, payments: wiring, secrets: null, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
+    return context
+  }
+  const ucp = async (name: string, args: Record<string, unknown>) => {
+    const request = new Request(`https://${live}/ucp/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })
+    const response = await handleAgentRequest(request, new URL(request.url), await contextOf('/ucp/mcp'), { allowAgentCall: async () => true })
+    return ((await response.json()) as { result: { structuredContent: Record<string, unknown>; isError: boolean } }).result
+  }
+
+  it('publishes a UCP profile naming its MCP checkout binding, and hands the buyer to the provider’s page to pay', async () => {
+    const profile = await handleAgentRequest(new Request(`https://${live}/.well-known/ucp`), new URL(`https://${live}/.well-known/ucp`), await contextOf('/.well-known/ucp'), { allowAgentCall: async () => true })
+    expect(((await profile.json()) as { ucp: { services: Record<string, { transport: string; endpoint: string }[]> } }).ucp.services['dev.ucp.shopping']?.[0]).toMatchObject({ transport: 'mcp', endpoint: `https://${live}/ucp/mcp` })
+    const meta = { 'ucp-agent': { profile: 'https://agent.example/profile' }, 'idempotency-key': crypto.randomUUID() }
+    const made = await ucp('create_checkout', {
+      checkout: {
+        line_items: [{ item: { id: mug }, quantity: 1 }],
+        buyer: { email: 'ucp@example.com' },
+        fulfillment: { destination: { name: 'Ava', street_address: '1 High St', address_locality: 'New York', address_region: 'NY', postal_code: '10001', address_country: 'US', phone_number: '+12125550100' }, selected: 'flat' },
+      },
+    })
+    expect(made.isError).toBe(false)
+    const id = String(made.structuredContent['id'])
+    const completed = await ucp('complete_checkout', { meta, id })
+    expect(completed.structuredContent).toMatchObject({ status: 'requires_escalation', continue_url: expect.stringMatching(/^https:\/\/checkout\.stripe\.com\//) })
+  })
+
+  it('serves Google’s and the JSON feed, one item per version, with brand and GTIN', async () => {
+    await db.sql`update product_version set barcode = '0012345678905' where id = ${mug}`
+    await db.sql`update product set brand = 'Buckeye Mugs' where store_id = ${stores.us}`
+    const context = await contextOf('/feeds/google.xml')
+    const google = await (await handleFeed(new Request(`https://${live}/feeds/google.xml`), new URL(`https://${live}/feeds/google.xml`), context, { cache: null, returnPolicy: async () => null, keep: () => undefined })).text()
+    expect(google).toContain(`<g:id>${mug}</g:id>`)
+    expect(google).toContain('<g:gtin>0012345678905</g:gtin>')
+    expect(google).toContain('<g:brand>Buckeye Mugs</g:brand>')
+    const json = (await (await handleFeed(new Request(`https://${live}/feeds/products.json`), new URL(`https://${live}/feeds/products.json`), context, { cache: null, returnPolicy: async () => null, keep: () => undefined })).json()) as { products: { id: string; gtin: string; enable_checkout: boolean }[] }
+    expect(json.products.find((p) => p.id === mug)).toMatchObject({ gtin: '0012345678905', enable_checkout: false })
+  })
+
+  it('lists across stores only those that opted in, matched by GTIN, each naming its own MCP server', async () => {
+    const [search] = crossStoreTools(db.sql, 'shop.example')
+    const run = async () => ((await search?.run({ gtin: '0012345678905' }))?.structured['offers'] ?? []) as { variant_id: string; store_mcp: string | null }[]
+    expect(await run()).toEqual([])
+    await db.sql`update store set cross_store_listing = true where id = ${stores.us}`
+    try {
+      expect((await run()).map((o) => o.variant_id)).toEqual([mug])
+      await db.sql`update partner set cross_store_allowed = false where id = ${t.partnerA}`
+      expect(await run()).toEqual([])
+    } finally {
+      await db.sql`update partner set cross_store_allowed = true where id = ${t.partnerA}`
+      await db.sql`update store set cross_store_listing = false where id = ${stores.us}`
+    }
   })
 })

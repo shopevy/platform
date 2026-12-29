@@ -72,6 +72,7 @@ const productSchema = z.object({
   slug: z.string(),
   seoTitle: z.string().nullable(),
   seoDescription: z.string().nullable(),
+  brand: z.string().nullable().optional(),
   pricingCurrency: z.string().nullable(),
   photos: z.array(z.object({ id: z.string(), assetId: z.string(), url: z.string(), alt: z.string().nullable(), versionId: z.string().nullable() })),
   // The product's one video: an upload (`uploaded`, its asset) or a link to a video host (#1401).
@@ -102,7 +103,7 @@ const productSchema = z.object({
 export type EditorProduct = z.infer<typeof productSchema>
 export type EditorVersion = z.infer<typeof versionSchema>
 
-const productFields = `id revision name description productType visible approval sentBackReason supplier { id name } slug seoTitle seoDescription pricingCurrency
+const productFields = `id revision name description productType visible approval sentBackReason supplier { id name } slug seoTitle seoDescription brand pricingCurrency
   photos { id assetId url alt versionId }
   video { assetId uploaded url }
   options { id name values { id name } }
@@ -170,11 +171,14 @@ export interface ProductInput {
   slug?: string
   seoTitle: string
   seoDescription: string
+  /** Null clears it; left out keeps it (docs/api/AGENTS.md §5). */
+  brand?: string | null
   options: { id?: string; name: string; values: { id?: string; name: string }[] }[]
   versions: {
     id?: string
     choices: string[]
     sku: string | null
+    barcode: string | null
     visible: boolean
     prices: { currency: string; amount: string; compareAtAmount?: string }[]
     cost?: { currency: string; amount: string }

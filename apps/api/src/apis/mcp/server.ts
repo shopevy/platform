@@ -1,0 +1,91 @@
+import { graphql, type GraphQLSchema } from 'graphql'
+import { agentLabelOf } from '#core/agents'
+import { hashSessionId } from '#auth/session'
+import { shopSchema, type ShopContext } from '#apis/shop/schema'
+import { shopOf } from '#apis/shop/access'
+import {
+  accountResourcePath,
+  authorizationServerMetadata,
+  authorizationServerPath,
+  handleAuthorize,
+  handleRegister,
+  handleToken,
+  oauthPaths,
+  protectedResourceMetadata,
+  protectedResourcePath,
+  resolveAgentBearer,
+  signInRequired,
+  type OAuthDeps,
+} from './oauth'
+import { answerRpc, rpc } from './rpc'
+import { toolsFor, type ShopCall, type Tool } from './tools'
+import { ucpProfile, ucpTools } from './ucp'
+import { isFeedPath } from '#apis/shop/feeds'
+
+// A store's remote MCP server (docs/api/AGENTS.md §3): Streamable HTTP, stateless, JSON answers only. `/mcp` is anonymous
+// (search, guest cart, checkout link); `/mcp/account` needs the customer's OAuth token. Every tool runs the Shop API.
+
+export const mcpPath = '/mcp'
+export const ucpProfilePath = '/.well-known/ucp'
+export const ucpMcpPath = '/ucp/mcp'
+const agentPaths = new Set([mcpPath, accountResourcePath, ucpProfilePath, ucpMcpPath, protectedResourcePath, `${protectedResourcePath}${accountResourcePath}`, authorizationServerPath, oauthPaths.register, oauthPaths.authorize, oauthPaths.token])
+
+/** Whether the path is one of the agent surface's: the MCP servers, OAuth and its metadata, the UCP profile and the feeds. */
+export const isAgentPath = (pathname: string) => agentPaths.has(pathname) || isFeedPath(pathname)
+
+
+export interface AgentDeps {
+  /** The Worker's per-store budget for agents (API_RATE_LIMITER); refuses where it isn't bound. */
+  allowAgentCall: (key: string) => Promise<boolean>
+}
+
+/** Every agent path on a storefront host, after the Shop API's own host lookup and limits (index.ts handleShop). */
+export const handleAgentRequest = async (request: Request, url: URL, context: ShopContext, deps: AgentDeps): Promise<Response> => {
+  const { sql, shopper } = shopOf(context)
+  const origin = url.origin
+  if (url.pathname === protectedResourcePath || url.pathname === `${protectedResourcePath}${accountResourcePath}`) return protectedResourceMetadata(origin)
+  if (url.pathname === authorizationServerPath) return authorizationServerMetadata(origin)
+  // A shop that turned agents off answers none of it (Settings › AI agents, §2).
+  if (!shopper.agentAccess || !shopper.available) {
+    return new Response(JSON.stringify({ error: 'agents_off', message: 'This shop does not take AI agents. Open its website instead.' }), { status: 403, headers: { 'content-type': 'application/json' } })
+  }
+  const signIn: OAuthDeps['signIn'] = async (source, variables) => {
+    const result = await graphql({ schema: shopSchema as GraphQLSchema, source, variableValues: variables, contextValue: { ...context } })
+    return { data: (result.data as Record<string, unknown> | null | undefined) ?? null, code: (result.errors?.[0]?.extensions['code'] as string | undefined) ?? (result.errors ? 'FAILED' : null) }
+  }
+  const oauth: OAuthDeps = { sql, storeId: shopper.context.storeId, storeName: shopper.storeName ?? url.hostname, origin, now: context.now, signIn }
+  if (url.pathname === ucpProfilePath) return ucpProfile(origin, shopper)
+  if (url.pathname === oauthPaths.register) return handleRegister(request, oauth)
+  if (url.pathname === oauthPaths.authorize) return handleAuthorize(request, url, oauth)
+  if (url.pathname === oauthPaths.token) return handleToken(request, oauth)
+
+  // MCP's Streamable HTTP: a browser page on another site may not drive it (DNS rebinding); no SSE stream is offered.
+  const sentOrigin = request.headers.get('origin')
+  if (sentOrigin && sentOrigin !== origin) return new Response(null, { status: 403 })
+  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } })
+  const account = url.pathname === accountResourcePath
+  const bearer = await resolveAgentBearer(sql, shopper.context.storeId, request, context.now())
+  if (account && !bearer) return signInRequired(origin)
+  const agent = bearer?.agent ?? agentLabelOf(context.facts.userAgent)
+  if (!(await deps.allowAgentCall(`mcp:${shopper.context.storeId}:${agent}`))) return rpc(null, { error: { code: -32000, message: 'Too many requests to this shop. Wait a minute, then try again.' } }, 429)
+
+  const call: ShopCall = async (source, variables, cartToken) => {
+    const orderTokenHash = cartToken && /^[0-9a-f]{64}$/.test(cartToken) ? await hashSessionId(cartToken) : null
+    const caller = { kind: 'shopper' as const, customerId: bearer?.customerId ?? null, orderTokenHash }
+    const scoped: ShopContext = { ...context, agent, shopper: { ...shopper, context: { ...shopper.context, caller } } }
+    const result = await graphql({ schema: shopSchema as GraphQLSchema, source, variableValues: variables, contextValue: scoped })
+    const error = result.errors?.[0]
+    return { data: (result.data as Record<string, unknown> | null | undefined) ?? null, error: error ? { code: (error.extensions['code'] as string | undefined) ?? 'FAILED', message: error.message } : null }
+  }
+  const available = url.pathname === ucpMcpPath ? ucpTools : toolsFor(bearer !== null && account)
+
+  const ucp = url.pathname === ucpMcpPath
+  return answerRpc(request, {
+    name: ucp ? 'shopevy-store-ucp' : 'shopevy-store',
+    title: shopper.storeName ?? url.hostname,
+    instructions: ucp
+      ? 'UCP checkout for one store (ucp.dev 2026-08-25). complete_checkout answers requires_escalation with continue_url, where the buyer pays; this server never charges.'
+      : 'This is one shop. Search, compare and quote delivery freely. Ask the customer before giving their contact or address. create_checkout returns a payment_url on the payment provider’s page: the customer pays there; this server never charges. Keep the cart_token for the customer’s cart and orders.',
+    tools: available.map((t: Tool) => ({ ...t, run: (input: Record<string, unknown>) => t.run(input, call, { agent }) })),
+  })
+}

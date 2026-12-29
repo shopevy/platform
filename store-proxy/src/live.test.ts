@@ -258,6 +258,16 @@ describe('the live site', () => {
     expect(edge.forwarded).toEqual([])
   })
 
+  it('sends the store’s agent surface to the API: its MCP server, OAuth, UCP profile and feeds, and nothing next to them', async () => {
+    for (const path of ['/mcp', '/mcp/account', '/oauth/token', '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/ucp', '/feeds/google.xml']) {
+      await get(`https://${hostA}${path}`, { method: 'POST', body: '{}' })
+    }
+    expect(api.forwarded.map((r) => new URL(r.url).pathname)).toEqual(['/mcp', '/mcp/account', '/oauth/token', '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/ucp', '/feeds/google.xml'])
+    await get(`https://${hostA}/mcpx`)
+    await get(`https://${hostA}/.well-known/security.txt`)
+    expect(api.forwarded).toHaveLength(7)
+  })
+
   it('sends the delivery app download to the API, and nothing else under /app', async () => {
     await get(`https://${hostA}/app/delivery.apk`)
     await get(`https://${hostA}/app/other.apk`)
