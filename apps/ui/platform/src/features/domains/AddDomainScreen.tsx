@@ -1,4 +1,4 @@
-import { Toast, useScreenState } from '@dripfunnel/shared/ui'
+import { environmentFor, Toast, useScreenState } from '@dripfunnel/shared/ui'
 import { getRouteApi, useNavigate, useRouter } from '@tanstack/react-router'
 import { useCallback, useState } from 'react'
 import { addPartnerDomain, loadPartnerDomains, recheckPartnerDomain, type Address, type DomainKind } from '../../api/domains'
@@ -45,15 +45,15 @@ export const AddDomainScreen = () => {
     return fresh ?? null
   }
 
-  const zone = zoneIn(domains.addresses)
+  const example = exampleFor(kind, zoneIn(domains.addresses), environmentFor(window.location.hostname))
 
   const onContinue = () => {
     const host = hostFrom(typed)
-    if (!host) return setError(refusalText('INVALID_INPUT', exampleFor(kind, zone)))
+    if (!host) return setError(refusalText('INVALID_INPUT', example))
     setBusy(true)
     addPartnerDomain(kind, host)
       .then(async (result) => {
-        if (!result.ok) return setError(refusalText(result.reason, exampleFor(kind, zone)))
+        if (!result.ok) return setError(refusalText(result.reason, example))
         // Saved, whatever happens next: without its records here, Domains shows them.
         const address = await reread().catch(() => null)
         if (!address) return void navigate({ to: '/domains' })
@@ -98,7 +98,7 @@ export const AddDomainScreen = () => {
         {step === 1 || !added ? (
           <AddressStep
             addresses={domains.addresses}
-            zone={zone}
+            example={example}
             kind={kind}
             typed={typed}
             error={error}
