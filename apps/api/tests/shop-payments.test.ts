@@ -626,6 +626,11 @@ describe('Disconnecting', () => {
 })
 
 describe('a shopper cancelling their own card order (#2166)', () => {
+  // 'Disconnecting' above leaves the store without Stripe.
+  beforeAll(async () => {
+    await db.sql`update payment_provider_account set status = 'live', external_account_id = 'acct_columbus' where store_id = ${stores.us} and provider = 'stripe'`
+  })
+
   const cancel = (orderId: string, token: string | null, host = live, session: string | null = null) => shop(`mutation { cancelMyOrder(orderId: "${orderId}") }`, token, host, session)
   const stateOf = async (id: string) => (await db.sql<{ state: string; payment_state: string }[]>`select state, payment_state from "order" where id = ${id}`)[0]
 
@@ -744,11 +749,6 @@ describe('a shopper cancelling their own card order (#2166)', () => {
 })
 
 describe('a payment link for an agent (docs/api/AGENTS.md §4)', () => {
-  // 'Disconnecting' above leaves the store without Stripe.
-  beforeAll(async () => {
-    await db.sql`update payment_provider_account set status = 'live', external_account_id = 'acct_columbus' where store_id = ${stores.us} and provider = 'stripe'`
-  })
-
   const placeLink = async (token: string) => {
     const placed = await shop('mutation { placeOrder(provider: "stripe", paymentLink: true) { orderId payBy payment { providerRef paymentUrl clientSecret } } }', token)
     return { code: placed.code, placed: placed.data?.['placeOrder'] as { orderId: string; payBy: string; payment: { providerRef: string; paymentUrl: string; clientSecret: string | null } } | undefined }
