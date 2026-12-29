@@ -77,6 +77,7 @@ export interface Draft {
   slug: string
   seoTitle: string
   seoDescription: string
+  brand: string
   options: DraftOption[]
   versions: DraftVersion[]
   photos: DraftPhoto[]
@@ -176,6 +177,7 @@ export const blankDraft = (units: Units = 'metric'): Draft => ({
   slug: '',
   seoTitle: '',
   seoDescription: '',
+  brand: '',
   options: [],
   versions: [blankVersion([])],
   photos: [],
@@ -281,6 +283,7 @@ export const draftOf = (product: EditorProduct, currency: string, { units = 'met
     slug: product.slug,
     seoTitle: product.seoTitle ?? '',
     seoDescription: product.seoDescription ?? '',
+    brand: product.brand ?? '',
     options: product.options.map((o) => ({ id: o.id, name: o.name, values: o.values.map((v) => ({ id: v.id, name: v.name })) })),
     versions: versions.length > 0 ? versions : [blankVersion([])],
     photos: product.photos.map((p) => ({ assetId: p.assetId, url: p.url, alt: p.alt ?? '' })),
@@ -491,6 +494,7 @@ export const inputOf = (draft: Draft, currency: string, side: 'merchant' | 'supp
     ...(draft.slug.trim() ? { slug: draft.slug.trim() } : {}),
     seoTitle: draft.seoTitle.trim(),
     seoDescription: draft.seoDescription.trim(),
+    brand: draft.brand.trim() || null,
     options: draft.options.map((o) => ({ ...(o.id ? { id: o.id } : {}), name: o.name.trim(), values: o.values.map((v) => ({ ...(v.id ? { id: v.id } : {}), name: v.name })) })),
     versions,
     // Left out for a product that never had questions, so its save writes nothing about them (CATALOG U1).

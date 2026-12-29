@@ -143,6 +143,7 @@ describe('the history and the address', () => {
     expect(eventText(event('order.cancelled', 'shopper', 'Farhan Ali'))).toBe('Cancelled · Shopper asked · Farhan Ali')
     expect(eventText(event('order.note_added', 'Gift wrap'))).toBe('Note · Gift wrap')
     expect(eventText(event('return.received'))).toBe('Return received')
+    expect(eventText({ ...event('order.placed', null, 'Farhan Ali'), actorKind: 'agent' })).toBe('Order placed · AI agent “Farhan Ali”')
     expect(eventText(event('something.new'))).toBe('Updated')
   })
 

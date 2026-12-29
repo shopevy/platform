@@ -70,6 +70,18 @@ export const servableShopperFile = (sql: postgres.Sql, storeId: string, id: stri
 
 /** Codes a cart holds at once (migration 0078). */
 export const maxCartCodes = 5
+
+/** Lines one delivery quote may price (docs/api/AGENTS.md §3). */
+export const maxQuoteLines = 20
+
+export interface DeliveryQuoteView {
+  currency: string
+  lines: { versionId: string; quantity: number; unitPrice: Money | null; lineTotal: Money | null; problem: CartLineView['problem'] }[]
+  subtotal: Money
+  /** False when the store doesn't deliver there: only collection in person is offered. */
+  deliverable: boolean
+  options: DeliveryOption[]
+}
 /** `answers`: why ANSWERS_INVALID, each naming the question (and choice) and a reason (PLATFORM-PROMPT §5.4). */
 export type CartResult<T> = { ok: true; value: T } | { ok: false; reason: CartRefusal; problems?: CheckoutProblem[]; answers?: AnswerProblem[] }
 
@@ -578,6 +590,36 @@ export const createCartService = (deps: CartDeps) => {
     })
   }
 
+  /**
+   * Items and delivery to an address with no cart written (docs/api/AGENTS.md §3): today's prices, what is left, and the
+   * store's delivery options. Offers and tax are worked out in a cart, which an agent creates next.
+   */
+  const deliveryQuote = async (lines: readonly { versionId: string; quantity: number }[], shipTo: { country: string; region: string | null; postal: string | null }): Promise<CartResult<DeliveryQuoteView>> => {
+    const ids = lines.map((l) => l.versionId.toLowerCase())
+    if (lines.length === 0 || lines.length > maxQuoteLines || new Set(ids).size !== ids.length || !ids.every(isUuid) || !lines.every((l) => Number.isInteger(l.quantity) && l.quantity >= 1 && l.quantity <= maxQuantity)) return { ok: false, reason: 'INVALID_INPUT' }
+    const items = await withScope(sql, deps.context, (tx) => catalog(deps.context).cartItemsIn(tx, ids))
+    const priced = lines.map((l, i) => {
+      const id = ids[i] ?? ''
+      const item = items.get(id) ?? null
+      const line = priceLine({ versionId: id, quantity: l.quantity, item: factsOf(item) })
+      return { versionId: id, quantity: l.quantity, unitPrice: line.unitPrice, lineTotal: line.lineTotal, problem: line.problem, physical: item?.product.productType === 'physical' }
+    })
+    const subtotal = priced.reduce((sum, l) => sum + (l.lineTotal?.amount ?? 0n), 0n)
+    const sent = priced.filter((l) => l.physical && l.lineTotal !== null).map((l) => ({ versionId: l.versionId, quantity: l.quantity }))
+    const shipping = sent.length > 0 ? await shippingFor(deps.context).quote({ lines: sent, shipTo, subtotal: { amount: subtotal, currency }, marketId }) : null
+    if (shipping && !shipping.ok) return { ok: false, reason: shipping.reason === 'INVALID_INPUT' ? 'INVALID_INPUT' : 'UNAVAILABLE' }
+    return {
+      ok: true,
+      value: {
+        currency,
+        lines: priced.map((l) => ({ versionId: l.versionId, quantity: l.quantity, unitPrice: l.unitPrice, lineTotal: l.lineTotal, problem: l.problem })),
+        subtotal: { amount: subtotal, currency },
+        deliverable: shipping ? shipping.value.deliverable : true,
+        options: shipping ? shipping.value.options : [],
+      },
+    }
+  }
+
   const setContact = (input: { email?: string | null | undefined; phone?: string | null | undefined; note?: string | null | undefined }) =>
     change(async (tx, row) => {
       const contact = cleanContact(input)
@@ -802,5 +844,5 @@ export const createCartService = (deps: CartDeps) => {
     return availableOffersOf(facts, offerInput)
   }
 
-  return { cart, cartAnd, availableOffers, guestCartId, add, setQuantity, setLineAnswers, quote, upload, removeUpload, setContact, setBusiness, setShippingAddress, setBillingAddress, setShippingOption, applyCode, removeCode, applyGiftCard: (code: string) => setGiftCard(code), removeGiftCard: () => setGiftCard(null), checkout, claim }
+  return { cart, cartAnd, availableOffers, guestCartId, add, setQuantity, setLineAnswers, quote, deliveryQuote, upload, removeUpload, setContact, setBusiness, setShippingAddress, setBillingAddress, setShippingOption, applyCode, removeCode, applyGiftCard: (code: string) => setGiftCard(code), removeGiftCard: () => setGiftCard(null), checkout, claim }
 }

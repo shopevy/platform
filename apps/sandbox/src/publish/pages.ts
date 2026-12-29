@@ -94,7 +94,19 @@ const postOf = (page: PlannedPage, s: CatalogueSnapshot) => (page.route === 'blo
 
 const text = z.string().nullish()
 const productAnswer = z.object({
-  product: z.object({ name: z.string().min(1), seoTitle: text, seoDescription: text, description: text, inStock: z.boolean().nullish(), price: moneySchema.nullish().catch(null), photos: z.array(z.object({ alt: text, image: z.object({ url: text }).nullish() })).nullish() }),
+  product: z.object({
+    name: z.string().min(1),
+    seoTitle: text,
+    seoDescription: text,
+    description: text,
+    inStock: z.boolean().nullish(),
+    price: moneySchema.nullish().catch(null),
+    photos: z.array(z.object({ alt: text, image: z.object({ url: text }).nullish() })).nullish(),
+    // Recorded since the agent work (docs/api/AGENTS.md §8); an older snapshot has neither and its data says less.
+    brand: text.catch(null),
+    updatedAt: z.iso.datetime({ offset: true }).nullish().catch(null),
+    versions: z.array(z.object({ sku: text, gtin: text, inStock: z.boolean().nullish(), price: moneySchema.nullish().catch(null) })).nullish().catch(null),
+  }),
 })
 const collectionAnswer = z.object({ collection: z.object({ name: z.string().min(1), seoTitle: text, seoDescription: text, description: text, image: z.object({ url: text }).nullish() }) })
 const listingAnswer = z.object({ products: z.object({ nodes: z.array(z.object({ name: z.string().min(1), slug: z.string().min(1) })) }) })
@@ -132,7 +144,8 @@ const itemSeo = (page: PlannedPage, s: CatalogueSnapshot, site: Site, extra: Pag
     if (!p) return null
     const url = `${s.origin}${productPath(slugOf(page.path))}`
     const photos = photosOf(p, s.origin)
-    const product = p.price ? { product: { name: p.name, price: p.price, available: p.inStock ?? false, description: p.description, images: photos.map((ph) => ph.url) } } : {}
+    const variants = (p.versions ?? []).flatMap((v) => (v.price ? [{ sku: v.sku ?? null, gtin: v.gtin ?? null, price: v.price, available: v.inStock ?? false }] : []))
+    const product = p.price ? { product: { name: p.name, price: p.price, available: p.inStock ?? false, description: p.description, images: photos.map((ph) => ph.url), brand: p.brand ?? null, variants } } : {}
     const description = p.seoDescription ?? (textOfRichText(p.description ?? '') || null)
     const seo = seoFor({ store: site, url, title: p.seoTitle ?? p.name, description, image: photos[0]?.url ?? null, imageAlt: photos[0]?.alt, preview: false, breadcrumbs: [home, { name: p.name, url }], ...extra, ...product })
     return { seo, title: p.seoTitle ?? p.name, description }
@@ -240,7 +253,7 @@ export const sitemap = (pages: readonly PlannedPage[], origin: string, s?: Catal
     const photos = product ? photosOf(product, origin) : []
     return [
       `<url><loc>${escapeHtml(`${origin}${p.path}`)}</loc>`,
-      post ? `<lastmod>${escapeHtml(post.publishedAt)}</lastmod>` : '',
+      post ? `<lastmod>${escapeHtml(post.publishedAt)}</lastmod>` : product?.updatedAt ? `<lastmod>${escapeHtml(product.updatedAt)}</lastmod>` : '',
       ...photos.map((ph) => `<image:image><image:loc>${escapeHtml(ph.url)}</image:loc></image:image>`),
       '</url>',
     ].join('')

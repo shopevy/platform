@@ -61,7 +61,8 @@ export const eventText = (event: OrderEvent): string => {
   const reason = event.action === 'order.cancelled' && event.note ? tryT(`orders.cancel.reasons.${event.note}`) : undefined
   const detail = event.action === 'order.note_added' ? event.note : (reason ?? null)
   const what = detail ? t('orders.history.withDetail', { action, detail }) : action
-  return event.actorName ? t('orders.history.by', { what, name: event.actorName }) : what
+  // An agent names itself, so it never reads as one of the team (docs/api/AGENTS.md §7).
+  return event.actorName ? t(event.actorKind === 'agent' ? 'orders.history.byAgent' : 'orders.history.by', { what, name: event.actorName }) : what
 }
 
 /** The suppliers whose lines are among those picked, for the override words. */

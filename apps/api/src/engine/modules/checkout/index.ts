@@ -18,9 +18,11 @@ import {
   orderIsTest,
   recordPaid,
   reserveLine,
+  selectCatalogVersion,
   selectCustomerOrders,
   selectPayable,
   selectShopOrder,
+  type OrderSource,
   type ShopOrderSummaryRow,
   selectSnapshotVersions,
   takeOrderNumber,
@@ -50,7 +52,7 @@ export { applyOutcome, closeLatestAttempt, handleMerchantStripeEvent, paymentAud
 export { cardPaymentMs, isManual, isPaymentProvider, openAccount, paymentProviders, providersFor, transferDaysMs, type PaymentProvider } from './providers'
 export { snapshotLinesOf } from './snapshot'
 export { createPaymentSetup, finishConnectMs, paymentSetupAudit, type ConnectInput, type PaymentSetupDeps, type PaymentSetupView } from './setup'
-export type { ShopOrderRow, ShopOrderSummaryRow } from '#db/scoped/orders'
+export type { OrderSource, ShopOrderRow, ShopOrderSummaryRow } from '#db/scoped/orders'
 
 /** What the Worker wires in for payments: the card adapters, Connect Stripe, and Stripe Tax in each mode (null where unset). */
 export interface PaymentWiring {
@@ -69,6 +71,8 @@ const giftCardOption = { provider: giftCardMethod, kind: 'other', instructions: 
 
 /** The most orders one page of the shopper's order history holds (ui/store/FIRST-RELEASE, Shop API). */
 export const maxOrderHistoryPage = 50
+/** How long an order placed for a link waits: Stripe keeps a page open for 24 hours at most, and the link outlives the order (docs/api/AGENTS.md §4). */
+const linkPaymentMs = Math.min(cardPaymentMs, 23 * 3_600_000)
 
 export const checkoutAudit = { placed: 'order.placed', retried: 'order.payment_retried', markedPaid: 'order.marked_paid', cancelled: 'order.cancelled' } as const
 
@@ -113,6 +117,8 @@ export interface PlacedOrder {
   instructions: string | null
   /** A card provider's payment, for the storefront to take; null for the ways paid later. */
   payment: PaymentStart | null
+  /** When an unpaid order is let go: a card's after a day, a transfer's after 3 days; null when nothing is due now. */
+  payBy: Date | null
 }
 
 export interface CheckoutDeps extends Omit<CartDeps, 'allowNewCart'> {
@@ -124,6 +130,18 @@ export interface CheckoutDeps extends Omit<CartDeps, 'allowNewCart'> {
   secrets: SecretBox | null
   /** The storefront page a provider that takes the shopper away sends them back to. */
   returnUrl: (orderId: string) => string
+  /** What a payment link's page calls the purchase: the store's name. */
+  paymentTitle: string
+  /** The catalogue's version when the request came in, before the cart is priced: what placing compares with. */
+  catalogVersion: string | null
+}
+
+/** How an order is placed: by the storefront, or for an agent with a link the customer pays on (docs/api/AGENTS.md §4). */
+export interface PlaceOptions {
+  link?: boolean
+  source?: OrderSource
+  /** The agent's label (Claude, ChatGPT, Gemini, other, or its OAuth client's name) when `source` is `agent`. */
+  agent?: string | null
 }
 
 /** The store's live payment accounts, and the countries of the shopper's market (null when the store has none). */
@@ -158,6 +176,16 @@ const shippingLabel = (cart: CartView): string | null => {
   return chosen?.id === 'courier' && chosen.service ? chosen.service : null
 }
 
+/** The catalogue moved between pricing the cart and writing the order. */
+class CatalogueMoved extends Error {}
+
+/** What the shopper was asked to pay and for what: the same text twice means a catalogue change left this cart alone. */
+const pricesOf = (cart: CartView): string =>
+  JSON.stringify(
+    [cart.lines.map((l) => [l.lineId, l.versionId, l.quantity, l.unitPrice, l.lineTotal, l.problem]), cart.discounts.map((d) => [d.offerId, d.amount]), cart.shippingOption, cart.shipping?.amount, cart.tax, cart.total, cart.amountDue, cart.problems],
+    (_, value: unknown) => (typeof value === 'bigint' ? value.toString() : value),
+  )
+
 export const createCheckout = (deps: CheckoutDeps) => {
   const { sql, context, now, activity, facts, mode } = deps
   const { storeId } = context
@@ -170,19 +198,20 @@ export const createCheckout = (deps: CheckoutDeps) => {
   }
   const options = async (): Promise<PaymentOption[]> => optionsOf(await withScope(sql, context, payable), deps.country, mode, deps.gateways)
 
-  const placedEntry = (orderId: string, number: string): ActivityEntry => ({
+  const placedEntry = (orderId: string, number: string, by: PlaceOptions = {}): ActivityEntry => ({
     category: 'write',
     action: checkoutAudit.placed,
     result: 'success',
-    actorKind: customerId ? 'customer' : 'anonymous',
-    actorId: customerId,
-    actorLabel: null,
+    // An agent is named as the actor, its customer (if signed in) as whose order it is (LOGGING §4; docs/api/AGENTS.md §7).
+    actorKind: by.source === 'agent' ? 'agent' : customerId ? 'customer' : 'anonymous',
+    actorId: by.source === 'agent' ? null : customerId,
+    actorLabel: by.source === 'agent' ? (by.agent ?? null) : null,
     partnerId: context.partnerId,
     storeId,
     customerId,
     target: { type: 'order', id: orderId, label: number },
     reason: mode === 'test' ? 'test' : null,
-    api: 'shop',
+    api: by.source === 'agent' ? 'mcp' : 'shop',
     visibility: 'store',
     ...facts,
   })
@@ -195,14 +224,20 @@ export const createCheckout = (deps: CheckoutDeps) => {
   })
 
   /** A card payment started with the store's account in this mode; the attempt's id is the payment row's, written after. */
-  const begin = async (provider: CardProvider, orderId: string, amount: Money, customer: { email: string | null; phone: string | null }, app?: AppPaymentInput): Promise<CheckoutResult<{ attemptId: string; accountId: string; started: PaymentStart }>> => {
+  const begin = async (provider: CardProvider, orderId: string, amount: Money, customer: { email: string | null; phone: string | null }, app?: AppPaymentInput, asLink = false): Promise<CheckoutResult<{ attemptId: string; accountId: string; started: PaymentStart }>> => {
     const gateway = deps.gateways[provider]
     const row = await withSystemScope(sql, (tx) => selectGatewayAccount(tx, storeId, provider, mode))
     const account = row ? await openAccount(row, mode, deps.secrets) : null
     if (!row || !gateway || !account || !gateway.available(account.mode)) return { ok: false, reason: 'METHOD_UNAVAILABLE' }
+    if (asLink && !gateway.link) return { ok: false, reason: 'METHOD_UNAVAILABLE' }
     const attemptId = crypto.randomUUID()
     try {
-      const started = await gateway.start(account, { attemptId, orderId, amount, customer, returnUrl: deps.returnUrl(orderId), ...(app ? { app: appOf(app, orderId) } : {}) })
+      const request = { attemptId, orderId, amount, customer, returnUrl: deps.returnUrl(orderId) }
+      // A link outlives the order's due time by a minute, so the sweep closes it at the provider before letting the order go.
+      const linked = asLink && gateway.link ? await gateway.link(account, { ...request, title: deps.paymentTitle, expiresAt: new Date(now().getTime() + linkPaymentMs + 60_000) }) : null
+      const started: PaymentStart = linked
+        ? { providerRef: linked.providerRef, publicKey: null, accountId: null, clientSecret: null, sessionId: null, redirectUrl: null, paymentUrl: linked.url }
+        : await gateway.start(account, { ...request, ...(app ? { app: appOf(app, orderId) } : {}) })
       return { ok: true, value: { attemptId, accountId: row.id, started: { ...started, amount, mode: account.mode } } }
     } catch (error) {
       if (error instanceof PaymentUnavailable) return { ok: false, reason: 'PAYMENT_UNAVAILABLE' }
@@ -255,13 +290,15 @@ export const createCheckout = (deps: CheckoutDeps) => {
   }
 
   /** "Pay" (FIRST-RELEASE §19): a card payment is started before placing, so no order exists that couldn't be paid. */
-  const place = async (provider: string, app?: AppPaymentInput, ageConfirmed = false): Promise<CheckoutResult<PlacedOrder>> => {
+  const place = async (provider: string, app?: AppPaymentInput, ageConfirmed = false, options: PlaceOptions = {}): Promise<CheckoutResult<PlacedOrder>> => {
+    let pricedAt = deps.catalogVersion
     const { cart, also: payableHere } = await createCartService({ ...deps, allowNewCart: async () => false }).cartAnd(payable)
     if (!cart) return { ok: false, reason: 'NOT_FOUND' }
     // Sold out since the shopper reached payment: said as such, however the race fell (before the lock or under it).
     if (cart.lines.some((l) => l.problem === 'short' || l.problem === 'unavailable')) return { ok: false, reason: 'OUT_OF_STOCK' }
     if (cart.problems.length > 0 || cart.checkoutStep !== 'pay') return { ok: false, reason: 'NOT_READY', problems: cart.problems }
-    if (cart.needsAgeConfirmation && !ageConfirmed) return { ok: false, reason: 'AGE_CONFIRMATION_REQUIRED' }
+    // Only the shopper can say their age, on the store's own page: an agent's word for it is never taken (docs/api/AGENTS.md §3).
+    if (cart.needsAgeConfirmation && (!ageConfirmed || options.link || options.source === 'agent')) return { ok: false, reason: 'AGE_CONFIRMATION_REQUIRED' }
     // A gift card that covers it all is the way it is paid; one that covers part leaves the rest to pay (FIRST-RELEASE §19).
     // A preview never spends a real card (decided on #323).
     // A card spent or lapsed since the shopper saw it comes off, and the shopper sees the new amount due before paying it.
@@ -277,17 +314,18 @@ export const createCheckout = (deps: CheckoutDeps) => {
     if (!option) return { ok: false, reason: 'METHOD_UNAVAILABLE' }
     let card: { attemptId: string; accountId: string; started: PaymentStart } | null = null
     if (isCardProvider(option.provider)) {
-      const begun = await begin(option.provider, cart.id, cart.amountDue, { email: cart.email, phone: cart.phone }, app)
+      const begun = await begin(option.provider, cart.id, cart.amountDue, { email: cart.email, phone: cart.phone }, app, options.link === true)
       if (!begun.ok) return begun
       card = begun.value
     }
     const manualAccountId = card ? null : (payableHere.accounts.find((a) => a.provider === option.provider)?.id ?? null)
-    try {
-      return await withSystemScope(sql, async (tx) => {
+    const write = (pricedAt: string | null) =>
+      withSystemScope(sql, async (tx) => {
         const locked = await lockCart(tx, storeId, cart.id)
         if (!locked) throw new Refused('ALREADY_PLACED')
         // Changed in another tab since it was priced: the shopper sees the new cart before paying for it.
         if (locked.revision !== cart.revision) throw new Refused('CART_CHANGED')
+        if (locked.catalog_version !== pricedAt) throw new CatalogueMoved()
         const holds = (covered || isManual(option.provider)) && mode === 'live'
         // Under the card's lock: two orders spending one card can't both take what only one can (the race test).
         if (gift) {
@@ -303,7 +341,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
         const modes = new Map([...versions.values()].map((v) => [v.seller_id ?? 'store', v.shipping_mode]))
         const number = await takeOrderNumber(tx, storeId)
         const at = now()
-        const dueIn = option.provider === 'bank_transfer' ? transferDaysMs : card ? cardPaymentMs : null
+        const dueIn = option.provider === 'bank_transfer' ? transferDaysMs : card ? (options.link ? linkPaymentMs : cardPaymentMs) : null
+        const payBy = dueIn === null || covered ? null : new Date(at.getTime() + dueIn)
         await writeSnapshot(tx, storeId, {
           orderId: cart.id,
           number,
@@ -319,8 +358,10 @@ export const createCheckout = (deps: CheckoutDeps) => {
           subtotal: cart.subtotal.amount,
           total: cart.total.amount,
           paymentMethod: option.provider,
-          paymentDueBy: dueIn === null || covered ? null : new Date(at.getTime() + dueIn),
+          paymentDueBy: payBy,
           stockReserved: holds,
+          source: options.source ?? null,
+          agent: options.source === 'agent' ? (options.agent ?? null) : null,
           now: at,
         })
         if (gift && !(await redeemGiftCard(tx, { storeId, giftCardId: gift.id, orderId: cart.id, amount: gift.applied.amount, currency: cart.currency, at }))) throw new Refused('CART_CHANGED')
@@ -342,7 +383,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
         if (!customerId && mode === 'live') await ensureGuestCustomer(tx, { storeId, email: cart.email, phone: cart.phone, name: cart.shippingAddress?.name ?? null, now: at })
         // Its shopper's carts left this week are recovered by it, and their reminders stop (FIRST-RELEASE §9); a preview's test order isn't a sale.
         if (mode === 'live') await recoverCarts(tx, { storeId, orderId: cart.id, customerId, email: cart.email, now: at })
-        await activity.record(tx, placedEntry(cart.id, number))
+        await activity.record(tx, placedEntry(cart.id, number, options))
         if (mode === 'live') await queueStoreEvent(tx, storeId, 'order.placed', { object: 'order', id: cart.id, number }, cart.id, at)
         // Cash on delivery and a transfer go through as placed; a card's on payment (payments.ts).
         if (holds) await queueOrderUpdate(tx, storeId, { event: 'confirmed', orderId: cart.id }, `confirmed:${cart.id}`)
@@ -354,8 +395,20 @@ export const createCheckout = (deps: CheckoutDeps) => {
           await deliverOrder(tx, activity, storeId, cart.id, at)
           await createOwnDelivery(tx, activity, storeId, cart.id, at, placedEntry(cart.id, number))
         }
-        return { ok: true as const, value: { orderId: cart.id, number, total: cart.total, provider: option.provider, instructions: option.instructions, payment: card?.started ?? null } }
+        return { ok: true as const, value: { orderId: cart.id, number, total: cart.total, provider: option.provider, instructions: option.instructions, payment: card?.started ?? null, payBy } }
       })
+    try {
+      for (let moves = 0; ; moves += 1) {
+        try {
+          return await write(pricedAt)
+        } catch (error) {
+          if (!(error instanceof CatalogueMoved)) throw error
+          // Never written at an old price, and never refused for an edit to something else: priced again, and only a different answer refuses.
+          pricedAt = await withSystemScope(sql, (tx) => selectCatalogVersion(tx, storeId))
+          const again = moves < 3 ? await createCartService({ ...deps, allowNewCart: async () => false }).cart() : null
+          if (!again || pricesOf(again) !== pricesOf(cart)) throw new Refused('CART_CHANGED')
+        }
+      }
     } catch (error) {
       if (error instanceof Refused) return { ok: false, reason: error.reason, ...(error.problems ? { problems: error.problems } : {}) }
       throw error

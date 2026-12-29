@@ -4,6 +4,7 @@ import type { MobileApps } from '../../api/mobileApps'
 import type { Rider, RiderPlan } from '../../api/riders'
 import type { InstalledApp } from '../../api/apps'
 import type { CustomerAccounts } from '../../api/customerAccounts'
+import type { AgentSettings } from '../../api/agents'
 import type { Usage } from '../../api/billing'
 import type { ApiKey, ApiKeyChoices, WebhookDelivery, WebhookEndpoint } from '../../api/developers'
 import type { FastrrConnection, Gateway } from '../../api/payments'
@@ -106,6 +107,7 @@ export interface SettingsReads {
   fastrr: () => Promise<FastrrConnection | null>
   shipping: () => Promise<ShippingSettings>
   customerAccounts: () => Promise<CustomerAccounts>
+  agents: () => Promise<AgentSettings | null>
   apiKeys: () => Promise<ApiKey[]>
   apiKeyChoices: () => Promise<ApiKeyChoices>
   webhooks: () => Promise<WebhookEndpoint[]>
@@ -280,6 +282,7 @@ export const sampleReads: SettingsReads = {
   fastrr: async () => (harness ? { keyHint: '7c2e', connectedAt: '2026-11-02T08:15:00Z', webhookUrl: 'https://hooks.dripfunnel.ai/fastrr/3f2a9c' } : null),
   shipping: async () => sampleShipping,
   customerAccounts: async () => ({ mode: 'both', customers: 1284, withEmail: 812, withPhone: 686, phoneOnly: 214 }),
+  agents: async () => ({ agentAccess: true, crossStoreListing: false, partnerAllowsCrossStore: true, mcpUrl: 'https://jaipur-prints.my-store.one/mcp', returns: { accepted: true, windowDays: 14, shippingPaidBy: 'customer', refundMethod: 'original_payment' } }),
   apiKeys: async () => sampleKeys,
   apiKeyChoices: async () => ({ scopes: ['catalog.read', 'stock.read', 'orders.read', 'customers.read', 'ai.run'], expiresInDays: [30, 90, 365], requestsPerMinute: 60, requestsPerMonth: 100000 }),
   webhooks: async () => sampleHooks,

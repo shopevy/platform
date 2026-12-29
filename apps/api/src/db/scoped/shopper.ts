@@ -178,8 +178,11 @@ export const touchShopperSession = async (tx: ScopedSql, idHash: string, storeId
     `
   )[0]?.customer_id ?? null
 
+/** Every way into the account ends: its sessions, and the assistants connected to it (docs/api/AGENTS.md §3). */
 export const endShopperSessions = async (tx: ScopedSql, customerId: string, storeId: string, now: Date): Promise<void> => {
   await tx`update customer_session set ended_at = ${now} where customer_id = ${customerId} and store_id = ${storeId} and ended_at is null`
+  await tx`delete from agent_grant where customer_id = ${customerId} and store_id = ${storeId}`
+  await tx`update agent_token set revoked_at = ${now} where customer_id = ${customerId} and store_id = ${storeId} and revoked_at is null`
 }
 
 /**

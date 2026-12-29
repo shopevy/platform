@@ -226,6 +226,14 @@
   outline-offset: 2px;
 }
 
+/* A setting's sentence beside its switch (AgentsTab). */
+.df-set-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
 .df-set-foot {
   display: flex;
   flex-wrap: wrap;

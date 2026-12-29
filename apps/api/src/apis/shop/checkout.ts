@@ -1,4 +1,5 @@
 import { GraphQLError } from 'graphql'
+import { agentLabelOf } from '#core/agents'
 import { logEvent } from '#core/log'
 import type { Page } from '#core/paging'
 import type { PaymentStart } from '#core/payments'
@@ -32,6 +33,7 @@ const words: Record<string, string> = {
   AGE_CONFIRMATION_REQUIRED: 'Please confirm you’re 18 or over before you order.',
   INVALID_APP_PAYMENT: 'That app payment request isn’t valid.',
   INVALID_CURSOR: 'That page cursor isn’t valid.',
+  AGENTS_OFF: 'This shop doesn’t take orders from AI agents. Open the shop’s own website to buy.',
 }
 
 /** One technical log line for a refused checkout call: the operation and its reason, with the request and the store, and nothing of the cart, the amount or the shopper (LOGGING §9). A payment provider's failure reaches here as its refusal's code. */
@@ -76,6 +78,9 @@ export const checkoutDepsOf = async (ctx: ShopContext): Promise<CheckoutDeps> =>
     secrets: ctx.secrets ?? null,
     // Cashfree and PhonePe send the shopper back to the storefront's order page, which asks confirmPayment (#313).
     returnUrl: (orderId) => `${ctx.origin}/order/${orderId}/`,
+    paymentTitle: shopper.storeName ?? new URL(ctx.origin).hostname,
+    // `storefront.catalog_version` alone: a converting store's also ends in its exchange rates' date.
+    catalogVersion: shopper.catalogVersion.split('.')[0] ?? null,
   }
 }
 
@@ -106,6 +111,8 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
       sessionId: t.exposeString('sessionId', { nullable: true }),
       // PhonePe's page, or PayPal's approval page for the app.
       redirectUrl: t.exposeString('redirectUrl', { nullable: true }),
+      // A payment link's page on the provider's own site, for the customer to pay on (placeOrder's paymentLink; docs/api/AGENTS.md §4).
+      paymentUrl: t.string({ nullable: true, resolve: (p) => p.paymentUrl ?? null }),
       // For the app's Stripe sheet, a signed-in shopper's only: their Customer and the ephemeral key's secret, which lasts an hour.
       customerId: t.exposeString('customerId', { nullable: true }),
       ephemeralKeySecret: t.exposeString('ephemeralKeySecret', { nullable: true }),
@@ -131,6 +138,8 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
       instructions: t.exposeString('instructions', { nullable: true }),
       // A card provider's payment to take now; null for the ways paid later.
       payment: t.field({ type: Start, nullable: true, resolve: (p) => p.payment }),
+      // When the order is let go unpaid: a day for a card, 3 days for a transfer; null when nothing is due now.
+      payBy: t.string({ nullable: true, resolve: (p) => p.payBy?.toISOString() ?? null }),
     }),
   })
   const OrderGift = builder.objectRef<NonNullable<ShopOrderRow['lines'][number]['gift']>>('ShopOrderGift').implement({
@@ -165,6 +174,8 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
   })
   const Line = builder.objectRef<ShopOrderRow['lines'][number] & { currency: string }>('ShopOrderLine').implement({
     fields: (t) => ({
+      // How an agent names the line (docs/api/AGENTS.md §3).
+      id: t.exposeID('id'),
       name: t.exposeString('name'),
       gift: t.field({ type: OrderGift, nullable: true, resolve: (l) => l.gift }),
       versionName: t.exposeString('version_name', { nullable: true }),
@@ -295,14 +306,22 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
     // "Pay": a ready cart becomes an order paid this way; refused as NOT_READY with `problems` until checkout is complete.
     placeOrder: t.field({
       type: Placed,
-      args: { provider: t.arg.string({ required: true }), app: t.arg({ type: AppPayment }), ageConfirmed: t.arg.boolean() },
+      // paymentLink: a page on the provider's site for an agent to hand its customer; the order is an agent's (docs/api/AGENTS.md §4).
+      args: { provider: t.arg.string({ required: true }), app: t.arg({ type: AppPayment }), ageConfirmed: t.arg.boolean(), paymentLink: t.arg.boolean() },
       extensions: { access: { ...access, audit: checkoutAudit.placed } },
       resolve: async (_, args, ctx) => {
         if (args.provider.length > 40) {
           logRefusal(ctx, 'placeOrder', 'METHOD_UNAVAILABLE')
           throw new GraphQLError(words['METHOD_UNAVAILABLE'] ?? '', { extensions: { code: 'METHOD_UNAVAILABLE' } })
         }
-        return answered(ctx, 'placeOrder', await (await checkoutOf(ctx)).place(args.provider, appPaymentOf(ctx, 'placeOrder', args.app), args.ageConfirmed === true))
+        const link = args.paymentLink === true
+        if (link && !shopOf(ctx).shopper.agentAccess) {
+          logRefusal(ctx, 'placeOrder', 'AGENTS_OFF')
+          throw new GraphQLError(words['AGENTS_OFF'] ?? '', { extensions: { code: 'AGENTS_OFF' } })
+        }
+        const app = appPaymentOf(ctx, 'placeOrder', args.app)
+        const options = link ? { link, source: 'agent' as const, agent: ctx.agent ?? agentLabelOf(ctx.facts.userAgent) } : { source: app ? ('app' as const) : ('storefront' as const) }
+        return answered(ctx, 'placeOrder', await (await checkoutOf(ctx)).place(args.provider, app, args.ageConfirmed === true, options))
       },
     }),
     // Back from paying: the card payment read back from its provider, and the order as it is now.

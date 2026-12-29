@@ -74,11 +74,17 @@ describe('resolveArea', () => {
       expect(entry(`https://${host}/shop-api/graphql`)).toBe('edge')
       expect(entry(`https://${host}/delivery-api/`)).toBe('edge')
       expect(entry(`https://${host}/app/delivery.apk`)).toBe('edge')
+      // The store's MCP server and its OAuth (docs/api/AGENTS.md §3), judged as the Shop API is.
+      expect(entry(`https://${host}/mcp`)).toBe('edge')
+      expect(entry(`https://${host}/.well-known/oauth-authorization-server`)).toBe('edge')
+      expect(resolveArea(new URL(`https://${host}/mcp`), shops, 'edge')).toBe('shop')
+      expect(entry(`https://${host}/mcpx`)).toBe('public')
       expect(entry(`https://${host}/`)).toBe('public')
       expect(entry(`https://${host}/__studio/Ab3_9-xYz0Ab3_9-xYz0Ab/`)).toBe('public')
     }
     // Our own hosts keep the entry they came by, so none of them gains the storefront entry.
     for (const host of ['admin.dripfunnel.ai', 'platform.dripfunnel.ai', 'hooks.dripfunnel.ai', 'store.dripfunnel.ai', 'dripfunnel.ai']) {
+      expect(entry(`https://${host}/mcp`)).toBe('public')
       expect(entry(`https://${host}/shop-api/graphql`)).toBe('public')
       expect(entry(`https://${host}/delivery-api/`)).toBe('public')
     }
