@@ -1,4 +1,5 @@
 import type { ShopDomain } from '#core/shopHosts'
+import { revokeStoreAgentAuth } from '#db/scoped/agentAuth'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
@@ -71,6 +72,8 @@ export const createAgentSettingsService = ({ sql, context, actor, shopDomain, ac
       if (!before) return { ok: false, reason: 'NOT_FOUND' }
       if (input.crossStoreListing && !before.partner_allows_cross_store) return { ok: false, reason: 'CROSS_STORE_OFF' }
       await updateAgentSettings(tx, storeId, input)
+      // Ended, not paused: turning agents on again gives none of them back their customers' orders (docs/api/AGENTS.md §2).
+      if (before.agent_access && !input.agentAccess) await revokeStoreAgentAuth(tx, storeId, new Date())
       const changed = [
         before.agent_access !== input.agentAccess ? 'agentAccess' : null,
         before.cross_store_listing !== input.crossStoreListing ? 'crossStoreListing' : null,

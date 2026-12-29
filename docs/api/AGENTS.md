@@ -18,7 +18,7 @@ Last updated: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, c
 | **Agent access is on for every store by default**, and the merchant can turn it off in Settings › AI agents | Every store is reachable on day one. Turning it off needs no migration or backfill (`store.agent_access default true`) |
 | **Tools run Shop API operations**; nothing in the MCP layer prices, reserves stock or writes on its own | One engine for pricing, offers, tax, stock and isolation (B10). An agent can never get a price the storefront wouldn't give |
 | **`create_checkout` places the order and returns a hosted payment link**: Stripe Checkout, Razorpay Payment Links, Cashfree Payment Links, PhonePe's page or PayPal's approval page | The customer approves on the provider's page (D8). Cash on delivery, bank transfer and Fastrr are never offered to agents, so an agent can't commit a customer to pay without the customer seeing the payment |
-| **Every order holds its stock when placed; an unpaid card order is cancelled after 30 minutes**, and its payment link expires a minute later | Decided 2026-12-29, built on its own card, #2163. Until it merges, a card order keeps dev's rule (stock at payment, cancelled unpaid after a day) and a link closes after 23 hours, the most Stripe allows (§4) |
+| **Every order holds its stock when placed; an unpaid card order is cancelled after 30 minutes**, and its payment link expires a minute later | Decided 2026-12-29, built on its own card, #2163. Until it merges, a card order keeps dev's rule (stock at payment, cancelled unpaid after a day), and one placed for a link waits 23 hours, since Stripe keeps a page open for 24 at most (§4) |
 | **Agents are identified by their OAuth client's name, or else by User-Agent** (Claude, ChatGPT, Gemini, Perplexity, Other agent). The name is a label only: it never grants access | It is used for order tagging, the activity log and the per-store budget (§7). It needs no Cloudflare configuration |
 | **OAuth only for the customer's own data** (`/mcp/account`). Search, guest carts, checkout links and guest orders work without sign-in on `/mcp` | Anonymous access for shopping; sign-in only where personal data is shown (D6) |
 | **UAE stores take Stripe and bank transfer**; no other new country | C7, decided 2026-12-29; built on its own card, #2165 |
@@ -36,7 +36,8 @@ The tab has four parts:
 
 - **Let AI agents shop here** (`store.agent_access`, default on). When it is off:
   - every agent path answers 403, except the OAuth metadata;
-  - `placeOrder(paymentLink: true)` is refused as `AGENTS_OFF`.
+  - `placeOrder(paymentLink: true)` is refused as `AGENTS_OFF`;
+  - every customer's connected assistant is disconnected for good (§3, Revoking).
 - **The store's MCP address**: `https://<primary host>/mcp`, with a copy button and how to add it to Claude as a custom connector.
 - **Cross-store comparison** (`store.cross_store_listing`, default off). It can't be turned on while the partner's
   `partner.cross_store_allowed` is false (`CROSS_STORE_OFF`).
@@ -91,7 +92,10 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
   - The page is never framed. Its form may post only to the store's host, plus, on the code step, the client's registered redirect origin, because browsers apply `form-action` to the redirect that ends the post. It is English only, with its own plain colours, until the API carries the store's messages and look: an exception to the UI rules for this one server-rendered page (on the card for a translated page).
 - **Token:** `/oauth/token` exchanges the code once for a 30-day bearer token.
 - **Storage:** codes and tokens are stored only as SHA-256 hashes (migration 0461: `agent_client`, `agent_grant`, `agent_token`, system scope only, as shopper sessions are: a token is looked up before any customer is known). Every query names the store the host resolved, so a token stands for its customer in its store only.
-- **Revoking:** a token lasts 30 days; turning agents off in Settings refuses every token at once. A revoke endpoint is not built.
+- **Revoking** (decided 2026-12-29, Kshitij): a token lasts 30 days unless it is ended first.
+  - `/oauth/revoke` (RFC 7009) ends the token an assistant sends, as when its customer disconnects it. It answers 200 for any token, and a live one is logged as `customer.agent_disconnected`.
+  - Turning agents off in Settings ends every token of the store and drops codes not yet exchanged, for good: turned on again, each customer connects again.
+  - It relies on the assistant asking: a list of connected assistants in the shopper's own account is not built.
 - **Clean-up:** the daily cron clears expired codes and tokens, and clients a day old that hold neither.
 
 **Shop API additions** (also usable directly):
@@ -114,7 +118,7 @@ The public Shop API refuses documents deeper than 12, with more than 30 aliases 
 
 `PaymentGateway.link` (`apps/api/src/core/payments.ts`) makes a page on the provider's site that closes at `expiresAt`.
 
-- **Expiry:** checkout sets it one minute past the order's due time, so the unpaid sweep closes the page at the provider (`cancel`) before letting the order go; never more than 23 hours, since Stripe closes a Checkout Session within 24.
+- **Expiry:** checkout sets it one minute past the order's due time, so the unpaid sweep closes the page at the provider (`cancel`) before letting the order go. An order placed for a link is due in 23 hours at most, so `pay_by` is never later than the page: Stripe closes a Checkout Session within 24.
 - **Read-back, cancel and refund:** `outcome`, `cancel` and `refund` take the link's reference as they take a payment's.
 
 | Provider | Link | Reference |
@@ -176,7 +180,7 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
   - Each agent path is under the Shop API's per-address limit.
   - It is also under a budget per store, agent and address: `API_RATE_LIMITER`, key `mcp:{store}:{agent}:{address}`, 1,200 a minute. The address is part of it because an anonymous agent's label comes from its User-Agent, which it can vary.
   - The OAuth paths (register, authorize, token) share that budget per store and address: key `oauth:{store}:{address}`.
-  - A store takes at most 100 new client registrations an hour; past that, `/oauth/register` answers 429.
+  - One address registers at most 30 new clients an hour at a store, and a store takes at most 1,000; past either, `/oauth/register` answers 429. The address is kept only as a hash with the store (`agent_client.registered_from`).
   - New carts keep `CART_RATE_LIMITER` per store and address.
 
 ---

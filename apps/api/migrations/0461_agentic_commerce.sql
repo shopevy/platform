@@ -42,6 +42,8 @@ create table agent_client (
   store_id uuid not null references store (id),
   client_name text not null check (char_length(client_name) between 1 and 100),
   redirect_uris text[] not null check (cardinality(redirect_uris) between 1 and 5),
+  -- The registering address, hashed with its store: only to cap one caller (docs/api/AGENTS.md §7), never the address.
+  registered_from text check (registered_from ~ '^[0-9a-f]{64}$'),
   created_at timestamptz not null default now()
 );
 create index agent_client_store_idx on agent_client (store_id, created_at);

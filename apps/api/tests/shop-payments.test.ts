@@ -15,7 +15,7 @@ import { handleStripeHook } from '#hooks/stripe'
 import { handleAgentRequest } from '#apis/mcp/server'
 import { crossStoreTools } from '#apis/mcp/crossStore'
 import { handleFeed } from '#apis/shop/feeds'
-import { deleteExpiredAgentAuth, insertAgentClient, insertAgentGrant, insertAgentToken, selectAgentClient, takeAgentGrant } from '#db/scoped/agentAuth'
+import { deleteExpiredAgentAuth, insertAgentClient, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, takeAgentGrant } from '#db/scoped/agentAuth'
 import { resolveAgentBearer } from '#apis/mcp/oauth'
 import { handleStripeConnectCallback } from '#hooks/stripeConnect'
 import { signPayload, type StripeApi } from '#integrations/stripe/index'
@@ -672,8 +672,13 @@ describe('a payment link for an agent (docs/api/AGENTS.md §4)', () => {
     expect(placed?.payment).toEqual({ providerRef: 'cs_test_link1', paymentUrl: 'https://checkout.stripe.com/c/pay/cs_test_link1', clientSecret: null })
     const id = placed?.orderId ?? ''
     expect(linked[0]).toMatchObject({ orderId: id, title: expect.any(String), returnUrl: `https://${live}/order/${id}/` })
-    // A card order is due in a day, longer than Stripe keeps a page open, so the page closes at its 23 hours.
-    expect(Math.round(((linked[0]?.expiresAt.getTime() ?? 0) - Date.now()) / 3_600_000)).toBe(23)
+    // Due in 23 hours, not a card's day: the page Stripe closes within 24 stays open past what the customer is told.
+    const payBy = Date.parse(placed?.payBy ?? '')
+    expect(Math.round((payBy - Date.now()) / 3_600_000)).toBe(23)
+    const outlives = (linked[0]?.expiresAt.getTime() ?? 0) - payBy
+    expect(outlives).toBeGreaterThan(0)
+    expect(outlives).toBeLessThanOrEqual(60_000)
+    expect((await db.sql<{ due: Date }[]>`select payment_due_by as due from "order" where id = ${id}`)[0]?.due.getTime()).toBe(payBy)
     expect((await db.sql`select state, payment_state, stock_reserved, source, agent from "order" where id = ${id}`)[0]).toEqual({ state: 'placed', payment_state: 'pending', stock_reserved: false, source: 'agent', agent: 'Other agent' })
     expect((await db.sql`select actor_kind, actor_label, api from activity_log where action = 'order.placed' and target_id = ${id}`)[0]).toEqual({ actor_kind: 'agent', actor_label: 'Other agent', api: 'mcp' })
     outcomes.set('cs_test_link1', { state: 'captured', amount: { amount: await totalOf(id), currency: 'USD' } })
@@ -842,6 +847,32 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect((await mcp('tools/list', {}, { path: '/mcp/account', bearer: expired })).status).toBe(401)
   })
 
+  it('ends a token when its assistant gives it up, for that store, client and token only', async () => {
+    const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/revoke`), live, { domain: 'shop.example', suffix: '' })
+    if (found.kind !== 'found') throw new Error('no store')
+    const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.12', userAgent: null }, couriers: null, allowNewCart: async () => true, now: () => new Date() }
+    const revoke = async (body: Record<string, string>) => (await handleAgentRequest(new Request(`https://${live}/oauth/revoke`, { method: 'POST', body: new URLSearchParams(body) }), new URL(`https://${live}/oauth/revoke`), context, { allowAgentCall: async () => true })).status
+    const [customer] = await db.sql<{ id: string }[]>`insert into customer (store_id, email, status) values (${stores.us}, 'revoke@example.com', 'active') returning id`
+    const [client, another] = await withSystemScope(db.sql, async (tx) => [await insertAgentClient(tx, stores.us, 'Claude', ['https://agent.example/cb']), await insertAgentClient(tx, stores.us, 'Other', ['https://agent.example/cb'])] as const)
+    const [gone, kept] = ['1'.repeat(64), '2'.repeat(64)]
+    for (const token of [gone, kept]) await withSystemScope(db.sql, async (tx) => insertAgentToken(tx, { tokenHash: await hashSessionId(token), clientId: client.id, storeId: stores.us, customerId: customer?.id ?? '', expiresAt: new Date(Date.now() + 60_000) }))
+    const works = async (token: string) => (await mcp('tools/list', {}, { path: '/mcp/account', bearer: token })).status === 200
+
+    expect(await revoke({})).toBe(400)
+    // Another client can't end it, another store never finds it, and an unknown token is answered the same.
+    expect(await revoke({ token: gone, client_id: another.id })).toBe(200)
+    expect(await withSystemScope(db.sql, async (tx) => revokeAgentToken(tx, stores.other, await hashSessionId(gone), null, new Date()))).toBeNull()
+    expect(await revoke({ token: '3'.repeat(64) })).toBe(200)
+    expect(await works(gone)).toBe(true)
+
+    expect(await revoke({ token: gone, client_id: client.id })).toBe(200)
+    expect(await works(gone)).toBe(false)
+    expect(await works(kept)).toBe(true)
+    // Asked twice, it is logged once.
+    expect(await revoke({ token: gone })).toBe(200)
+    expect(await db.sql`select actor_kind, actor_label, api from activity_log where action = 'customer.agent_disconnected' and target_id = ${customer?.id ?? ''}`).toEqual([{ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' }])
+  })
+
   it('signs the customer in on the authorize page, binding the code to its client, address and PKCE challenge', async () => {
     const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/authorize`), live, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
@@ -902,6 +933,11 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     const register = (allowed: boolean) =>
       handleAgentRequest(new Request(`https://${live}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Budget', redirect_uris: ['https://agent.example/cb'] }) }), new URL(`https://${live}/oauth/register`), context, { allowAgentCall: async () => allowed })
     expect((await register(false)).status).toBe(429)
+    // Without an address there is no limit of its own to hold it to, so it is refused.
+    const { facts } = context
+    context.facts = { ...facts, ip: null }
+    expect((await register(true)).status).toBe(429)
+    context.facts = facts
     const registered = await register(true)
     expect(registered.status).toBe(201)
     const clientId = ((await registered.json()) as { client_id: string }).client_id
@@ -913,9 +949,17 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     )
     expect(authorize.headers.get('content-security-policy')).toContain("form-action 'self' https://agent.example;")
 
-    // A store takes at most 100 new clients an hour.
-    await db.sql`insert into agent_client (store_id, client_name, redirect_uris) select ${stores.us}, 'Flood', '{https://agent.example/cb}' from generate_series(1, 100)`
+    // One address runs out at 30 an hour, and leaves every other one able to register; the address itself is never kept.
+    const [mine] = await db.sql<{ registered_from: string }[]>`select registered_from from agent_client where id = ${clientId}`
+    expect(mine?.registered_from).toMatch(/^[0-9a-f]{64}$/)
+    const flood = (n: number, from: string | null) => db.sql`insert into agent_client (store_id, client_name, redirect_uris, registered_from) select ${stores.us}, 'Flood', '{https://agent.example/cb}', ${from} from generate_series(1, ${n}::int)`
     try {
+      await flood(29, mine?.registered_from ?? null)
+      expect((await register(true)).status).toBe(429)
+      context.facts = { ...context.facts, ip: '203.0.113.10' }
+      expect((await register(true)).status).toBe(201)
+      // The store's own limit holds however many addresses are used.
+      await flood(1000, null)
       expect((await register(true)).status).toBe(429)
     } finally {
       await db.sql`delete from agent_client where store_id = ${stores.us} and client_name = 'Flood'`
@@ -947,6 +991,37 @@ describe('Settings › AI agents on the Store API (docs/api/AGENTS.md §2)', () 
       expect(await row(stores.us)).toEqual({ cross_store_listing: true, returns_accepted: true, return_window_days: 30 })
       expect((await db.sql`select 1 from activity_log where action = 'store.agents_saved' and store_id = ${stores.us}`).length).toBe(1)
     } finally {
+      await reset()
+    }
+  })
+
+  it('ends every customer’s connected assistant when agents are turned off, for good, in this store only', async () => {
+    const connect = async (storeId: string, token: string, code: string) => {
+      const [customer] = await db.sql<{ id: string }[]>`insert into customer (store_id, email, status) values (${storeId}, 'connected@example.com', 'active') returning id`
+      const expiresAt = new Date(Date.now() + 600_000)
+      await withSystemScope(db.sql, async (tx) => {
+        const client = await insertAgentClient(tx, storeId, 'Claude', ['https://agent.example/cb'])
+        await insertAgentToken(tx, { tokenHash: await hashSessionId(token), clientId: client.id, storeId, customerId: customer?.id ?? '', expiresAt })
+        await insertAgentGrant(tx, { codeHash: await hashSessionId(code), clientId: client.id, storeId, customerId: customer?.id ?? '', redirectUri: 'https://agent.example/cb', codeChallenge: 'a'.repeat(43), expiresAt })
+      })
+    }
+    const [ours, theirs] = ['4'.repeat(64), '5'.repeat(64)]
+    await connect(stores.us, ours, '6'.repeat(64))
+    await connect(stores.other, theirs, '7'.repeat(64))
+    const stands = async (storeId: string, token: string) => (await resolveAgentBearer(db.sql, storeId, new Request(`https://${live}/mcp/account`, { headers: { authorization: `Bearer ${token}` } }), new Date())) !== null
+    const access = (on: boolean) => merchant(`mutation { saveAgentSettings(input: { agentAccess: ${on}, crossStoreListing: false, returns: {} }) { agentAccess } }`, 'owner')
+    try {
+      // A save that leaves agents on ends nothing.
+      await access(true)
+      expect(await stands(stores.us, ours)).toBe(true)
+      expect((await access(false)).data?.['saveAgentSettings']).toEqual({ agentAccess: false })
+      await access(true)
+      expect(await stands(stores.us, ours)).toBe(false)
+      expect(await withSystemScope(db.sql, async (tx) => takeAgentGrant(tx, stores.us, await hashSessionId('6'.repeat(64)), new Date()))).toBeNull()
+      expect(await stands(stores.other, theirs)).toBe(true)
+      expect(await withSystemScope(db.sql, async (tx) => takeAgentGrant(tx, stores.other, await hashSessionId('7'.repeat(64)), new Date()))).not.toBeNull()
+    } finally {
+      await db.sql`update store set agent_access = true where id = ${stores.us}`
       await reset()
     }
   })
