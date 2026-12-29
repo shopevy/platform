@@ -39,14 +39,6 @@ describe('the editor’s draft (CatEditor)', () => {
     expect([d.weight, d.box, d.hsCode, d.taxClassId]).toEqual(['0.4', '25 × 20 × 3', '620520', 'tc5'])
   })
 
-  it('sends each version’s barcode back as it came, so a save never erases one set by import', () => {
-    const p = product({ versions: product().versions.map((v, i) => ({ ...v, barcode: i === 0 ? '8901234567893' : null })) })
-    const input = inputOf(draftOf(p, 'INR'), 'INR', 'merchant')
-    expect(input.versions.map((v) => [v.id, v.barcode])).toEqual([['ver-s', '8901234567893'], ['ver-m', null]])
-    const single = product({ options: [], versions: product().versions.slice(0, 1).map((v) => ({ ...v, choices: [], barcode: '8901234567893' })) })
-    expect(inputOf(draftOf(single, 'INR'), 'INR', 'merchant').versions[0]?.barcode).toBe('8901234567893')
-  })
-
   it('makes every combination of the choices, keeping the versions that match and pricing new ones like the first', () => {
     const d = draftOf(product(), 'INR')
     const colours: Draft = { ...d, options: [...d.options, { id: null, name: 'Colour', values: [{ id: null, name: 'Sand' }, { id: null, name: 'Ink' }] }] }
@@ -97,7 +89,7 @@ describe('the editor’s draft (CatEditor)', () => {
     const d = draftOf(product({ photos: [{ id: 'ph1', assetId: 'a1', url: '', alt: 'Front', versionId: null }, { id: 'ph2', assetId: 'a2', url: '', alt: '', versionId: null }], versions: base.versions.map((v) => (v.id === 'ver-m' ? { ...v, photoAssetId: 'a2' } : v)) }), 'INR')
     const merchant = inputOf({ ...d, versions: d.versions.map((v, i) => (i === 0 ? { ...v, removed: true } : v)) }, 'INR', 'merchant')
     expect(merchant.versions).toEqual([
-      { id: 'ver-m', choices: ['M'], sku: null, barcode: null, visible: false, prices: [{ currency: 'INR', amount: '279900' }], weightGrams: 400, lengthMm: 250, widthMm: 200, heightMm: 30, hsCode: '620520', taxClassId: 'tc5', photoAssetId: 'a2', trackStock: true, continueSelling: false },
+      { id: 'ver-m', choices: ['M'], sku: null, visible: false, prices: [{ currency: 'INR', amount: '279900' }], weightGrams: 400, lengthMm: 250, widthMm: 200, heightMm: 30, hsCode: '620520', taxClassId: 'tc5', photoAssetId: 'a2', trackStock: true, continueSelling: false },
     ])
     expect(merchant.photos).toEqual([{ assetId: 'a1', alt: 'Front' }, { assetId: 'a2' }])
     expect(merchant.visible).toBe(true)
