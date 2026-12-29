@@ -843,6 +843,11 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect(start.status).toBe(200)
     const shown = await start.text()
     expect(shown).toContain('An app calling itself “Claude”')
+    // Nor does taking the store's own name, or markup, make it read as the store.
+    const posing = await withSystemScope(db.sql, (tx) => insertAgentClient(tx, stores.us, '<b>Columbus</b>', ['https://agent.example/cb']))
+    const posed = await (await authorize({ ...params, client_id: posing.id, step: 'start' })).text()
+    expect(posed).toContain('An app calling itself “&#60;b&#62;Columbus&#60;/b&#62;”')
+    expect(posed).not.toContain('<b>Columbus')
     expect(shown).toContain('<strong>agent.example</strong>')
 
     const to = 'oauth-buyer@example.com'
