@@ -623,6 +623,15 @@ describe('a shopper cancelling their own card order (#2166)', () => {
     expect(cancelled).not.toContain(ref)
   })
 
+  it('leaves an order paid at another amount for the shop to look at', async () => {
+    const token = await readyCart(1)
+    const { placed } = await placeStripe(token)
+    const id = placed?.orderId ?? ''
+    outcomes.set(placed?.payment?.providerRef ?? '', { state: 'captured', amount: { amount: 1n, currency: 'USD' } })
+    expect((await cancel(id, token)).code).toBe('PAYMENT_MISMATCH')
+    expect(await stateOf(id)).toEqual({ state: 'placed', payment_state: 'pending' })
+  })
+
   it('leaves the order alone while the payment is still going through, or the provider can’t be asked', async () => {
     const token = await readyCart(1)
     const id = (await placeStripe(token)).placed?.orderId ?? ''

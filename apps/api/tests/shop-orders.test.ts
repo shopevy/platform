@@ -465,6 +465,10 @@ describe('what an agent asks of the Shop API (docs/api/AGENTS.md §3, §5)', () 
     expect((await with_(line?.id ?? '', orderToken, 'reason: "bored"')).code).toBe('INVALID_INPUT')
     expect((await with_(line?.id ?? '', orderToken, 'reason: "doesnt_fit"', 0)).code).toBe('INVALID_INPUT')
     expect((await with_(line?.id ?? '', orderToken, `reason: "doesnt_fit", note: "${'x'.repeat(1001)}"`)).code).toBe('INVALID_INPUT')
+    const asked = (lines: string[]) => shop(`mutation { requestReturn(orderId: "${order}", lines: [${lines.map((id) => `{ lineId: "${id}", quantity: 1 }`).join(', ')}], reason: "doesnt_fit") }`, orderToken)
+    expect((await asked([])).code).toBe('INVALID_INPUT')
+    expect((await asked([line?.id ?? '', line?.id ?? ''])).code).toBe('INVALID_INPUT')
+    expect((await asked(Array.from({ length: 51 }, () => crypto.randomUUID()))).code).toBe('INVALID_INPUT')
     // A store that takes no returns takes none here.
     await db.sql`update store set returns_accepted = false, return_window_days = null where id = ${stores.india}`
     expect((await ask(1)).code).toBe('RETURNS_CLOSED')
