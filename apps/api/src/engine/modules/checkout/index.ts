@@ -158,6 +158,14 @@ const shippingLabel = (cart: CartView): string | null => {
   return chosen?.id === 'courier' && chosen.service ? chosen.service : null
 }
 
+interface BegunAttempt {
+  attemptId: string
+  accountId: string
+  started: PaymentStart
+  /** Closes it at the provider when no order comes to hold it. */
+  abandon: () => Promise<void>
+}
+
 export const createCheckout = (deps: CheckoutDeps) => {
   const { sql, context, now, activity, facts, mode } = deps
   const { storeId } = context
@@ -195,7 +203,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
   })
 
   /** A card payment started with the store's account in this mode; the attempt's id is the payment row's, written after. */
-  const begin = async (provider: CardProvider, orderId: string, amount: Money, customer: { email: string | null; phone: string | null }, app?: AppPaymentInput): Promise<CheckoutResult<{ attemptId: string; accountId: string; started: PaymentStart }>> => {
+  const begin = async (provider: CardProvider, orderId: string, amount: Money, customer: { email: string | null; phone: string | null }, app?: AppPaymentInput): Promise<CheckoutResult<BegunAttempt>> => {
     const gateway = deps.gateways[provider]
     const row = await withSystemScope(sql, (tx) => selectGatewayAccount(tx, storeId, provider, mode))
     const account = row ? await openAccount(row, mode, deps.secrets) : null
@@ -203,7 +211,16 @@ export const createCheckout = (deps: CheckoutDeps) => {
     const attemptId = crypto.randomUUID()
     try {
       const started = await gateway.start(account, { attemptId, orderId, amount, customer, returnUrl: deps.returnUrl(orderId), ...(app ? { app: appOf(app, orderId) } : {}) })
-      return { ok: true, value: { attemptId, accountId: row.id, started: { ...started, amount, mode: account.mode } } }
+      // Only Stripe can close one; a refused shopper is never handed the attempt, whoever the provider is.
+      const abandon = async () => {
+        try {
+          await gateway.cancel?.(account, started.providerRef)
+        } catch (error) {
+          if (!(error instanceof PaymentUnavailable || error instanceof PaymentRefused)) throw error
+          logEvent({ event: 'payment_not_closed', api: 'shop', storeId, code: provider })
+        }
+      }
+      return { ok: true, value: { attemptId, accountId: row.id, started: { ...started, amount, mode: account.mode }, abandon } }
     } catch (error) {
       if (error instanceof PaymentUnavailable) return { ok: false, reason: 'PAYMENT_UNAVAILABLE' }
       if (error instanceof PaymentNeedsPhone) return { ok: false, reason: 'PHONE_REQUIRED' }
@@ -275,7 +292,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
     // One read, with the cart's: the option and the account the payment names can't drift apart.
     const option = covered ? giftCardOption : optionsOf(payableHere, deps.country, mode, deps.gateways).find((o) => o.provider === provider)
     if (!option) return { ok: false, reason: 'METHOD_UNAVAILABLE' }
-    let card: { attemptId: string; accountId: string; started: PaymentStart } | null = null
+    let card: BegunAttempt | null = null
     if (isCardProvider(option.provider)) {
       const begun = await begin(option.provider, cart.id, cart.amountDue, { email: cart.email, phone: cart.phone }, app)
       if (!begun.ok) return begun
@@ -358,8 +375,9 @@ export const createCheckout = (deps: CheckoutDeps) => {
         return { ok: true as const, value: { orderId: cart.id, number, total: cart.total, provider: option.provider, instructions: option.instructions, payment: card?.started ?? null } }
       })
     } catch (error) {
-      if (error instanceof Refused) return { ok: false, reason: error.reason, ...(error.problems ? { problems: error.problems } : {}) }
-      throw error
+      if (!(error instanceof Refused)) throw error
+      await card?.abandon()
+      return { ok: false, reason: error.reason, ...(error.problems ? { problems: error.problems } : {}) }
     }
   }
 
@@ -418,8 +436,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
     // The contact the order was placed with: Cashfree takes no payment without the number.
     const begun = await begin(method, mine.id, amount, { email: mine.email, phone: mine.phone }, app)
     if (!begun.ok) return begun
-    const { attemptId, accountId, started } = begun.value
-    return withSystemScope(sql, async (tx): Promise<CheckoutResult<PaymentStart>> => {
+    const { attemptId, accountId, started, abandon } = begun.value
+    const result = await withSystemScope(sql, async (tx): Promise<CheckoutResult<PaymentStart>> => {
       const locked = await lockPlacedOrder(tx, storeId, mine.id)
       if (!locked || locked.state !== 'placed') return { ok: false, reason: 'NOT_FOUND' }
       if (locked.payment_state !== 'pending') return { ok: false, reason: 'ALREADY_PAID' }
@@ -428,6 +446,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
       await activity.record(tx, { ...placedEntry(mine.id, mine.number), action: checkoutAudit.retried })
       return { ok: true, value: started }
     })
+    if (!result.ok) await abandon()
+    return result
   }
 
   return { options, place, order, orderHistory, confirm, pay }

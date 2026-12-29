@@ -42,11 +42,14 @@ let refused = false
 let paidBeforeCancel: PaymentOutcome | null = null
 const cancelled: string[] = []
 let stillProcessing = false
+// What happens elsewhere while the payment is being started, before the order takes its locks.
+let whileStarting: (() => Promise<unknown>) | null = null
 const stripe: PaymentGateway = {
   available: () => true,
   start: async (account, request) => {
     started.push(request)
     const ref = `pi_test${started.length}`
+    await whileStarting?.()
     outcomes.set(ref, { state: 'pending' })
     return { providerRef: ref, publicKey: account.mode === 'test' ? 'pk_test_platform' : 'pk_live_platform', accountId: account.externalAccountId, clientSecret: `${ref}_secret_x`, sessionId: null, redirectUrl: null, ...(request.app?.shopperId ? { customerId: 'cus_app', ephemeralKeySecret: 'ek_test_x' } : {}) }
   },
@@ -356,6 +359,48 @@ describe('Paying by card', () => {
       const before = await reserved()
       expect((await placeStripe(token)).code).toBe('OUT_OF_STOCK')
       expect(await reserved()).toBe(before)
+    } finally {
+      await db.sql`update stock_level set on_hand = 100 where version_id = ${mug}`
+    }
+  })
+
+  it('closes the payment it started when the last one sells meanwhile, handing the shopper nothing to pay', async () => {
+    const token = await readyCart(1)
+    const before = await reserved()
+    whileStarting = () => db.sql`update stock_level set on_hand = reserved where version_id = ${mug}`
+    try {
+      const lost = await placeStripe(token)
+      expect(lost.code).toBe('OUT_OF_STOCK')
+      expect(lost.placed ?? null).toBeNull()
+      const ref = `pi_test${started.length}`
+      expect(cancelled).toContain(ref)
+      expect(await db.sql`select 1 from payment where provider_ref = ${ref}`).toHaveLength(0)
+      expect(await reserved()).toBe(before)
+      // Stripe refusing to close it changes nothing the shopper is told.
+      stillProcessing = true
+      await db.sql`update stock_level set on_hand = 100 where version_id = ${mug}`
+      expect((await placeStripe(token)).code).toBe('OUT_OF_STOCK')
+    } finally {
+      whileStarting = null
+      stillProcessing = false
+      await db.sql`update stock_level set on_hand = 100 where version_id = ${mug}`
+    }
+  })
+
+  it('holds stock on payment for an order placed before card orders held it, saying so when it had sold out', async () => {
+    const { placed } = await placeStripe(await readyCart(1))
+    const id = placed?.orderId ?? ''
+    // As the release before #2163 left it: placed, nothing held.
+    await db.sql`update "order" set stock_reserved = false where id = ${id}`
+    await db.sql`update order_line set reserved_warehouse_id = null where order_id = ${id}`
+    await db.sql`update stock_level set reserved = reserved - 1, on_hand = reserved - 1 where version_id = ${mug}`
+    const before = (await reserved()) ?? 0
+    try {
+      outcomes.set(placed?.payment?.providerRef ?? '', { state: 'captured', amount: { amount: await totalOf(id), currency: 'USD' } })
+      expect(await settleOrder(settleDeps(), stores.us, id)).toBe('paid')
+      expect(await reserved()).toBe(before + 1)
+      // Written in one transaction, so in no set order.
+      expect((await actions(id)).sort()).toEqual(['order.oversold:provider', 'order.paid:provider', 'order.placed:anonymous'])
     } finally {
       await db.sql`update stock_level set on_hand = 100 where version_id = ${mug}`
     }

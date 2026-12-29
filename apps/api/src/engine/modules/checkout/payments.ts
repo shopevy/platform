@@ -69,7 +69,7 @@ const providerEntry = (p: { partner_id: string; store_id: string }, provider: st
   userAgent: null,
 })
 
-/** Held when paid (PLATFORM-PROMPT §5.4), even past what is free since the money is taken; answers whether it was short. */
+/** For a card order placed before #2163, which held nothing: held when paid, even past what is free since the money is taken; answers whether it was short. */
 const holdStock = async (tx: ScopedSql, p: PaymentToSettleRow): Promise<boolean> => {
   let short = false
   for (const line of await selectLinesToHold(tx, p.store_id, p.order_id)) {

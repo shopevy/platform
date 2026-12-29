@@ -1562,7 +1562,7 @@ badges, readiness per market), `search`; cart (`cart`, `addToCart`, `updateLine`
 `applyCode`, `setAddress`, `shippingOptions`, `setShipping`, `paymentOptions` per region:
 Stripe, PayPal, Razorpay, Cashfree, PhonePe, cash on delivery, bank transfer), `checkout`
 (prices, Stripe Tax or the store's rates, offers and totals computed by the engine, stock
-checked at payment), `order` and `orderHistory`; shopper `signUp`, `signIn` by email or mobile
+checked and held at placement), `order` and `orderHistory`; shopper `signUp`, `signIn` by email or mobile
 code (ACCESS §2.1), `account`, `addresses`; **gift card balance and redemption** (built on #323: `giftCardBalance`, `applyGiftCard`, CATALOG-DESIGN T14); digital
 downloads after payment; services sold with no booking (§1); marketing consent at
 checkout; the abandoned-cart return link (`cart/r/{token}`) and single-use codes; and
