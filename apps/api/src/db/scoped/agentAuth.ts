@@ -62,6 +62,23 @@ export const selectAgentToken = async (tx: ScopedSql, storeId: string, tokenHash
     `
   )[0] ?? null
 
+/** Ends one live token, where it is this client's when one is named; answers whose it was, once. */
+export const revokeAgentToken = async (tx: ScopedSql, storeId: string, tokenHash: string, clientId: string | null, now: Date) =>
+  (
+    await tx<{ customer_id: string; client_name: string }[]>`
+      update agent_token t set revoked_at = ${now} from agent_client c
+      where c.id = t.client_id and t.token_hash = ${tokenHash} and t.store_id = ${storeId} and t.revoked_at is null and t.expires_at > ${now}
+        and ${clientId === null ? tx`true` : tx`t.client_id = ${clientId}`}
+      returning t.customer_id, c.client_name
+    `
+  )[0] ?? null
+
+/** Ends every agent's access to a store's customers: live tokens, and codes not yet exchanged. */
+export const revokeStoreAgentAuth = async (tx: ScopedSql, storeId: string, now: Date): Promise<void> => {
+  await tx`delete from agent_grant where store_id = ${storeId}`
+  await tx`update agent_token set revoked_at = ${now} where store_id = ${storeId} and revoked_at is null`
+}
+
 /** Codes and tokens past their time, and clients a day old that hold neither, cleared by the daily cron. */
 export const deleteExpiredAgentAuth = async (tx: ScopedSql, now: Date): Promise<void> => {
   await tx`delete from agent_grant where expires_at < ${now}`

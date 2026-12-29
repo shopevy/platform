@@ -1,8 +1,9 @@
 import type postgres from 'postgres'
+import type { ActivityLog, RequestFacts } from '#auth/activity'
 import { z } from 'zod'
 import { hashSessionId, newSessionId } from '#auth/session'
 import { resolveShopperSession } from '#auth/shopperAuth'
-import { countAgentClientsSince, insertAgentClient, insertAgentGrant, insertAgentToken, selectAgentClient, selectAgentToken, takeAgentGrant } from '#db/scoped/agentAuth'
+import { countAgentClientsSince, insertAgentClient, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, selectAgentToken, takeAgentGrant } from '#db/scoped/agentAuth'
 import { withSystemScope } from '#db/scoped/index'
 
 // OAuth 2.1 for agents acting for a store's signed-in customer (docs/api/AGENTS.md §3; MCP's authorization spec): the
@@ -10,7 +11,7 @@ import { withSystemScope } from '#db/scoped/index'
 // bound to their PKCE challenge; the customer proves their email or number with the storefront's own sign-in code.
 
 export const accountResourcePath = '/mcp/account'
-export const oauthPaths = { register: '/oauth/register', authorize: '/oauth/authorize', token: '/oauth/token' } as const
+export const oauthPaths = { register: '/oauth/register', authorize: '/oauth/authorize', token: '/oauth/token', revoke: '/oauth/revoke' } as const
 export const protectedResourcePath = '/.well-known/oauth-protected-resource'
 export const authorizationServerPath = '/.well-known/oauth-authorization-server'
 
@@ -33,6 +34,8 @@ export const authorizationServerMetadata = (origin: string) =>
     authorization_endpoint: `${origin}${oauthPaths.authorize}`,
     token_endpoint: `${origin}${oauthPaths.token}`,
     registration_endpoint: `${origin}${oauthPaths.register}`,
+    revocation_endpoint: `${origin}${oauthPaths.revoke}`,
+    revocation_endpoint_auth_methods_supported: ['none'],
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code'],
     code_challenge_methods_supported: ['S256'],
@@ -58,11 +61,14 @@ const registration = z.object({ client_name: z.string().min(1).max(100).optional
 export interface OAuthDeps {
   sql: postgres.Sql
   storeId: string
+  partnerId: string
   storeName: string
   origin: string
   /** The caller's address, kept only hashed. */
   address: string
   now: () => Date
+  activity: ActivityLog
+  facts: RequestFacts
   /** Runs the storefront's sign-in code mutations as the Shop API would (its limits and log included). */
   signIn: (source: string, variables: Record<string, unknown>) => Promise<{ data: Record<string, unknown> | null; code: string | null }>
 }
@@ -175,6 +181,37 @@ export const handleToken = async (request: Request, deps: OAuthDeps): Promise<Re
     await insertAgentToken(tx, { tokenHash: await hashSessionId(accessToken), clientId: grant.client_id, storeId: deps.storeId, customerId: grant.customer_id, expiresAt: new Date(deps.now().getTime() + tokenMs) })
     return json(200, { access_token: accessToken, token_type: 'Bearer', expires_in: tokenMs / 1000, scope })
   })
+}
+
+/** An assistant giving up its access, as when its customer disconnects it (RFC 7009): 200 whether or not the token was live. */
+export const handleRevoke = async (request: Request, deps: OAuthDeps): Promise<Response> => {
+  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } })
+  const form = Object.fromEntries((await request.formData().catch(() => new FormData())).entries())
+  const asked = z.object({ token: z.string().min(1).max(500), client_id: z.uuid().optional() }).safeParse(form)
+  if (!asked.success) return oauthError(400, 'invalid_request', 'Send the token to revoke.')
+  const { token, client_id: clientId = null } = asked.data
+  const tokenHash = await hashSessionId(token)
+  await withSystemScope(deps.sql, async (tx) => {
+    const ended = await revokeAgentToken(tx, deps.storeId, tokenHash, clientId, deps.now())
+    if (!ended) return
+    await deps.activity.record(tx, {
+      category: 'write',
+      action: 'customer.agent_disconnected',
+      result: 'success',
+      actorKind: 'agent',
+      actorId: null,
+      actorLabel: ended.client_name.slice(0, 60),
+      partnerId: deps.partnerId,
+      storeId: deps.storeId,
+      customerId: ended.customer_id,
+      target: { type: 'customer', id: ended.customer_id, label: 'Shopper' },
+      reason: null,
+      api: 'mcp',
+      visibility: 'store',
+      ...deps.facts,
+    })
+  })
+  return new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } })
 }
 
 /** The customer and the agent a bearer token stands for, in this store; null for none or one not valid here. */

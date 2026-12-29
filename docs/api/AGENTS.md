@@ -36,7 +36,8 @@ The tab has four parts:
 
 - **Let AI agents shop here** (`store.agent_access`, default on). When it is off:
   - every agent path answers 403, except the OAuth metadata;
-  - `placeOrder(paymentLink: true)` is refused as `AGENTS_OFF`.
+  - `placeOrder(paymentLink: true)` is refused as `AGENTS_OFF`;
+  - every customer's connected assistant is disconnected for good (§3, Revoking).
 - **The store's MCP address**: `https://<primary host>/mcp`, with a copy button and how to add it to Claude as a custom connector.
 - **Cross-store comparison** (`store.cross_store_listing`, default off). It can't be turned on while the partner's
   `partner.cross_store_allowed` is false (`CROSS_STORE_OFF`).
@@ -89,7 +90,10 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
   - The page is never framed. Its form may post only to the store's host, plus, on the code step, the client's registered redirect origin, because browsers apply `form-action` to the redirect that ends the post. It is English only, with its own plain colours, until the API carries the store's messages and look: an exception to the UI rules for this one server-rendered page (on the card for a translated page).
 - **Token:** `/oauth/token` exchanges the code once for a 30-day bearer token.
 - **Storage:** codes and tokens are stored only as SHA-256 hashes (migration 0461: `agent_client`, `agent_grant`, `agent_token`, system scope only, as shopper sessions are: a token is looked up before any customer is known). Every query names the store the host resolved, so a token stands for its customer in its store only.
-- **Revoking:** a token lasts 30 days; turning agents off in Settings refuses every token at once. A revoke endpoint is not built.
+- **Revoking** (decided 2026-12-29, Kshitij): a token lasts 30 days unless it is ended first.
+  - `/oauth/revoke` (RFC 7009) ends the token an assistant sends, as when its customer disconnects it. It answers 200 for any token, and a live one is logged as `customer.agent_disconnected`.
+  - Turning agents off in Settings ends every token of the store and drops codes not yet exchanged, for good: turned on again, each customer connects again.
+  - It relies on the assistant asking: a list of connected assistants in the shopper's own account is not built.
 - **Clean-up:** the daily cron clears expired codes and tokens, and clients a day old that hold neither.
 
 **Shop API additions** (also usable directly):

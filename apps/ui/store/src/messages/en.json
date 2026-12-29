@@ -4350,7 +4350,7 @@
       "sub": "Let assistants such as Claude and ChatGPT search your products, build a cart and prepare checkout for their users. The customer always pays on your payment provider’s own page.",
       "access": {
         "title": "Let AI agents shop here",
-        "body": "Agents can read your catalogue, quote delivery and create a cart and a payment link. Turned off, they’re refused and sent to your website."
+        "body": "Agents can read your catalogue, quote delivery and create a cart and a payment link. Turning this off refuses them and disconnects every customer’s assistant; those customers must connect again if you turn it back on."
       },
       "connect": {
         "label": "Your store’s MCP address",
@@ -7880,11 +7880,13 @@
       "customer.updated": "changed customer {target}",
       "customer.signed_in": "signed in",
       "customer.signed_out": "signed out",
+      "customer.agent_disconnected": "disconnected from a customer’s orders",
       "customer.orders_linked": "linked their guest orders to their account",
       "customer.exported": "exported customers",
       "store.info_saved": "saved the store’s details",
       "store.currencies_saved": "saved the currencies",
       "store.languages_saved": "saved the languages",
+      "store.agents_saved": "saved the AI agents settings",
       "store.customer_accounts_saved": "changed how shoppers sign in",
       "store.plan_changed": "changed the plan",
       "store.data_exported": "exported the store’s data",
