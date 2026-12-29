@@ -1,5 +1,5 @@
 import type postgres from 'postgres'
-import type { ActivityLog, RequestFacts } from '#auth/activity'
+import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
 import { z } from 'zod'
 import { hashSessionId, newSessionId } from '#auth/session'
 import { agentLabelFrom } from '#core/agents'
@@ -168,6 +168,25 @@ ${dest}<p>By continuing you allow ${who} to see your orders at ${store} for 30 d
 
 const base64url = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 
+const agentAudit = { connected: 'customer.agent_connected', disconnected: 'customer.agent_disconnected' } as const
+
+const agentEntry = (deps: OAuthDeps, action: string, clientName: string, customerId: string): ActivityEntry => ({
+  category: 'write',
+  action,
+  result: 'success',
+  actorKind: 'agent',
+  actorId: null,
+  actorLabel: agentLabelFrom(clientName),
+  partnerId: deps.partnerId,
+  storeId: deps.storeId,
+  customerId,
+  target: { type: 'customer', id: customerId, label: 'Shopper' },
+  reason: null,
+  api: 'mcp',
+  visibility: 'store',
+  ...deps.facts,
+})
+
 export const handleToken = async (request: Request, deps: OAuthDeps): Promise<Response> => {
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } })
   const form = Object.fromEntries((await request.formData().catch(() => new FormData())).entries())
@@ -178,8 +197,11 @@ export const handleToken = async (request: Request, deps: OAuthDeps): Promise<Re
   return withSystemScope(deps.sql, async (tx) => {
     const grant = await takeAgentGrant(tx, deps.storeId, await hashSessionId(a.code), deps.now())
     if (!grant || grant.client_id !== a.client_id || grant.redirect_uri !== a.redirect_uri || grant.code_challenge !== challenge) return oauthError(400, 'invalid_grant', 'The code is used, expired or not this client’s.')
+    const client = await selectAgentClient(tx, deps.storeId, grant.client_id)
+    if (!client) return oauthError(400, 'invalid_grant', 'The code is used, expired or not this client’s.')
     const accessToken = newSessionId()
     await insertAgentToken(tx, { tokenHash: await hashSessionId(accessToken), clientId: grant.client_id, storeId: deps.storeId, customerId: grant.customer_id, expiresAt: new Date(deps.now().getTime() + tokenMs) })
+    await deps.activity.record(tx, agentEntry(deps, agentAudit.connected, client.client_name, grant.customer_id))
     return json(200, { access_token: accessToken, token_type: 'Bearer', expires_in: tokenMs / 1000, scope })
   })
 }
@@ -195,22 +217,7 @@ export const handleRevoke = async (request: Request, deps: OAuthDeps): Promise<R
   await withSystemScope(deps.sql, async (tx) => {
     const ended = await revokeAgentToken(tx, deps.storeId, tokenHash, clientId, deps.now())
     if (!ended) return
-    await deps.activity.record(tx, {
-      category: 'write',
-      action: 'customer.agent_disconnected',
-      result: 'success',
-      actorKind: 'agent',
-      actorId: null,
-      actorLabel: agentLabelFrom(ended.client_name),
-      partnerId: deps.partnerId,
-      storeId: deps.storeId,
-      customerId: ended.customer_id,
-      target: { type: 'customer', id: ended.customer_id, label: 'Shopper' },
-      reason: null,
-      api: 'mcp',
-      visibility: 'store',
-      ...deps.facts,
-    })
+    await deps.activity.record(tx, agentEntry(deps, agentAudit.disconnected, ended.client_name, ended.customer_id))
   })
   return new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } })
 }
