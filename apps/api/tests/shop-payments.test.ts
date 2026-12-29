@@ -105,7 +105,7 @@ beforeAll(async () => {
   const [p] = await db.sql<{ id: string }[]>`insert into product (store_id, name, slug, visibility) values (${stores.us}, 'Mug', 'mug', 'visible') returning id`
   mug = (await db.sql<{ id: string }[]>`insert into product_version (store_id, product_id, sku, position, track_stock) values (${stores.us}, ${p?.id ?? ''}, 'M1', 0, true) returning id`)[0]?.id ?? ''
   await db.sql`insert into version_price (version_id, store_id, currency, amount) values (${mug}, ${stores.us}, 'USD', 2000)`
-  await db.sql`insert into stock_level (version_id, warehouse_id, store_id, on_hand) select ${mug}, w.id, ${stores.us}, 5 from warehouse w where w.store_id = ${stores.us} and w.is_default`
+  await db.sql`insert into stock_level (version_id, warehouse_id, store_id, on_hand) select ${mug}, w.id, ${stores.us}, 100 from warehouse w where w.store_id = ${stores.us} and w.is_default`
   await db.sql`insert into store_shipping (store_id, flat_enabled, flat_amount, pickup_enabled, pickup_hours, currency, area_mode, saved_at, revision)
     values (${stores.us}, true, 799, false, null, 'USD', 'everywhere', now(), 1)
     on conflict (store_id) do update set flat_enabled = excluded.flat_enabled, flat_amount = excluded.flat_amount, pickup_enabled = excluded.pickup_enabled, pickup_hours = excluded.pickup_hours, currency = excluded.currency, area_mode = excluded.area_mode, saved_at = excluded.saved_at, revision = excluded.revision`
@@ -257,15 +257,18 @@ describe('Paying by card', () => {
     taxDown = false
   })
 
-  it('starts the payment on the connected account first, then places the order unpaid with no stock held', async () => {
+  it('starts the payment on the connected account first, then places the order unpaid with its stock held', async () => {
     const token = await readyCart(2)
     const { placed } = await placeStripe(token)
     expect(placed?.payment).toEqual({ providerRef: 'pi_test1', publicKey: 'pk_live_platform', accountId: 'acct_columbus', clientSecret: 'pi_test1_secret_x' })
     paid = placed?.orderId ?? ''
     expect(started[0]).toMatchObject({ orderId: paid, amount: { amount: await totalOf(paid), currency: 'USD' }, customer: { email: 'sam@example.com' }, returnUrl: `https://${live}/order/${paid}/` })
-    expect((await db.sql`select state, payment_state, stock_reserved from "order" where id = ${paid}`)[0]).toEqual({ state: 'placed', payment_state: 'pending', stock_reserved: false })
+    expect((await db.sql`select state, payment_state, stock_reserved from "order" where id = ${paid}`)[0]).toEqual({ state: 'placed', payment_state: 'pending', stock_reserved: true })
     expect(await db.sql`select provider_ref, state, mode from payment where order_id = ${paid}`).toEqual([{ provider_ref: 'pi_test1', state: 'pending', mode: 'live' }])
-    expect(await reserved()).toBe(0)
+    expect(await reserved()).toBe(2)
+    // Due in 30 minutes, after which the sweep lets the order and its stock go (decided 2026-12-29).
+    const due = (await db.sql<{ minutes: number }[]>`select round(extract(epoch from payment_due_by - placed_at) / 60)::int as minutes from "order" where id = ${paid}`)[0]?.minutes
+    expect(due).toBe(30)
     // A card order goes through on payment, so the shopper hears nothing yet (#312).
     expect(await updates(paid)).toEqual([])
     // A live guest is a customer from placement, whatever pays (#312).
@@ -346,27 +349,24 @@ describe('Paying by card', () => {
     expect(await db.sql`select 1 from customer where email = 'preview@example.com'`).toHaveLength(0)
   })
 
-  it('holds stock that sold out meanwhile, since the money is taken, and says so for the merchant', async () => {
+  it('refuses a card order for stock already held by others, so a paid order is never oversold', async () => {
     const token = await readyCart(1)
-    const { placed } = await placeStripe(token)
-    const id = placed?.orderId ?? ''
     await db.sql`update stock_level set on_hand = reserved where version_id = ${mug}`
     try {
-      outcomes.set(placed?.payment?.providerRef ?? '', { state: 'captured', amount: { amount: await totalOf(id), currency: 'USD' } })
-      expect(await settleOrder(settleDeps(), stores.us, id)).toBe('paid')
-      // Written in one transaction, so in no set order.
-      expect((await actions(id)).sort()).toEqual(['order.oversold:provider', 'order.paid:provider', 'order.placed:anonymous'])
+      const before = await reserved()
+      expect((await placeStripe(token)).code).toBe('OUT_OF_STOCK')
+      expect(await reserved()).toBe(before)
     } finally {
-      await db.sql`update stock_level set on_hand = 50 where version_id = ${mug}`
+      await db.sql`update stock_level set on_hand = 100 where version_id = ${mug}`
     }
   })
 
-  it('lets a card order unpaid for a day go, unless Stripe says it was paid, or can’t be asked', async () => {
+  it('lets a card order unpaid for 30 minutes go, its stock with it, unless Stripe says it was paid, or can’t be asked', async () => {
     const unpaid = (await placeStripe(await readyCart(1))).placed?.orderId ?? ''
     const late = (await placeStripe(await readyCart(1))).placed
     const lateId = late?.orderId ?? ''
     outcomes.set(late?.payment?.providerRef ?? '', { state: 'captured', amount: { amount: await totalOf(lateId), currency: 'USD' } })
-    const tomorrow = new Date(Date.now() + 86_400_000 + 60_000)
+    const tomorrow = new Date(Date.now() + 30 * 60_000 + 60_000)
     unavailable = true
     expect(await releaseUnpaidOrders(settleDeps(tomorrow), tomorrow)).toBe(0)
     unavailable = false

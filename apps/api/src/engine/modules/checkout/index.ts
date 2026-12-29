@@ -288,7 +288,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
         if (!locked) throw new Refused('ALREADY_PLACED')
         // Changed in another tab since it was priced: the shopper sees the new cart before paying for it.
         if (locked.revision !== cart.revision) throw new Refused('CART_CHANGED')
-        const holds = (covered || isManual(option.provider)) && mode === 'live'
+        // Every live order holds its stock as placed; an unpaid card order lets it go after `cardPaymentMs` (PLATFORM-PROMPT §5.4).
+        const holds = mode === 'live'
         // Under the card's lock: two orders spending one card can't both take what only one can (the race test).
         if (gift) {
           const held = await lockUsableGiftCard(tx, storeId, gift.id, now())
@@ -345,7 +346,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
         await activity.record(tx, placedEntry(cart.id, number))
         if (mode === 'live') await queueStoreEvent(tx, storeId, 'order.placed', { object: 'order', id: cart.id, number }, cart.id, at)
         // Cash on delivery and a transfer go through as placed; a card's on payment (payments.ts).
-        if (holds) await queueOrderUpdate(tx, storeId, { event: 'confirmed', orderId: cart.id }, `confirmed:${cart.id}`)
+        if (holds && !card) await queueOrderUpdate(tx, storeId, { event: 'confirmed', orderId: cart.id }, `confirmed:${cart.id}`)
         // Paid in full by the card: paid as placed, and delivered as any paid order is.
         if (mode === 'live' && option.provider === 'cod') await createOwnDelivery(tx, activity, storeId, cart.id, at, placedEntry(cart.id, number))
         if (covered) {
