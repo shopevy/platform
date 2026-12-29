@@ -2,7 +2,7 @@ import type { ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import { toMajor } from '#core/money'
-import { selectCrossStoreOffers, type CrossStoreAfter, type CrossStoreOfferRow } from '#db/scoped/crossStore'
+import { limitCrossStoreRead, selectCrossStoreOffers, type CrossStoreAfter, type CrossStoreOfferRow } from '#db/scoped/crossStore'
 import { withSystemScope } from '#db/scoped/index'
 import { answerRpc, type RpcTool } from './rpc'
 
@@ -53,11 +53,9 @@ const paged = async (read: (limit: number) => Promise<CrossStoreOfferRow[]>, lim
   return { offers: offersOut(page), next_cursor: rows.length > limit && last ? cursorOf(last) : null }
 }
 
-// Anyone may ask, and a search reads every opted-in store's products (§6): one that runs long is stopped.
-const readMs = 3000
 const readOffers = (sql: postgres.Sql, q: Parameters<typeof selectCrossStoreOffers>[1], shopDomain: ShopDomain | null) =>
   withSystemScope(sql, async (tx) => {
-    await tx`select set_config('statement_timeout', ${String(readMs)}, true)`
+    await limitCrossStoreRead(tx)
     return selectCrossStoreOffers(tx, q, shopDomain)
   })
 
