@@ -30,6 +30,9 @@ export interface CrossStoreAfter {
   versionId: string
 }
 
+/** Anyone may ask, and a search reads every opted-in store's products (§6): one that runs past 3 seconds is stopped. */
+export const limitCrossStoreRead = (tx: ScopedSql) => tx`set local statement_timeout = '3s'`
+
 export const selectCrossStoreOffers = (
   tx: ScopedSql,
   q: { search: string | null; gtin: string | null; brand: string | null; country: string | null; after: CrossStoreAfter | null; limit: number },
