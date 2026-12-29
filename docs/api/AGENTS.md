@@ -139,7 +139,7 @@ A signed order link is a follow-up.
   - Left out of a save, it is kept, so the mobile app and older clients never clear it. `null` clears it.
 - **GTIN:** `product_version.barcode`, checked when saved. The web editor sends it back unchanged on every save; before 2026-12-29 a save cleared it.
 - **Return policy:** stored on `store` (`returns_accepted`, `return_window_days`, `return_shipping_paid_by`, `refund_method`). Each product's free-text returns stays on its page.
-- **Cancelling and returns by the shopper or an agent** (`cancelMyOrder`, `requestReturn`, and the tools `cancel_order` and `request_return`) are card #2166. They follow storefront ARCHITECTURE §2.1's proposal, which still awaits approval.
+- **Cancelling and returns by the shopper or an agent** (`cancelMyOrder`, `requestReturn`, and the tools `cancel_order` and `request_return`) are card #2166. They follow storefront ARCHITECTURE §2.1, approved on 2026-12-29 (Kshitij, #2166).
 
 ---
 
@@ -168,7 +168,7 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
 
 - **Orders:** `order.source` is `storefront`, `app` or `agent`; `order.agent` is the agent's label (migration 0461).
 - **Migration:** 0461 adds the wider activity-log checks `not valid`; 0462 validates them in their own transaction, so log writes are never blocked.
-- **Activity log:** an agent's placing, cancelling and return request are logged with actor kind `agent`, the label, and API `mcp` (LOGGING §4); so are an assistant connecting to a customer's orders and disconnecting (`customer.agent_connected`, `customer.agent_disconnected`). A client registering is not: it needs no sign-in and gives access to nothing. Carts and searches are not logged, as for shoppers (LOGGING §3).
+- **Activity log:** an agent's placing an order is logged with actor kind `agent`, the label, and API `mcp` (LOGGING §4); so are its connecting to a customer's orders and disconnecting (`customer.agent_connected`, `customer.agent_disconnected`). A client registering is not: it needs no sign-in and gives access to nothing. Carts and searches are not logged, as for shoppers (LOGGING §3).
 - **Limits:**
   - Each agent path is under the Shop API's per-address limit.
   - It is also under a budget per store, agent and address: `API_RATE_LIMITER`, key `mcp:{store}:{agent}:{address}`, 1,200 a minute. The address is part of it because an anonymous agent's label comes from its User-Agent, which it can vary.
