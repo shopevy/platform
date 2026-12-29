@@ -6,6 +6,8 @@ declare module 'react-native-razorpay' {
     amount: string
     currency: string
     name?: string
+    /** Seconds the checkout stays open. */
+    timeout?: number
     prefill?: { email?: string; contact?: string }
   }
 

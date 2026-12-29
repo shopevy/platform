@@ -121,7 +121,7 @@ of it (their SDKs return to the app by themselves). Every `ShopPaymentStart` now
 
 | Provider | Answer for the app |
 |---|---|
-| **Razorpay** | `providerRef` (the Razorpay order id), `publicKey` (the key id), `amount` and `mode`: what `RazorpayCheckout.open` takes as `order_id`, `key`, `amount` and `currency` |
+| **Razorpay** | `providerRef` (the Razorpay order id), `publicKey` (the key id), `amount` and `mode`: what `RazorpayCheckout.open` takes as `order_id`, `key`, `amount` and `currency`; and `payWithinSeconds`, the order's time left to pay, as `timeout` (#2163) |
 | **Cashfree** | `sessionId` (the payment session id), `providerRef` (the order id) and `mode`, which is the SDK's environment (`test` is `SANDBOX`, `live` is `PRODUCTION`): what `CFSession` takes. Still `PHONE_REQUIRED` until the cart has a mobile number |
 | **PhonePe** | `providerOrderId` (PhonePe's own order id), `token` (the order token) and `publicKey` (the merchant id), for the SDK's `init` and `startTransaction`. For an app the order is PhonePe's SDK order (`POST /payments/v2/sdk/order`, `paymentFlow` `PG`), not the website's payment page; `providerRef` is our own reference, which the status read-back and the webhook use. Rupees only |
 

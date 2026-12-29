@@ -25,6 +25,7 @@ const request: PaymentRequest = {
   amount: { amount: 129950n, currency: 'INR' },
   customer: { email: 'asha@example.com', phone: '+919845022113' },
   returnUrl: 'https://jaipur.shops.example/order/o/',
+  payWithinSeconds: 1800,
 }
 const reference = 'df_7f1c1f0e111140008000000000000001'
 
@@ -113,6 +114,23 @@ describe('Cashfree', () => {
     expect(await cashfree().webhook?.(account({ appId: 'app1', secretKey: 'other' }), { body, headers, now })).toEqual({ valid: false })
   })
 
+  it('closes an open order by terminating it, leaves a closed one alone, and refuses while it is paid or being paid', async () => {
+    const answering = (now: string, after = now) => stub((a) => Response.json({ order_status: a.method === 'PATCH' ? after : now, order_amount: 1299.5, order_currency: 'INR' }))
+    const cancel = (s: ReturnType<typeof stub>) => cashfree({ fetchImpl: s.fetchImpl }).cancel?.(keys, reference)
+    const open = answering('ACTIVE', 'TERMINATED')
+    await expect(cancel(open)).resolves.toBeUndefined()
+    expect(open.asked[1]).toMatchObject({ method: 'PATCH', url: `https://sandbox.cashfree.com/pg/orders/${reference}` })
+    expect(JSON.parse(open.asked[1]?.body ?? '')).toEqual({ order_status: 'TERMINATED' })
+    for (const closed of ['TERMINATED', 'EXPIRED']) {
+      const s = answering(closed)
+      await expect(cancel(s)).resolves.toBeUndefined()
+      expect(s.asked).toHaveLength(1)
+    }
+    await expect(cancel(answering('PAID'))).rejects.toBeInstanceOf(PaymentRefused)
+    await expect(cancel(answering('ACTIVE', 'TERMINATION_REQUESTED'))).rejects.toBeInstanceOf(PaymentRefused)
+    await expect(cancel(answering('ACTIVE'))).rejects.toBeInstanceOf(PaymentRefused)
+  })
+
   it('takes keys Cashfree answers 404 to (an order that can’t exist), refuses those it answers 401', async () => {
     await expect(cashfree({ fetchImpl: stub(() => Response.json({ message: 'order not found' }, { status: 404 })).fetchImpl }).verify?.(keys)).resolves.toBeUndefined()
     await expect(cashfree({ fetchImpl: stub(() => Response.json({}, { status: 401 })).fetchImpl }).verify?.(keys)).rejects.toBeInstanceOf(PaymentRefused)
@@ -147,6 +165,13 @@ describe('PhonePe', () => {
     await expect(phonepe({ fetchImpl: none.fetchImpl }).start(keys, { ...request, app })).rejects.toBeInstanceOf(PaymentRefused)
     await expect(phonepe({ fetchImpl: none.fetchImpl }).start(account({ ...keys.credentials, merchantId: 'M123' }), { ...request, amount: { amount: 100n, currency: 'USD' }, app })).rejects.toBeInstanceOf(PaymentRefused)
     expect(none.asked).toHaveLength(0)
+  })
+
+  it('closes its page when the order is due, within what PhonePe takes', async () => {
+    const { asked, fetchImpl } = answers({ orderId: 'OMO1', state: 'PENDING', redirectUrl: 'https://mercury.phonepe.com/pay/abc' })
+    for (const payWithinSeconds of [1800, 700, 60]) await phonepe({ fetchImpl }).start(keys, { ...request, payWithinSeconds })
+    const pages = asked.filter((a) => a.url.endsWith('/pay')).map((a) => (JSON.parse(a.body) as { expireAfter: number }).expireAfter)
+    expect(pages).toEqual([1200, 700, 300])
   })
 
   it('reads the status: completed with its amount, failed, or still pending', async () => {

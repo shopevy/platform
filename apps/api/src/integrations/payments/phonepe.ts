@@ -9,8 +9,8 @@ const hosts = {
   live: { auth: 'https://api.phonepe.com/apis/identity-manager', pg: 'https://api.phonepe.com/apis/pg' },
   test: { auth: 'https://api-preprod.phonepe.com/apis/pg-sandbox', pg: 'https://api-preprod.phonepe.com/apis/pg-sandbox' },
 } as const satisfies Record<PaymentMode, { auth: string; pg: string }>
-// How long the shopper has on PhonePe's page, in seconds.
-const expireAfter = 1200
+// How long the shopper has on PhonePe's page, in seconds: 20 minutes, less where the order is due sooner; PhonePe takes 300 at the least.
+const expireAfterOf = (payWithinSeconds: number) => Math.max(300, Math.min(1200, payWithinSeconds))
 
 const tokenSchema = z.object({ access_token: z.string().min(1) }).loose()
 const payment = z.object({ orderId: z.string(), redirectUrl: z.string().url() }).loose()
@@ -46,7 +46,7 @@ export const phonepe = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {}
           {
             method: 'POST',
             headers: { authorization: await token(account), 'content-type': 'application/json' },
-            body: JSON.stringify({ merchantOrderId: reference, amount: Number(request.amount.amount), expireAfter, metaInfo: { udf1: request.orderId }, paymentFlow: { type: 'PG' } }),
+            body: JSON.stringify({ merchantOrderId: reference, amount: Number(request.amount.amount), expireAfter: expireAfterOf(request.payWithinSeconds), metaInfo: { udf1: request.orderId }, paymentFlow: { type: 'PG' } }),
           },
           sdkOrder,
         )
@@ -61,7 +61,7 @@ export const phonepe = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {}
           body: JSON.stringify({
             merchantOrderId: reference,
             amount: Number(request.amount.amount),
-            expireAfter,
+            expireAfter: expireAfterOf(request.payWithinSeconds),
             metaInfo: { udf1: request.orderId },
             paymentFlow: { type: 'PG_CHECKOUT', merchantUrls: { redirectUrl: request.returnUrl } },
           }),

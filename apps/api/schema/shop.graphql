@@ -650,6 +650,7 @@ type ShopPaymentStart {
   customerId: String
   ephemeralKeySecret: String
   mode: String
+  payWithinSeconds: Int
   providerOrderId: String
   providerRef: String
   publicKey: String
