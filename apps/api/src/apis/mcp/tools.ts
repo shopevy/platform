@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { toMajor } from '#core/money'
+import { fromMajor, minorDigits, toMajor, toMinorString, type Money as Amount } from '#core/money'
 
 // The store's MCP tools (docs/api/AGENTS.md §3, §4): each runs Shop API operations as the caller would, so prices, stock,
 // offers, tax, payment and isolation are the engine's own; nothing here prices or writes on its own.
@@ -28,10 +28,11 @@ export interface Tool {
   input: z.ZodObject
   /** Only on the signed-in endpoint, `/mcp/account` (§3): the customer's own data. */
   account?: true
-  run: (input: Record<string, unknown>, call: ShopCall, by: { agent: string }) => Promise<ToolResult>
+  run: (input: Record<string, unknown>, call: ShopCall, by: { agent: string; currency: string }) => Promise<ToolResult>
 }
 
 type Money = { amount: string; currency: string } | null | undefined
+const majorAmount = z.string().regex(/^(0|[1-9][0-9]{0,12})(\.[0-9]{1,4})?$/)
 const money = (m: Money) => (m?.amount != null && m.currency ? { amount: toMajor({ amount: BigInt(m.amount), currency: m.currency }), currency: m.currency } : null)
 const ok = (structured: Record<string, unknown>): ToolResult => ({ structured, isError: false })
 /** An error the agent can act on: what happened, and what to do next (§4). */
@@ -151,22 +152,23 @@ export const tools: readonly Tool[] = [
     input: z.object({
       query: z.string().max(100).optional(),
       category: z.string().max(120).optional().describe('A collection slug, from get_store_policies'),
-      min_price: z.number().nonnegative().optional(),
-      max_price: z.number().nonnegative().optional(),
+      min_price: majorAmount.optional().describe('In the shop’s currency, major units as a decimal string, e.g. "19.99"'),
+      max_price: majorAmount.optional().describe('In the shop’s currency, major units as a decimal string'),
       in_stock: z.boolean().optional(),
       sort: z.enum(['NEWEST', 'PRICE_LOW', 'PRICE_HIGH', 'NAME', 'BEST_SELLING']).optional(),
       limit: z.number().int().min(1).max(20).optional(),
       cursor: z.string().max(200).optional(),
     }),
-    run: async (input, call) => {
-      const i = input as { query?: string; category?: string; min_price?: number; max_price?: number; in_stock?: boolean; sort?: string; limit?: number; cursor?: string }
-      const minor = (n: number | undefined, digits: number) => (n === undefined ? null : String(Math.round(n * 10 ** digits)))
-      const currency = ((await call('{ store { currency } }', {})).data?.['store'] as { currency: string } | null)?.currency ?? 'INR'
-      const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+    run: async (input, call, by) => {
+      const i = input as { query?: string; category?: string; min_price?: string; max_price?: string; in_stock?: boolean; sort?: string; limit?: number; cursor?: string }
+      // Decimal strings to minor units without a float (AGENTS.md "Data"); too many places for the currency is a bad argument.
+      const bounds = [i.min_price, i.max_price].map((v) => (v === undefined ? null : fromMajor(v, by.currency)))
+      if (bounds.some((b, n) => b === null && [i.min_price, i.max_price][n] !== undefined)) return failed({ code: 'INVALID_INPUT', message: `Prices are decimals in ${by.currency} with at most ${minorDigits(by.currency)} decimal places.` })
+      const minor = (b: Amount | null | undefined) => (b ? toMinorString(b) : null)
       const r = await call(
         `query S($search: String, $collection: String, $min: String, $max: String, $inStock: Boolean, $sort: ShopProductSort, $first: Int, $after: String) {
           products(search: $search, collection: $collection, minPrice: $min, maxPrice: $max, inStock: $inStock, sort: $sort, first: $first, after: $after) { nodes { ${summaryFields} } pageInfo { hasNextPage endCursor } } }`,
-        { search: i.query ?? null, collection: i.category ?? null, min: minor(i.min_price, digits), max: minor(i.max_price, digits), inStock: i.in_stock ?? null, sort: i.sort ?? null, first: i.limit ?? 10, after: i.cursor ?? null },
+        { search: i.query ?? null, collection: i.category ?? null, min: minor(bounds[0]), max: minor(bounds[1]), inStock: i.in_stock ?? null, sort: i.sort ?? null, first: i.limit ?? 10, after: i.cursor ?? null },
       )
       if (r.error) return failed(r.error)
       const page = r.data?.['products'] as { nodes: { id: string; name: string; slug: string; inStock: boolean; price: Money; compareAt: Money; maxPrice: Money }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } }

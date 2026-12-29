@@ -93,6 +93,6 @@ export const handleAgentRequest = async (request: Request, url: URL, context: Sh
     instructions: ucp
       ? 'UCP checkout for one store (ucp.dev 2026-08-25). complete_checkout answers requires_escalation with continue_url, where the buyer pays; this server never charges.'
       : 'This is one shop. Search, compare and quote delivery freely. Ask the customer before giving their contact or address. create_checkout returns a payment_url on the payment provider’s page: the customer pays there; this server never charges. Keep the cart_token for the customer’s cart and orders.',
-    tools: available.map((t: Tool) => ({ ...t, run: (input: Record<string, unknown>) => t.run(input, call, { agent }) })),
+    tools: available.map((t: Tool) => ({ ...t, run: (input: Record<string, unknown>) => t.run(input, call, { agent, currency: shopper.currency }) })),
   })
 }

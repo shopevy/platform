@@ -681,6 +681,15 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect((await db.sql`select actor_kind, actor_label, api from activity_log where action = 'order.cancelled' and target_id = ${orderId}`)[0]).toEqual({ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' })
   })
 
+  it('filters by price in the shop’s currency as decimal strings, never through a float', async () => {
+    const ids = async (args: Record<string, unknown>) => ((await tool('search_products', { query: 'mug', ...args }))?.structuredContent?.['products'] as { product_id: string }[] | undefined)?.length
+    expect(await ids({ min_price: '20.00', max_price: '20' })).toBe(1)
+    expect(await ids({ min_price: '20.01' })).toBe(0)
+    expect(await ids({ max_price: '19.99' })).toBe(0)
+    expect((await tool('search_products', { min_price: '20.005' }))?.isError).toBe(true)
+    expect((await tool('search_products', { min_price: 20 }))?.isError).toBe(true)
+  })
+
   it('answers bad arguments as the tool’s own error, with what to fix', async () => {
     const r = await tool('get_product', { product_id: 'not-an-id' })
     expect(r?.isError).toBe(true)
