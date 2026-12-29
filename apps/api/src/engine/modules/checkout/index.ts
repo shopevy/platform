@@ -537,7 +537,6 @@ export const createCheckout = (deps: CheckoutDeps) => {
       await cancelOrderDelivery(tx, { storeId, partnerId: context.partnerId, activity, now: at, actor: shopperActor(by), facts, api: by.agent ? 'mcp' : 'shop' }, mine.id)
       await cancelOrder(tx, storeId, mine.id, 'shopper', at)
       await activity.record(tx, shopperEntry(checkoutAudit.cancelled, { id: mine.id, number: mine.number }, 'shopper', by))
-      if (mode === 'live') await queueStoreEvent(tx, storeId, 'order.cancelled', { object: 'order', id: mine.id, number: mine.number }, mine.id, at)
       return { ok: true, value: true }
     })
   }
