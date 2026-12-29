@@ -150,6 +150,14 @@ A signed order link is a follow-up.
 
 Both shopper actions follow storefront ARCHITECTURE §2.1's proposal on #285, which still awaits approval.
 
+What is built differs from that proposal in four ways, for its approver to weigh:
+- **Only unpaid orders** can be cancelled; the proposal says any order until it ships. A paid one is the store's to cancel, since it has to be refunded.
+- **A product's own returns rule** is not applied. It is free text on the product, so nothing can compare it with a date; it needs fields of its own first.
+- **A market's legal minimum** is not applied: no document or table gives one yet.
+- **The window counts from shipping** when no delivery is recorded, so a parcel whose courier never reports it can still come back.
+
+A return is only ever *asked for*: the store sees each one and decides, so a product it does not take back is refused there.
+
 ---
 
 ## 6. Cross-store comparison
