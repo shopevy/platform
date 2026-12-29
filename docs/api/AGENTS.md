@@ -120,7 +120,7 @@ The public Shop API refuses documents deeper than 12, with more than 30 aliases 
 | Provider | Link | Reference |
 |---|---|---|
 | Stripe | Checkout Session on the connected account (`expires_at`, `success_url` and `cancel_url` the order page) | `cs_…`; webhooks `checkout.session.*` |
-| Razorpay | Payment Link (`expire_by`, no SMS or email from Razorpay) | `plink_…`; the order the link makes is read back for capture and refunds; webhook `payment_link.*` |
+| Razorpay | Payment Link (`expire_by`, no SMS or email from Razorpay) | `plink_…`; the order the link makes is read back for capture and refunds. Webhook `payment_link.*`, or the `order.paid` and `payment.captured` a store already sends us: those name Razorpay's own order, so they are matched by our reference on it (`receipt`, `notes.df_payment_id`) |
 | Cashfree | Payment Link (`link_expiry_time`; needs the customer's phone) | `dl_` + the attempt id; webhook `data.link_id` |
 | PhonePe | Its checkout page, closing after 20 minutes | as a storefront payment |
 | PayPal | Its approval page, returning to the order page | as a storefront payment |

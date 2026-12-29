@@ -12,6 +12,7 @@ import {
   deferUnpaid,
   forgetStripeAccount,
   holdForMerchant,
+  lockPaymentById,
   lockPaymentByRef,
   markOrderPaid,
   markPaymentCaptured,
@@ -277,9 +278,8 @@ export const settleFromWebhook = async (deps: SettleDeps, provider: CardProvider
     throw error
   }
   if (!reading.valid) return 'invalid'
-  if (!reading.providerRef) return 'ignored'
-  const providerRef = reading.providerRef
-  const payment = await withSystemScope(deps.sql, (tx) => lockPaymentByRef(tx, provider, providerRef))
+  const { providerRef, attemptId } = reading
+  const payment = await withSystemScope(deps.sql, async (tx) => (providerRef ? await lockPaymentByRef(tx, provider, providerRef) : null) ?? (attemptId ? await lockPaymentById(tx, provider, attemptId) : null))
   // Started outside Shopevy, or through another of the store's accounts: not this address's to settle.
   if (!payment || payment.provider_account_id !== row.id) return 'ignored'
   await settlePayment(deps, payment)

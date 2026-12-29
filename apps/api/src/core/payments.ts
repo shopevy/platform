@@ -91,7 +91,8 @@ export interface WebhookDelivery {
 }
 
 /** Not the provider's (refused 400), or the payment it is about (null for an event about none). */
-export type WebhookReading = { valid: false } | { valid: true; providerRef: string | null }
+/** `attemptId`: our own id for the payment, where the event carries it back, for one the provider's reference doesn't name. */
+export type WebhookReading = { valid: false } | { valid: true; providerRef: string | null; attemptId?: string }
 
 export interface PaymentGateway {
   /** Whether payments can be taken in this mode here: Stripe needs the platform's keys for it. */
