@@ -6,7 +6,7 @@ This document is the specification. Each decision cites the audit item it closes
 
 This is not the repo-root `AGENTS.md`, which holds the rules for coding agents working on this repo.
 
-Last updated: 2026-12-29 (#2166: cancelling and returns approved, §5). Before: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, client cap and clean-up, checks validated in 0462, cross-store cursor, budget keyed by address). Before: 2026-12-29 (first version, decided with the user on 2026-12-29).
+Last updated: 2026-12-29 (#2175: an expired link counts as closed, §4). Before: 2026-12-29 (#2166: cancelling and returns approved, §5). Before: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, client cap and clean-up, checks validated in 0462, cross-store cursor, budget keyed by address). Before: 2026-12-29 (first version, decided with the user on 2026-12-29).
 
 ---
 
@@ -119,7 +119,7 @@ The public Shop API refuses documents deeper than 12, with more than 30 aliases 
 
 `PaymentGateway.link` (`apps/api/src/core/payments.ts`) makes a page on the provider's site that closes at `expiresAt`.
 
-- **Expiry:** checkout sets it one minute past the order's due time, so the unpaid sweep closes the page at the provider (`cancel`) before letting the order go. An order placed for a link is due 30 minutes after placing, as any card order is, so `pay_by` is never later than the page. Stripe takes no shorter time than 30 minutes for a Checkout Session.
+- **Expiry:** checkout sets it one minute past the order's due time. The unpaid sweep, every 5 minutes, closes the page at the provider (`cancel`) before letting the order go, so nobody pays for one already let go. A page that has expired counts as closed, since a provider may refuse to close it. An order placed for a link is due 30 minutes after placing, as any card order is, so `pay_by` is never later than the page. Stripe takes no shorter time than 30 minutes for a Checkout Session.
 - **Read-back, cancel and refund:** `outcome`, `cancel` and `refund` take the link's reference as they take a payment's.
 
 | Provider | Link | Reference |
