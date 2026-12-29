@@ -66,6 +66,42 @@ describe('Razorpay', () => {
     expect(await razorpay().webhook?.(keys, { body, headers, now: new Date(sentAt.getTime() + 3 * 86_400_000) })).toEqual({ valid: true, providerRef: null })
   })
 
+  const linkRequest = { ...request, title: 'Jaipur Prints', expiresAt: new Date('2026-12-30T10:00:00Z') }
+
+  it('makes a Payment Link that charges nothing itself, sends nothing and closes on time', async () => {
+    const { asked, fetchImpl } = stub(() => Response.json({ id: 'plink_L1', short_url: 'https://rzp.io/i/abc', status: 'created' }))
+    expect(await razorpay({ fetchImpl }).link?.(keys, linkRequest)).toEqual({ providerRef: 'plink_L1', url: 'https://rzp.io/i/abc' })
+    expect(asked[0]?.url).toBe('https://api.razorpay.com/v1/payment_links')
+    expect(JSON.parse(asked[0]?.body ?? '')).toMatchObject({
+      amount: 129950, currency: 'INR', accept_partial: false, expire_by: linkRequest.expiresAt.getTime() / 1000, reference_id: reference,
+      notify: { sms: false, email: false }, notes: { df_order_id: request.orderId, df_payment_id: request.attemptId }, callback_url: request.returnUrl,
+    })
+  })
+
+  it('reads a link through the order it made: unpaid, paid, or closed', async () => {
+    const link = (status: string, orderId: string | null, items: object[] = []) =>
+      razorpay({ fetchImpl: stub((a) => Response.json(a.url.includes('/payment_links/') ? { id: 'plink_L1', status, order_id: orderId } : { items })).fetchImpl }).outcome(keys, 'plink_L1')
+    expect(await link('created', null)).toEqual({ state: 'pending' })
+    expect(await link('paid', 'order_L1', [{ id: 'pay_9', status: 'captured', amount: 129950, currency: 'INR' }])).toEqual({ state: 'captured', amount: { amount: 129950n, currency: 'INR' }, paymentId: 'pay_9' })
+    expect(await link('expired', null)).toEqual({ state: 'failed' })
+    expect(await link('cancelled', null)).toEqual({ state: 'failed' })
+  })
+
+  it('names our own payment from whichever event says a link was paid', async () => {
+    const read = async (event: string, payload: object) => {
+      const body = JSON.stringify({ event, payload })
+      return razorpay().webhook?.(keys, { body, headers: new Headers({ 'x-razorpay-signature': await hmacHex('whsecret', body) }), now: new Date() })
+    }
+    const notes = { df_order_id: request.orderId, df_payment_id: request.attemptId }
+    const payment = { entity: { id: 'pay_9', order_id: 'order_L1', notes } }
+    const order = { entity: { id: 'order_L1', receipt: reference, notes } }
+    expect(await read('payment_link.paid', { payment_link: { entity: { id: 'plink_L1' } }, order, payment })).toEqual({ valid: true, providerRef: 'plink_L1', attemptId: request.attemptId })
+    expect(await read('order.paid', { order, payment })).toEqual({ valid: true, providerRef: 'order_L1', attemptId: request.attemptId })
+    expect(await read('payment.captured', { payment })).toEqual({ valid: true, providerRef: 'order_L1', attemptId: request.attemptId })
+    // Somebody else's: a receipt and notes that aren't ours, and the empty list Razorpay sends for none.
+    expect(await read('order.paid', { order: { entity: { id: 'order_X', receipt: 'INV-23' } }, payment: { entity: { order_id: 'order_X', notes: [] } } })).toEqual({ valid: true, providerRef: 'order_X' })
+  })
+
   it('tells refused keys from Razorpay being down', async () => {
     await expect(razorpay({ fetchImpl: stub(() => Response.json({}, { status: 401 })).fetchImpl }).verify?.(keys)).rejects.toBeInstanceOf(PaymentRefused)
     await expect(razorpay({ fetchImpl: stub(() => new Response('', { status: 503 })).fetchImpl }).verify?.(keys)).rejects.toBeInstanceOf(PaymentUnavailable)
@@ -121,6 +157,27 @@ describe('Cashfree', () => {
     expect(await cashfree().webhook?.(account({ appId: 'app1', secretKey: 'other' }), { body, headers, now })).toEqual({ valid: false })
   })
 
+  it('makes a Payment Link for the exact amount, reads it back and names it from its webhook', async () => {
+    const linkId = `dl_${request.attemptId.replaceAll('-', '')}`
+    const link = (status: string, paid: string | null = null) => ({ link_id: linkId, link_url: 'https://payments.cashfree.com/links/abc', link_status: status, link_amount_paid: paid, link_currency: 'INR' })
+    const { asked, fetchImpl } = stub(() => Response.json(link('ACTIVE')))
+    const asking = { ...request, title: 'Jaipur Prints', expiresAt: new Date('2026-12-30T10:00:00Z') }
+    expect(await cashfree({ fetchImpl }).link?.(keys, asking)).toEqual({ providerRef: linkId, url: 'https://payments.cashfree.com/links/abc' })
+    expect(asked[0]?.url).toBe('https://sandbox.cashfree.com/pg/links')
+    expect(asked[0]?.body).toContain('"link_amount":1299.50')
+    expect(JSON.parse(asked[0]?.body ?? '')).toMatchObject({ link_id: linkId, link_currency: 'INR', link_expiry_time: '2026-12-30T10:00:00.000Z', link_notify: { send_sms: false, send_email: false }, customer_details: { customer_phone: '9845022113' } })
+    await expect(cashfree({ fetchImpl }).link?.(keys, { ...asking, customer: { email: 'a@example.com', phone: null } })).rejects.toBeInstanceOf(PaymentNeedsPhone)
+    const read = (body: object) => cashfree({ fetchImpl: stub(() => Response.json(body)).fetchImpl }).outcome(keys, linkId)
+    expect(await read(link('ACTIVE'))).toEqual({ state: 'pending' })
+    expect(await read(link('PAID', '1299.50'))).toEqual({ state: 'captured', amount: { amount: 129950n, currency: 'INR' } })
+    expect(await read(link('EXPIRED'))).toEqual({ state: 'failed' })
+    const now = new Date('2026-12-29T10:00:00Z')
+    const body = JSON.stringify({ type: 'PAYMENT_LINK_EVENT', data: { link_id: linkId, link_status: 'PAID', order: { order_id: 'CFPay_x' } } })
+    const timestamp = String(now.getTime())
+    const headers = new Headers({ 'x-webhook-timestamp': timestamp, 'x-webhook-signature': await hmacBase64('cfsecret', timestamp + body) })
+    expect(await cashfree().webhook?.(keys, { body, headers, now })).toEqual({ valid: true, providerRef: linkId })
+  })
+
   it('takes keys Cashfree answers 404 to (an order that can’t exist), refuses those it answers 401', async () => {
     await expect(cashfree({ fetchImpl: stub(() => Response.json({ message: 'order not found' }, { status: 404 })).fetchImpl }).verify?.(keys)).resolves.toBeUndefined()
     await expect(cashfree({ fetchImpl: stub(() => Response.json({}, { status: 401 })).fetchImpl }).verify?.(keys)).rejects.toBeInstanceOf(PaymentRefused)
@@ -155,6 +212,12 @@ describe('PhonePe', () => {
     await expect(phonepe({ fetchImpl: none.fetchImpl }).start(keys, { ...request, app })).rejects.toBeInstanceOf(PaymentRefused)
     await expect(phonepe({ fetchImpl: none.fetchImpl }).start(account({ ...keys.credentials, merchantId: 'M123' }), { ...request, amount: { amount: 100n, currency: 'USD' }, app })).rejects.toBeInstanceOf(PaymentRefused)
     expect(none.asked).toHaveLength(0)
+  })
+
+  it('hands on its own payment page as the link, and refuses when it gives none', async () => {
+    const asking = { ...request, title: 'Jaipur Prints', expiresAt: new Date('2026-12-30T10:00:00Z') }
+    expect(await phonepe({ fetchImpl: answers({ orderId: 'OMO1', redirectUrl: 'https://mercury.phonepe.com/pay/abc' }).fetchImpl }).link?.(keys, asking)).toEqual({ providerRef: reference, url: 'https://mercury.phonepe.com/pay/abc' })
+    await expect(phonepe({ fetchImpl: answers({ orderId: 'OMO1' }).fetchImpl }).link?.(keys, asking)).rejects.toThrow()
   })
 
   it('reads the status: completed with its amount, failed, or still pending', async () => {

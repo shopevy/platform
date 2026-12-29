@@ -46,3 +46,9 @@ export const sameText = (a: string, b: string): boolean => {
 
 /** Our attempt's id as an order reference the stricter providers take: letters, digits and underscores, under 40. */
 export const referenceOf = (attemptId: string) => `df_${attemptId.replaceAll('-', '')}`
+
+/** The attempt a reference of ours names, or null for anyone else's. */
+export const attemptOf = (reference: string | null | undefined): string | null => {
+  const id = /^df_([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/.exec(reference ?? '')
+  return id ? id.slice(1).join('-') : null
+}

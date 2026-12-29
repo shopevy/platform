@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { PaymentRefused, type GatewayAccount, type PaymentGateway, type PaymentOutcome } from '#core/payments'
-import { callProvider, hmacHex, referenceOf, sameText } from './http'
+import { attemptOf, callProvider, hmacHex, referenceOf, sameText } from './http'
 
 // Razorpay on the merchant's own keys (THIRD-PARTY-ACCESS §3.1): an Order made for the amount, opened by Razorpay's
 // checkout with the key id, and read back by its payments. Webhooks are signed with the secret the merchant sets there.
@@ -24,8 +24,8 @@ const eventSchema = z
     created_at: z.number().int().optional(),
     payload: z
       .object({
-        order: z.object({ entity: z.object({ id: z.string() }).loose() }).loose().optional(),
-        payment: z.object({ entity: z.object({ order_id: z.string().nullish() }).loose() }).loose().optional(),
+        order: z.object({ entity: z.object({ id: z.string(), receipt: z.string().nullish() }).loose() }).loose().optional(),
+        payment: z.object({ entity: z.object({ order_id: z.string().nullish(), notes: z.unknown().optional() }).loose() }).loose().optional(),
         payment_link: z.object({ entity: z.object({ id: z.string() }).loose() }).loose().optional(),
       })
       .loose(),
@@ -43,6 +43,8 @@ const orderBehind = async (fetchImpl: typeof fetch, authorization: string, provi
   const link = await callProvider(fetchImpl, `${apiBase}/payment_links/${providerRef}`, { headers: { authorization } }, linkSchema)
   return { orderId: link.order_id ?? null, closed: closedLink(link.status) }
 }
+
+const notedSchema = z.object({ df_payment_id: z.uuid() }).loose()
 
 // Razorpay retries a webhook for up to a day; anything older is a replay, answered and ignored.
 const webhookWindowSeconds = 2 * 86_400
@@ -157,6 +159,10 @@ export const razorpay = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {
     const age = event.data.created_at === undefined ? null : delivery.now.getTime() / 1000 - event.data.created_at
     if (age !== null && (age > webhookWindowSeconds || age < -300)) return { valid: true, providerRef: null }
     const { payload } = event.data
-    return { valid: true, providerRef: payload.payment_link?.entity.id ?? payload.order?.entity.id ?? payload.payment?.entity.order_id ?? null }
+    const providerRef = payload.payment_link?.entity.id ?? payload.order?.entity.id ?? payload.payment?.entity.order_id ?? null
+    // A link's payment is on an order Razorpay made, which we never saw: it carries our receipt, and the payment our notes.
+    const noted = notedSchema.safeParse(payload.payment?.entity.notes)
+    const attemptId = attemptOf(payload.order?.entity.receipt) ?? (noted.success ? noted.data.df_payment_id : null)
+    return { valid: true, providerRef, ...(attemptId ? { attemptId } : {}) }
   },
 })
