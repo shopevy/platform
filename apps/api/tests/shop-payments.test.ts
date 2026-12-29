@@ -850,7 +850,11 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     await db.sql`update order_line set fulfilled_quantity = quantity where order_id = ${id}`
     expect((await ask({ reason: 'bored' }))?.structuredContent?.['error']).toBe('INVALID_INPUT')
     expect((await tool('request_return', { order_id: id, lines: [{ line_id: line, quantity: 1 }], reason: 'damaged' }))?.structuredContent?.['error']).toBe('NOT_FOUND')
-    const asked = await ask()
+    // A store that hasn't said it takes returns takes none; one that sets no number of days has no limit.
+    expect((await ask())?.structuredContent?.['error']).toBe('RETURNS_CLOSED')
+    await db.sql`update fulfilment set shipped_at = now() - interval '400 days' where order_id = ${id}`
+    await db.sql`update store set returns_accepted = true where id = ${stores.us}`
+    const asked = await ask().finally(() => db.sql`update store set returns_accepted = null where id = ${stores.us}`)
     expect(asked?.isError).toBe(false)
     expect((await db.sql`select number, state, reason from "return" where order_id = ${id}`)[0]).toEqual({ number: asked?.structuredContent?.['return_number'], state: 'requested', reason: 'damaged' })
     expect((await db.sql`select actor_kind, actor_label, api from activity_log where action = 'order.return_requested' and target_id = ${id}`)[0]).toEqual({ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' })

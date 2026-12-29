@@ -556,10 +556,10 @@ export const createCheckout = (deps: CheckoutDeps) => {
       const locked = await lockOrderToRefund(tx, storeId, mine.id)
       if (!locked || locked.state !== 'placed') return { ok: false, reason: 'NOT_FOUND' }
       const policy = await selectReturnPolicy(tx, storeId)
-      if (policy?.accepted === false) return { ok: false, reason: 'RETURNS_CLOSED' }
+      if (!policy?.accepted) return { ok: false, reason: 'RETURNS_CLOSED' }
       const since = await selectReturnWindowStart(tx, mine.id)
       if (!since) return { ok: false, reason: 'NOT_SHIPPED' }
-      if (policy?.windowDays != null && now().getTime() - since.getTime() > policy.windowDays * 86_400_000) return { ok: false, reason: 'RETURNS_CLOSED' }
+      if (policy.windowDays !== null && now().getTime() - since.getTime() > policy.windowDays * 86_400_000) return { ok: false, reason: 'RETURNS_CLOSED' }
       const byId = new Map((await lockLinesToRefund(tx, mine.id)).map((l) => [l.id, l]))
       const picked: { line: LineToRefundRow; quantity: number }[] = []
       for (const [i, id] of ids.entries()) {

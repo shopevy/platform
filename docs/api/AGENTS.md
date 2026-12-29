@@ -145,6 +145,7 @@ A signed order link is a follow-up.
 - **Return policy:** stored on `store` (`returns_accepted`, `return_window_days`, `return_shipping_paid_by`, `refund_method`). Each product's free-text returns stays on its page.
 - **Returns by the shopper:**
   - A shopper or agent may ask for a return on shipped lines until `return_window_days` after the last parcel's delivery (or shipping, when no delivery is recorded).
+  - A store that takes no returns, or has not said whether it does, is refused with `RETURNS_CLOSED`. One that takes them with no number of days sets no limit, as Settings › AI agents says.
   - It is recorded as a `return` in state `requested`, for the store to receive and refund (FIRST-RELEASE SAPI 11).
   - `created_by` is the signed-in customer's id, or for a guest the order's own id.
 - **Cancelling by the shopper:** a shopper may cancel only an unpaid, unshipped order. Its stock, codes and gift card go back.
