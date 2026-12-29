@@ -1,3 +1,4 @@
+import type { Environment } from '@dripfunnel/shared/ui'
 import type { AddRefusal, Address, DomainKind, RecheckResult } from '../../api/domains'
 import { fill, messages } from '../../messages'
 
@@ -14,7 +15,9 @@ export const hostFrom = (typed: string): string =>
     .replace(/[/?#].*$/, '')
 
 // The example each hint names, under the zone of an address already added, if any.
-export const exampleFor = (kind: DomainKind, zone: string | null): string => fill(words.examples[kind], { zone: zone ?? words.examples.zone })
+// Only dev requires a first label ending in -dev; production refuses one (SAAS §8).
+export const exampleFor = (kind: DomainKind, zone: string | null, environment: Environment): string =>
+  fill(words.examples[kind], { suffix: environment === 'dev' ? '-dev' : '', zone: zone ?? words.examples.zone })
 
 export const zoneIn = (addresses: readonly Address[]): string | null => addresses.find((a): a is Extract<Address, { added: true }> => a.added)?.zone ?? null
 
