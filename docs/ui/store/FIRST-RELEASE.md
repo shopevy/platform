@@ -41,7 +41,7 @@ packs) is taken from the prototype as drawn.
 | Abandoned carts | **In**; reminder email through **Amazon SES** |
 | A+ content (CATALOG-DESIGN Q) | **In** |
 | Product kinds (PLATFORM-PROMPT §10) | **Physical, digital, services and gift cards**, drawn in `CatEditor` (SUI 1, #286) |
-| Regions and payment providers (PLATFORM-PROMPT §10) | **India and the US.** Stripe (US) and Razorpay (India), plus **PayPal** (US), **Cashfree and PhonePe** (India), **cash on delivery** (India) and **bank transfer** (both); since 2026-12-29 (#2165) also the **UAE**, with **Stripe** and **bank transfer** |
+| Regions and payment providers (PLATFORM-PROMPT §10) | **India, the US, and the UAE** (since 2026-12-29, #2165). Stripe (US, UAE) and Razorpay (India), plus **PayPal** (US), **Cashfree and PhonePe** (India), **cash on delivery** (India) and **bank transfer** (all three) |
 | US sales tax (PLATFORM-PROMPT §5.4, §10) | **Stripe Tax**, on the merchant's own Stripe account through Connect (decided 2026-10-05); India's GST from the store's own rates (CATALOG-DESIGN T) |
 | Couriers | **Shiprocket** (India); the US carriers (USPS, UPS, FedEx) **through one aggregator** (**EasyPost**, decided 2026-10-05 on #337) |
 | API keys, webhooks, apps, own storefront (PLATFORM-PROMPT §5.5, §10; DESIGN-BRIEF 75–77) | API keys, webhooks and apps **in**, drawn in `SetDev` (SUI 1, #286); the **own storefront is out** of the first release (decided 2026-10-08 on #470): every store uses the template and the studio |
