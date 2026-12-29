@@ -73,6 +73,8 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 | `create_cart` | write | A guest cart; returns `cart_token` (64 hex), which every later call needs |
 | `update_cart` | write | Quantities (0 removes), discount code, contact, shipping address (phone required), shipping option |
 | `create_checkout` | write | Places the order and returns `payment_url` and `pay_by`; never charges |
+| `cancel_order` | write, destructive | Only an unpaid, unshipped order |
+| `request_return` | write | Shipped lines, within the store's window (§5) |
 
 **`/mcp/account`** offers only the read tools above plus `list_my_orders`, since a token's scope is `orders.read`: a token never cancels, returns, changes a cart or checks out. It answers 401 without a bearer token. The 401 carries
 `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp/account"` (RFC 9728).
@@ -100,7 +102,9 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 - `returnPolicy`;
 - `deliveryQuote(lines, country, postalCode, region)`;
 - `ShopOrderLine.id`;
-- `placeOrder(paymentLink:)` returning `payment.paymentUrl` and `payBy`.
+- `placeOrder(paymentLink:)` returning `payment.paymentUrl` and `payBy`;
+- `cancelMyOrder(orderId)`;
+- `requestReturn(orderId, lines, reason, note)`.
 
 The public Shop API refuses documents deeper than 12, with more than 30 aliases or more than 1,000 selections (`QUERY_TOO_LARGE`).
 
@@ -134,7 +138,13 @@ A signed order link is a follow-up.
   - Left out of a save, it is kept, so the mobile app and older clients never clear it. `null` clears it.
 - **GTIN:** `product_version.barcode`, checked when saved. The web editor sends it back unchanged on every save; before 2026-12-29 a save cleared it.
 - **Return policy:** stored on `store` (`returns_accepted`, `return_window_days`, `return_shipping_paid_by`, `refund_method`). Each product's free-text returns stays on its page.
-- **Cancelling and returns by the shopper or an agent** (`cancelMyOrder`, `requestReturn`, and the tools `cancel_order` and `request_return`) are card #2166. They follow storefront ARCHITECTURE §2.1's proposal, which still awaits approval.
+- **Returns by the shopper:**
+  - A shopper or agent may ask for a return on shipped lines until `return_window_days` after the last parcel's delivery (or shipping, when no delivery is recorded).
+  - It is recorded as a `return` in state `requested`, for the store to receive and refund (FIRST-RELEASE SAPI 11).
+  - `created_by` is the signed-in customer's id, or for a guest the order's own id.
+- **Cancelling by the shopper:** a shopper may cancel only an unpaid, unshipped order. Its stock, codes and gift card go back.
+
+Both shopper actions follow storefront ARCHITECTURE §2.1's proposal on #285, which still awaits approval.
 
 ---
 
