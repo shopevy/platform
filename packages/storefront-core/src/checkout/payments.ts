@@ -9,7 +9,7 @@ import type { Money } from '../pricing/money'
 // pays with it, from the host the store's CSP lists (§3.5), and takes the payment the Shop API's placeOrder started.
 
 /** What placeOrder (or payOrder, after a decline) answers for a card provider (FIRST-RELEASE §19, #309). */
-export type PaymentStart = { providerRef: string; publicKey: string | null; accountId: string | null; clientSecret: string | null; sessionId: string | null; redirectUrl: string | null }
+export type PaymentStart = { providerRef: string; publicKey: string | null; accountId: string | null; clientSecret: string | null; sessionId: string | null; redirectUrl: string | null; payWithinSeconds?: number | null }
 
 /** How a payment ended in the browser; the order's own state is read back from the Shop API afterwards. */
 export type PayOutcome = { kind: 'paid' } | { kind: 'away' } | { kind: 'cancelled' } | { kind: 'failed'; message: string | null }
@@ -118,6 +118,8 @@ const razorpay: PaymentAdapter = async (ctx, sdk) => {
     amount: minor(ctx.amount),
     currency: ctx.amount.currency,
     prefill: { email: ctx.contact.email ?? undefined, contact: ctx.contact.phone ?? undefined, name: ctx.contact.name ?? undefined },
+    // Closes with the order's own time to pay: Razorpay's orders never expire by themselves.
+    ...(ctx.start.payWithinSeconds ? { timeout: ctx.start.payWithinSeconds } : {}),
     handler: () => settle({ kind: 'paid' }),
     modal: { ondismiss: () => settle({ kind: 'cancelled' }) },
   })

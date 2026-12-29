@@ -1,4 +1,4 @@
-import { createOwnDelivery } from '#engine/modules/ownDelivery/index'
+import { cancelOrderDelivery, createOwnDelivery } from '#engine/modules/ownDelivery/index'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
@@ -14,7 +14,9 @@ import { serialise, withScope, withSystemScope, type ScopedSql } from '#db/scope
 import {
   insertPayment,
   lockCart,
+  cancelOrder,
   lockPlacedOrder,
+  releaseStock,
   orderIsTest,
   recordPaid,
   reserveLine,
@@ -40,6 +42,8 @@ import { createCartService, type CartDeps, type CartView, type CheckoutProblem }
 import { ensureGuestCustomer } from '#engine/modules/customers/index'
 import { deliverOrder } from '#engine/modules/deliveries/index'
 import { snapshotLinesOf } from './snapshot'
+import { anythingShipped, defaultWarehousesOf, insertReturn, lockLinesToRefund, lockOrderToRefund, returnReasons, selectReturnWindowStart, type LineToRefundRow } from '#db/scoped/refunds'
+import { selectReturnPolicy } from '#db/scoped/agentSettings'
 import { lockUsableGiftCard, redeemGiftCard, setCartGiftCard } from '#db/scoped/giftCards'
 import type { StripeTaxDeps } from '#engine/modules/tax/index'
 import { closeLatestAttempt, settleOrder, type SettleDeps } from './payments'
@@ -71,12 +75,12 @@ const giftCardOption = { provider: giftCardMethod, kind: 'other', instructions: 
 
 /** The most orders one page of the shopper's order history holds (ui/store/FIRST-RELEASE, Shop API). */
 export const maxOrderHistoryPage = 50
-/** How long an order placed for a link waits: Stripe keeps a page open for 24 hours at most, and the link outlives the order (docs/api/AGENTS.md §4). */
-const linkPaymentMs = Math.min(cardPaymentMs, 23 * 3_600_000)
 
 export const checkoutAudit = { placed: 'order.placed', retried: 'order.payment_retried', markedPaid: 'order.marked_paid', cancelled: 'order.cancelled' } as const
 
-export type CheckoutRefusal = 'OFFER_CHANGED' | 'NOT_READY' | 'METHOD_UNAVAILABLE' | 'PHONE_REQUIRED' | 'PAYMENT_UNAVAILABLE' | 'ALREADY_PLACED' | 'ALREADY_PAID' | 'PAYMENT_MISMATCH' | 'PAYMENT_PENDING' | 'MODE_MISMATCH' | 'CART_CHANGED' | 'READ_ONLY' | 'OUT_OF_STOCK' | 'NOT_FOUND' | 'NOT_PENDING' | 'AGE_CONFIRMATION_REQUIRED'
+export const returnRequestedAudit = 'order.return_requested'
+
+export type CheckoutRefusal = 'INVALID_INPUT' | 'NOT_SHIPPED' | 'RETURNS_CLOSED' | 'OFFER_CHANGED' | 'NOT_READY' | 'METHOD_UNAVAILABLE' | 'PHONE_REQUIRED' | 'PAYMENT_UNAVAILABLE' | 'ALREADY_PLACED' | 'ALREADY_PAID' | 'PAYMENT_MISMATCH' | 'PAYMENT_PENDING' | 'MODE_MISMATCH' | 'CART_CHANGED' | 'READ_ONLY' | 'OUT_OF_STOCK' | 'NOT_FOUND' | 'NOT_PENDING' | 'AGE_CONFIRMATION_REQUIRED'
 export type CheckoutResult<T> = { ok: true; value: T } | { ok: false; reason: CheckoutRefusal; problems?: CheckoutProblem[] }
 
 class Refused extends Error {
@@ -176,6 +180,14 @@ const shippingLabel = (cart: CartView): string | null => {
   return chosen?.id === 'courier' && chosen.service ? chosen.service : null
 }
 
+interface BegunAttempt {
+  attemptId: string
+  accountId: string
+  started: PaymentStart
+  /** Closes it at the provider when no order comes to hold it. */
+  abandon: () => Promise<void>
+}
+
 /** The catalogue moved between pricing the cart and writing the order. */
 class CatalogueMoved extends Error {}
 
@@ -224,21 +236,32 @@ export const createCheckout = (deps: CheckoutDeps) => {
   })
 
   /** A card payment started with the store's account in this mode; the attempt's id is the payment row's, written after. */
-  const begin = async (provider: CardProvider, orderId: string, amount: Money, customer: { email: string | null; phone: string | null }, app?: AppPaymentInput, asLink = false): Promise<CheckoutResult<{ attemptId: string; accountId: string; started: PaymentStart }>> => {
+  const begin = async (provider: CardProvider, orderId: string, amount: Money, customer: { email: string | null; phone: string | null }, dueBy: Date, app?: AppPaymentInput, asLink = false): Promise<CheckoutResult<BegunAttempt>> => {
     const gateway = deps.gateways[provider]
     const row = await withSystemScope(sql, (tx) => selectGatewayAccount(tx, storeId, provider, mode))
     const account = row ? await openAccount(row, mode, deps.secrets) : null
     if (!row || !gateway || !account || !gateway.available(account.mode)) return { ok: false, reason: 'METHOD_UNAVAILABLE' }
     if (asLink && !gateway.link) return { ok: false, reason: 'METHOD_UNAVAILABLE' }
     const attemptId = crypto.randomUUID()
+    // At least a minute, for an order past due that the next sweep lets go.
+    const payWithinSeconds = Math.max(60, Math.floor((dueBy.getTime() - now().getTime()) / 1000))
     try {
-      const request = { attemptId, orderId, amount, customer, returnUrl: deps.returnUrl(orderId) }
+      const request = { attemptId, orderId, amount, customer, returnUrl: deps.returnUrl(orderId), payWithinSeconds }
       // A link outlives the order's due time by a minute, so the sweep closes it at the provider before letting the order go.
-      const linked = asLink && gateway.link ? await gateway.link(account, { ...request, title: deps.paymentTitle, expiresAt: new Date(now().getTime() + linkPaymentMs + 60_000) }) : null
+      const linked = asLink && gateway.link ? await gateway.link(account, { ...request, title: deps.paymentTitle, expiresAt: new Date(dueBy.getTime() + 60_000) }) : null
       const started: PaymentStart = linked
         ? { providerRef: linked.providerRef, publicKey: null, accountId: null, clientSecret: null, sessionId: null, redirectUrl: null, paymentUrl: linked.url }
         : await gateway.start(account, { ...request, ...(app ? { app: appOf(app, orderId) } : {}) })
-      return { ok: true, value: { attemptId, accountId: row.id, started: { ...started, amount, mode: account.mode } } }
+      // Not every provider can close one; a refused shopper is never handed the attempt, whoever the provider is.
+      const abandon = async () => {
+        try {
+          await gateway.cancel?.(account, started.providerRef)
+        } catch {
+          // Whatever went wrong here, the shopper is told why the order was refused.
+          logEvent({ event: 'payment_not_closed', api: 'shop', storeId, code: provider })
+        }
+      }
+      return { ok: true, value: { attemptId, accountId: row.id, started: { ...started, amount, mode: account.mode, payWithinSeconds }, abandon } }
     } catch (error) {
       if (error instanceof PaymentUnavailable) return { ok: false, reason: 'PAYMENT_UNAVAILABLE' }
       if (error instanceof PaymentNeedsPhone) return { ok: false, reason: 'PHONE_REQUIRED' }
@@ -312,9 +335,9 @@ export const createCheckout = (deps: CheckoutDeps) => {
     // One read, with the cart's: the option and the account the payment names can't drift apart.
     const option = covered ? giftCardOption : optionsOf(payableHere, deps.country, mode, deps.gateways).find((o) => o.provider === provider)
     if (!option) return { ok: false, reason: 'METHOD_UNAVAILABLE' }
-    let card: { attemptId: string; accountId: string; started: PaymentStart } | null = null
+    let card: BegunAttempt | null = null
     if (isCardProvider(option.provider)) {
-      const begun = await begin(option.provider, cart.id, cart.amountDue, { email: cart.email, phone: cart.phone }, app, options.link === true)
+      const begun = await begin(option.provider, cart.id, cart.amountDue, { email: cart.email, phone: cart.phone }, new Date(now().getTime() + cardPaymentMs), app, options.link === true)
       if (!begun.ok) return begun
       card = begun.value
     }
@@ -326,7 +349,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
         // Changed in another tab since it was priced: the shopper sees the new cart before paying for it.
         if (locked.revision !== cart.revision) throw new Refused('CART_CHANGED')
         if (locked.catalog_version !== pricedAt) throw new CatalogueMoved()
-        const holds = (covered || isManual(option.provider)) && mode === 'live'
+        // Every live order holds its stock as placed; an unpaid card order lets it go after `cardPaymentMs` (PLATFORM-PROMPT §5.4).
+        const holds = mode === 'live'
         // Under the card's lock: two orders spending one card can't both take what only one can (the race test).
         if (gift) {
           const held = await lockUsableGiftCard(tx, storeId, gift.id, now())
@@ -341,7 +365,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
         const modes = new Map([...versions.values()].map((v) => [v.seller_id ?? 'store', v.shipping_mode]))
         const number = await takeOrderNumber(tx, storeId)
         const at = now()
-        const dueIn = option.provider === 'bank_transfer' ? transferDaysMs : card ? (options.link ? linkPaymentMs : cardPaymentMs) : null
+        const dueIn = option.provider === 'bank_transfer' ? transferDaysMs : card ? cardPaymentMs : null
         const payBy = dueIn === null || covered ? null : new Date(at.getTime() + dueIn)
         await writeSnapshot(tx, storeId, {
           orderId: cart.id,
@@ -386,7 +410,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
         await activity.record(tx, placedEntry(cart.id, number, options))
         if (mode === 'live') await queueStoreEvent(tx, storeId, 'order.placed', { object: 'order', id: cart.id, number }, cart.id, at)
         // Cash on delivery and a transfer go through as placed; a card's on payment (payments.ts).
-        if (holds) await queueOrderUpdate(tx, storeId, { event: 'confirmed', orderId: cart.id }, `confirmed:${cart.id}`)
+        if (holds && !card) await queueOrderUpdate(tx, storeId, { event: 'confirmed', orderId: cart.id }, `confirmed:${cart.id}`)
         // Paid in full by the card: paid as placed, and delivered as any paid order is.
         if (mode === 'live' && option.provider === 'cod') await createOwnDelivery(tx, activity, storeId, cart.id, at, placedEntry(cart.id, number))
         if (covered) {
@@ -410,8 +434,10 @@ export const createCheckout = (deps: CheckoutDeps) => {
         }
       }
     } catch (error) {
-      if (error instanceof Refused) return { ok: false, reason: error.reason, ...(error.problems ? { problems: error.problems } : {}) }
-      throw error
+      // Whatever stopped it, no order means nothing to pay, and no payment row for the sweep to find.
+      await card?.abandon()
+      if (!(error instanceof Refused)) throw error
+      return { ok: false, reason: error.reason, ...(error.problems ? { problems: error.problems } : {}) }
     }
   }
 
@@ -468,10 +494,10 @@ export const createCheckout = (deps: CheckoutDeps) => {
     // What is left once the gift card has taken its part, as placement asked for it.
     const amount = { amount: BigInt(mine.total_amount) - BigInt(mine.gift_card_amount), currency: mine.currency }
     // The contact the order was placed with: Cashfree takes no payment without the number.
-    const begun = await begin(method, mine.id, amount, { email: mine.email, phone: mine.phone }, app)
+    const begun = await begin(method, mine.id, amount, { email: mine.email, phone: mine.phone }, mine.payment_due_by ?? new Date(now().getTime() + cardPaymentMs), app)
     if (!begun.ok) return begun
-    const { attemptId, accountId, started } = begun.value
-    return withSystemScope(sql, async (tx): Promise<CheckoutResult<PaymentStart>> => {
+    const { attemptId, accountId, started, abandon } = begun.value
+    const result = await withSystemScope(sql, async (tx): Promise<CheckoutResult<PaymentStart>> => {
       const locked = await lockPlacedOrder(tx, storeId, mine.id)
       if (!locked || locked.state !== 'placed') return { ok: false, reason: 'NOT_FOUND' }
       if (locked.payment_state !== 'pending') return { ok: false, reason: 'ALREADY_PAID' }
@@ -479,10 +505,106 @@ export const createCheckout = (deps: CheckoutDeps) => {
       await insertPayment(tx, { id: attemptId, orderId: mine.id, storeId, provider: method, accountId, kind: 'card', amount: amount.amount, currency: amount.currency, mode, providerRef: started.providerRef })
       await activity.record(tx, { ...placedEntry(mine.id, mine.number), action: checkoutAudit.retried })
       return { ok: true, value: started }
+    }).catch(async (error: unknown) => {
+      await abandon()
+      throw error
+    })
+    if (!result.ok) await abandon()
+    return result
+  }
+
+  const shopperActor = (by: { agent?: string | null }) => ({ actorKind: by.agent ? ('agent' as const) : customerId ? ('customer' as const) : ('anonymous' as const), actorId: by.agent ? null : customerId, actorLabel: by.agent ?? null })
+
+  const shopperEntry = (action: string, target: { id: string; number: string }, reason: string | null, by: { agent?: string | null }): ActivityEntry => ({
+    category: 'write',
+    action,
+    result: 'success',
+    ...shopperActor(by),
+    partnerId: context.partnerId,
+    storeId,
+    customerId,
+    target: { type: 'order', id: target.id, label: target.number },
+    reason,
+    api: by.agent ? 'mcp' : 'shop',
+    visibility: 'store',
+    ...facts,
+  })
+
+  /**
+   * The shopper's own unpaid order cancelled before it ships (storefront ARCHITECTURE §2.1): stock, codes
+   * and gift card back, and a card attempt closed at its provider first. A paid order is the store's to cancel and refund.
+   */
+  const cancelOwn = async (orderId: string, by: { agent?: string | null } = {}): Promise<CheckoutResult<true>> => {
+    const mine = await order(orderId)
+    if (!mine) return { ok: false, reason: 'NOT_FOUND' }
+    // Asked before the payment is closed, so a refusal leaves the order payable; asked again under the lock below.
+    if (mine.state !== 'placed' || mine.payment_state !== 'pending' || (await withSystemScope(sql, (tx) => anythingShipped(tx, mine.id)))) return { ok: false, reason: 'NOT_PENDING' }
+    if (mine.payment_method && isCardProvider(mine.payment_method)) {
+      try {
+        // Read back first, as a retry does: Razorpay and PhonePe have nothing to close that would say it was paid.
+        const settled = await settleOrder(settleDeps, storeId, mine.id)
+        if (settled === 'paid' || settled === 'already') return { ok: false, reason: 'ALREADY_PAID' }
+        if (settled === 'mismatch') return { ok: false, reason: 'PAYMENT_MISMATCH' }
+        const closed = await closeLatestAttempt(settleDeps, storeId, mine.id)
+        if (closed === 'paid') return { ok: false, reason: 'ALREADY_PAID' }
+        if (closed === 'open') return { ok: false, reason: 'PAYMENT_PENDING' }
+      } catch (error) {
+        if (error instanceof PaymentUnavailable) return { ok: false, reason: 'PAYMENT_UNAVAILABLE' }
+        throw error
+      }
+    }
+    return withSystemScope(sql, async (tx): Promise<CheckoutResult<true>> => {
+      const locked = await lockPlacedOrder(tx, storeId, mine.id)
+      if (!locked || locked.state !== 'placed' || locked.payment_state !== 'pending' || (await anythingShipped(tx, mine.id))) return { ok: false, reason: 'NOT_PENDING' }
+      const at = now()
+      await releaseStock(tx, storeId, mine.id)
+      // As the store's own cancel does: a rider is told, and never sent for an order that is gone (DELIVERY §3).
+      await cancelOrderDelivery(tx, { storeId, partnerId: context.partnerId, activity, now: at, actor: shopperActor(by), facts, api: by.agent ? 'mcp' : 'shop' }, mine.id)
+      await cancelOrder(tx, storeId, mine.id, 'shopper', at)
+      await activity.record(tx, shopperEntry(checkoutAudit.cancelled, { id: mine.id, number: mine.number }, 'shopper', by))
+      return { ok: true, value: true }
     })
   }
 
-  return { options, place, order, orderHistory, confirm, pay }
+  /**
+   * A return asked for on shipped lines, within the store's window (docs/api/AGENTS.md §5): recorded as
+   * `requested` for the store, which receives and refunds it. `created_by` is the customer's id, or a guest's order's own.
+   */
+  const requestReturn = async (input: { orderId: string; lines: readonly { lineId: string; quantity: number }[]; reason: string; note: string | null }, by: { agent?: string | null } = {}): Promise<CheckoutResult<{ number: string }>> => {
+    const ids = input.lines.map((l) => l.lineId.toLowerCase())
+    const note = input.note?.trim() || null
+    if (input.lines.length === 0 || input.lines.length > 50 || !ids.every(isUuid) || new Set(ids).size !== ids.length || input.lines.some((l) => !Number.isInteger(l.quantity) || l.quantity < 1)
+      || !(returnReasons as readonly string[]).includes(input.reason) || (note?.length ?? 0) > 1000) return { ok: false, reason: 'INVALID_INPUT' }
+    const mine = await order(input.orderId)
+    if (!mine) return { ok: false, reason: 'NOT_FOUND' }
+    return withSystemScope(sql, async (tx): Promise<CheckoutResult<{ number: string }>> => {
+      const locked = await lockOrderToRefund(tx, storeId, mine.id)
+      if (!locked || locked.state !== 'placed') return { ok: false, reason: 'NOT_FOUND' }
+      const policy = await selectReturnPolicy(tx, storeId)
+      if (!policy?.accepted) return { ok: false, reason: 'RETURNS_CLOSED' }
+      const since = await selectReturnWindowStart(tx, mine.id)
+      if (!since) return { ok: false, reason: 'NOT_SHIPPED' }
+      if (policy.windowDays !== null && now().getTime() - since.getTime() > policy.windowDays * 86_400_000) return { ok: false, reason: 'RETURNS_CLOSED' }
+      const byId = new Map((await lockLinesToRefund(tx, mine.id)).map((l) => [l.id, l]))
+      const picked: { line: LineToRefundRow; quantity: number }[] = []
+      for (const [i, id] of ids.entries()) {
+        const line = byId.get(id)
+        const quantity = input.lines[i]?.quantity ?? 0
+        if (!line) return { ok: false, reason: 'NOT_FOUND' }
+        if (quantity > line.fulfilled_quantity - line.returned_quantity - line.refunded_outside) return { ok: false, reason: 'NOT_SHIPPED' }
+        picked.push({ line, quantity })
+      }
+      const homes = await defaultWarehousesOf(tx, storeId, picked.map((p) => (p.line.shipping_mode === 'to-shopper' ? p.line.seller_id : null)))
+      const lines = picked.map((p) => ({ lineId: p.line.id, sellerId: p.line.seller_id, quantity: p.quantity, destination: homes.get(p.line.shipping_mode === 'to-shopper' ? p.line.seller_id : null) ?? '' }))
+      // Nowhere to send it back to is the store's to put right, so the shopper is told to contact it.
+      if (lines.some((l) => l.destination === '')) return { ok: false, reason: 'RETURNS_CLOSED' }
+      const made = await insertReturn(tx, { storeId, orderId: mine.id, orderNumber: mine.number, reason: input.reason, note, createdBy: customerId ?? mine.id }, lines)
+      await activity.record(tx, shopperEntry(returnRequestedAudit, { id: mine.id, number: mine.number }, input.reason, by))
+      return { ok: true, value: { number: made.number } }
+    })
+  }
+
+  return { options, place, order, orderHistory, confirm, pay, cancelOwn, requestReturn }
 }
 
 /** "Mark as paid" (Owner and Manager, `orders.mark_paid`): a cash-on-delivery or transfer order whose money has arrived. */

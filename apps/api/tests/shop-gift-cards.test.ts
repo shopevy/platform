@@ -218,6 +218,18 @@ describe('redeeming', () => {
     expect(await db.sql`select kind, amount::int from gift_card_movement where order_id = ${orderId} order by created_at, kind`).toEqual([{ kind: 'redeemed', amount: 60000 }, { kind: 'restored', amount: 60000 }])
   })
 
+  it('gives the card back whole when the shopper cancels the order themselves', async () => {
+    const token = await cartOf(2)
+    await apply(token, code)
+    const { orderId } = await place(token, 'bank_transfer')
+    expect(await cardRow(cardId)).toBe('0')
+    expect((await shop(`mutation { cancelMyOrder(orderId: "${orderId}") }`, token)).data?.['cancelMyOrder']).toBe(true)
+    expect(await cardRow(cardId)).toBe('60000')
+    // Asked again, nothing is given back twice.
+    expect((await shop(`mutation { cancelMyOrder(orderId: "${orderId}") }`, token)).code).toBe('NOT_PENDING')
+    expect(await cardRow(cardId)).toBe('60000')
+  })
+
   it('refunds a cancelled order through its payment first, the rest onto the card', async () => {
     const token = await cartOf(2)
     await apply(token, code)

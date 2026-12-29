@@ -1,6 +1,10 @@
 import type { PageWindow } from '#core/paging'
 import { pgArray, type ScopedSql } from './index'
 
+/** Why a return is asked for, as migration 0072 checks it: the store's Start return and a shopper's request take the same list. */
+export const returnReasons = ['doesnt_fit', 'changed_mind', 'damaged', 'wrong_item', 'not_as_described'] as const
+export type ReturnReason = (typeof returnReasons)[number]
+
 // Returns, refunds and the supplier ledger (migration 0072; DATA-MODEL §7.6), written in system scope: the engine names
 // the store and the caller's owner from its context and holds every line to them, and the database caps each line's refund.
 
@@ -56,6 +60,10 @@ export const lockLinesToRefund = (tx: ScopedSql, orderId: string): Promise<LineT
     order by l.position
     for update of l
   `
+
+/** When a return's window starts (docs/api/AGENTS.md §5): its last parcel's delivery, else its shipping; null before any ships. */
+export const selectReturnWindowStart = async (tx: ScopedSql, orderId: string): Promise<Date | null> =>
+  (await tx<{ at: Date | null }[]>`select max(coalesce(delivered_at, shipped_at)) as at from fulfilment where order_id = ${orderId}`)[0]?.at ?? null
 
 /** Whether anything has left: shipped to the shopper, or handed to the store by a supplier. */
 export const anythingShipped = async (tx: ScopedSql, orderId: string): Promise<boolean> => (await tx`select 1 from fulfilment where order_id = ${orderId} limit 1`).length > 0

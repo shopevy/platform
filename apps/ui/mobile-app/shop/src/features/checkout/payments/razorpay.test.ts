@@ -43,6 +43,11 @@ describe('the Razorpay checkout', () => {
     })
   })
 
+  it('stays open only as long as the order can be paid', async () => {
+    await presentRazorpay(start({ payWithinSeconds: 1800 }), facts())
+    expect(mockOpen).toHaveBeenCalledWith(expect.objectContaining({ timeout: 1800 }))
+  })
+
   it('shows the app’s name when the store has none, and prefills nothing the shopper has not given', async () => {
     await presentRazorpay(start(), facts({ storeName: '', email: null, phone: null }))
     expect(mockOpen).toHaveBeenCalledWith(expect.objectContaining({ name: 'Dev Shop', prefill: {} }))

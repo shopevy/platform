@@ -1317,7 +1317,7 @@ const failStuckExports: CronJob = async (sql) => {
   })
 }
 
-// Bank transfers unpaid after 3 days and card payments not completed in a day are cancelled, their stock released (FIRST-RELEASE §1).
+// Bank transfers unpaid after 3 days and card payments not completed in 30 minutes are cancelled, their stock released (FIRST-RELEASE §1).
 const releaseUnpaid: CronJob = async (sql, config) => {
   const settle = { sql, activity: activityLog, gateways: paymentsFor(config).gateways, secrets: await (secretsFor(config) ?? null), now: () => new Date() }
   const released = await releaseUnpaidOrders(settle, new Date()).catch((error: unknown) => {

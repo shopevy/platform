@@ -6,7 +6,7 @@ This document is the specification. Each decision cites the audit item it closes
 
 This is not the repo-root `AGENTS.md`, which holds the rules for coding agents working on this repo.
 
-Last updated: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, client cap and clean-up, checks validated in 0462, cross-store cursor, budget keyed by address). Before: 2026-12-29 (first version, decided with the user on 2026-12-29).
+Last updated: 2026-12-29 (#2166: cancelling and returns approved, §5). Before: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, client cap and clean-up, checks validated in 0462, cross-store cursor, budget keyed by address). Before: 2026-12-29 (first version, decided with the user on 2026-12-29).
 
 ---
 
@@ -18,7 +18,7 @@ Last updated: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, c
 | **Agent access is on for every store by default**, and the merchant can turn it off in Settings › AI agents | Every store is reachable on day one. Turning it off needs no migration or backfill (`store.agent_access default true`) |
 | **Tools run Shop API operations**; nothing in the MCP layer prices, reserves stock or writes on its own | One engine for pricing, offers, tax, stock and isolation (B10). An agent can never get a price the storefront wouldn't give |
 | **`create_checkout` places the order and returns a hosted payment link**: Stripe Checkout, Razorpay Payment Links, Cashfree Payment Links, PhonePe's page or PayPal's approval page | The customer approves on the provider's page (D8). Cash on delivery, bank transfer and Fastrr are never offered to agents, so an agent can't commit a customer to pay without the customer seeing the payment |
-| **Every order holds its stock when placed; an unpaid card order is cancelled after 30 minutes**, and its payment link expires a minute later | Decided 2026-12-29, built on its own card, #2163. Until it merges, a card order keeps dev's rule (stock at payment, cancelled unpaid after a day), and one placed for a link waits 23 hours, since Stripe keeps a page open for 24 at most (§4) |
+| **Every order holds its stock when placed; an unpaid card order is cancelled after 30 minutes**, and its payment link expires a minute later | Decided 2026-12-29, built on #2163. The link expires with the order, so nobody pays for stock already let go (§4) |
 | **Agents are identified by their OAuth client's name, or else by User-Agent** (Claude, ChatGPT, Gemini, Perplexity, Other agent). The name is a label only: it never grants access | It is used for order tagging, the activity log and the per-store budget (§7). It needs no Cloudflare configuration |
 | **OAuth only for the customer's own data** (`/mcp/account`). Search, guest carts, checkout links and guest orders work without sign-in on `/mcp` | Anonymous access for shopping; sign-in only where personal data is shown (D6) |
 | **UAE stores take Stripe and bank transfer**; no other new country | C7, decided 2026-12-29; built on its own card, #2165 |
@@ -74,6 +74,8 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 | `create_cart` | write | A guest cart; returns `cart_token` (64 hex), which every later call needs |
 | `update_cart` | write | Quantities (0 removes), discount code, contact, shipping address (phone required), shipping option |
 | `create_checkout` | write | Places the order and returns `payment_url` and `pay_by`; never charges. A cart with an age-restricted product is refused (`AGE_CONFIRMATION_REQUIRED`): only the customer can confirm their age, on the store's site |
+| `cancel_order` | write, destructive | Only an unpaid, unshipped order |
+| `request_return` | write | Shipped lines, within the store's window (§5) |
 
 **`/mcp/account`** offers only the read tools above plus `list_my_orders`, since a token's scope is `orders.read`: a token never cancels, returns, changes a cart or checks out. It answers 401 without a bearer token. The 401 carries
 `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp/account"` (RFC 9728).
@@ -105,7 +107,9 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 - `returnPolicy`;
 - `deliveryQuote(lines, country, postalCode, region)`;
 - `ShopOrderLine.id`;
-- `placeOrder(paymentLink:)` returning `payment.paymentUrl` and `payBy`.
+- `placeOrder(paymentLink:)` returning `payment.paymentUrl` and `payBy`;
+- `cancelMyOrder(orderId)`;
+- `requestReturn(orderId, lines, reason, note)`.
 
 The public Shop API refuses documents deeper than 12, with more than 30 aliases or more than 1,000 selections (`QUERY_TOO_LARGE`).
 
@@ -115,7 +119,7 @@ The public Shop API refuses documents deeper than 12, with more than 30 aliases 
 
 `PaymentGateway.link` (`apps/api/src/core/payments.ts`) makes a page on the provider's site that closes at `expiresAt`.
 
-- **Expiry:** checkout sets it one minute past the order's due time, so the unpaid sweep closes the page at the provider (`cancel`) before letting the order go. An order placed for a link is due in 23 hours at most, so `pay_by` is never later than the page: Stripe closes a Checkout Session within 24.
+- **Expiry:** checkout sets it one minute past the order's due time, so the unpaid sweep closes the page at the provider (`cancel`) before letting the order go. An order placed for a link is due 30 minutes after placing, as any card order is, so `pay_by` is never later than the page. Stripe takes no shorter time than 30 minutes for a Checkout Session.
 - **Read-back, cancel and refund:** `outcome`, `cancel` and `refund` take the link's reference as they take a payment's.
 
 | Provider | Link | Reference |
@@ -139,7 +143,22 @@ A signed order link is a follow-up.
   - Left out of a save, it is kept, so the mobile app and older clients never clear it. `null` clears it.
 - **GTIN:** `product_version.barcode`, checked when saved. The web editor sends it back unchanged on every save; before 2026-12-29 a save cleared it.
 - **Return policy:** stored on `store` (`returns_accepted`, `return_window_days`, `return_shipping_paid_by`, `refund_method`). Each product's free-text returns stays on its page.
-- **Cancelling and returns by the shopper or an agent** (`cancelMyOrder`, `requestReturn`, and the tools `cancel_order` and `request_return`) are card #2166. They follow storefront ARCHITECTURE §2.1, approved on 2026-12-29 (Kshitij, #2166).
+- **Returns by the shopper:**
+  - A shopper or agent may ask for a return on shipped lines until `return_window_days` after the last parcel's delivery (or shipping, when no delivery is recorded).
+  - A store that takes no returns, or has not said whether it does, is refused with `RETURNS_CLOSED`. One that takes them with no number of days sets no limit, as Settings › AI agents says.
+  - It is recorded as a `return` in state `requested`, for the store to receive and refund (FIRST-RELEASE SAPI 11).
+  - `created_by` is the signed-in customer's id, or for a guest the order's own id.
+- **Cancelling by the shopper:** a shopper may cancel only an unpaid, unshipped order. Its stock, codes and gift card go back.
+
+Both shopper actions follow storefront ARCHITECTURE §2.1, approved as built on 2026-12-29 (Kshitij, #2166).
+
+That approval covers four differences from what #285 first proposed:
+- **Only unpaid orders** can be cancelled; the proposal says any order until it ships. A paid one is the store's to cancel, since it has to be refunded.
+- **A product's own returns rule** is not applied. It is free text on the product, so nothing can compare it with a date; it needs fields of its own first.
+- **A market's legal minimum** is not applied: no document or table gives one yet.
+- **The window counts from shipping** when no delivery is recorded, so a parcel whose courier never reports it can still come back.
+
+A return is only ever *asked for*: the store sees each one and decides, so a product it does not take back is refused there.
 
 ---
 
@@ -168,7 +187,7 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
 
 - **Orders:** `order.source` is `storefront`, `app` or `agent`; `order.agent` is the agent's label (migration 0461).
 - **Migration:** 0461 adds the wider activity-log checks `not valid`; 0462 validates them in their own transaction, so log writes are never blocked.
-- **Activity log:** an agent's placing an order is logged with actor kind `agent`, the label, and API `mcp` (LOGGING §4); so are its connecting to a customer's orders and disconnecting (`customer.agent_connected`, `customer.agent_disconnected`). A client registering is not: it needs no sign-in and gives access to nothing. Carts and searches are not logged, as for shoppers (LOGGING §3).
+- **Activity log:** an agent's placing, cancelling and return request are logged with actor kind `agent`, the label, and API `mcp` (LOGGING §4); so are its connecting to a customer's orders and disconnecting (`customer.agent_connected`, `customer.agent_disconnected`). A client registering is not: it needs no sign-in and gives access to nothing. Carts and searches are not logged, as for shoppers (LOGGING §3).
 - **Limits:**
   - Each agent path is under the Shop API's per-address limit.
   - It is also under a budget per store, agent and address: `API_RATE_LIMITER`, key `mcp:{store}:{agent}:{address}`, 1,200 a minute. The address is part of it because an anonymous agent's label comes from its User-Agent, which it can vary.
