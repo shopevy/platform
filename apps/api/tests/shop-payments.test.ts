@@ -16,8 +16,8 @@ import { handleStripeHook } from '#hooks/stripe'
 import { handleAgentRequest } from '#apis/mcp/server'
 import { crossStoreTools } from '#apis/mcp/crossStore'
 import { handleFeed } from '#apis/shop/feeds'
-import { deleteExpiredAgentAuth, insertAgentClient, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, takeAgentGrant } from '#db/scoped/agentAuth'
-import { resolveAgentBearer } from '#apis/mcp/oauth'
+import { deleteExpiredAgentAuth, insertAgentClient, forgetRegisteredFrom, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, takeAgentGrant } from '#db/scoped/agentAuth'
+import { resolveAgentBearer } from '#auth/agentAuth'
 import { handleStripeConnectCallback } from '#hooks/stripeConnect'
 import { signPayload, type StripeApi } from '#integrations/stripe/index'
 import { activityLog } from '#saas/activity/index'
@@ -744,6 +744,11 @@ describe('a shopper cancelling their own card order (#2166)', () => {
 })
 
 describe('a payment link for an agent (docs/api/AGENTS.md §4)', () => {
+  // 'Disconnecting' above leaves the store without Stripe.
+  beforeAll(async () => {
+    await db.sql`update payment_provider_account set status = 'live', external_account_id = 'acct_columbus' where store_id = ${stores.us} and provider = 'stripe'`
+  })
+
   const placeLink = async (token: string) => {
     const placed = await shop('mutation { placeOrder(provider: "stripe", paymentLink: true) { orderId payBy payment { providerRef paymentUrl clientSecret } } }', token)
     return { code: placed.code, placed: placed.data?.['placeOrder'] as { orderId: string; payBy: string; payment: { providerRef: string; paymentUrl: string; clientSecret: string | null } } | undefined }
@@ -1072,11 +1077,11 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect(mine?.registered_from).toMatch(/^[0-9a-f]{64}$/)
     // Where an earlier client came from is forgotten once its hour has passed.
     const [earlier] = await db.sql<{ id: string }[]>`insert into agent_client (store_id, client_name, redirect_uris, registered_from, created_at) values (${stores.us}, 'Flood', '{https://agent.example/cb}', ${mine?.registered_from ?? null}, now() - interval '61 minutes') returning id`
-    expect((await register(true)).status).toBe(201)
-    expect(await db.sql`select registered_from from agent_client where id = ${earlier?.id ?? ''}`).toEqual([{ registered_from: null }])
+    await withSystemScope(db.sql, (tx) => forgetRegisteredFrom(tx, new Date(Date.now() - 3_600_000)))
+    expect(await db.sql`select registered_from from agent_client where id in (${earlier?.id ?? ''}, ${clientId}) order by created_at`).toEqual([{ registered_from: null }, { registered_from: mine?.registered_from }])
     const flood = (n: number, from: string | null) => db.sql`insert into agent_client (store_id, client_name, redirect_uris, registered_from) select ${stores.us}, 'Flood', '{https://agent.example/cb}', ${from} from generate_series(1, ${n}::int)`
     try {
-      await flood(28, mine?.registered_from ?? null)
+      await flood(29, mine?.registered_from ?? null)
       expect((await register(true)).status).toBe(429)
       context.facts = { ...context.facts, ip: '203.0.113.10' }
       expect((await register(true)).status).toBe(201)
@@ -1206,6 +1211,32 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
     expect(json.products.find((p) => p.id === mug)).toMatchObject({ gtin: '0012345678905', enable_checkout: false })
   })
 
+  it('pages a feed past its size, naming the next page until the last, and refuses a cursor not its own', async () => {
+    const page = async (url: string) => {
+      const response = await handleFeed(new Request(url), new URL(url), await contextOf(new URL(url).pathname), { cache: null, returnPolicy: async () => null, keep: () => undefined, maxProducts: 1 })
+      return { status: response.status, text: await response.text() }
+    }
+    const [extra] = await db.sql<{ id: string }[]>`insert into product (store_id, name, slug, visibility) values (${stores.us}, 'Feed plate', 'feed-plate', 'visible') returning id`
+    const [plate] = await db.sql<{ id: string }[]>`insert into product_version (store_id, product_id, sku, position, track_stock) values (${stores.us}, ${extra?.id ?? ''}, 'P1', 0, false) returning id`
+    await db.sql`insert into version_price (version_id, store_id, currency, amount) values (${plate?.id ?? ''}, ${stores.us}, 'USD', 1500)`
+    try {
+      const seen: string[] = []
+      let next: string | null = `https://${live}/feeds/products.json`
+      while (next && seen.length < 20) {
+        const body = JSON.parse((await page(next)).text) as { next_page: string | null; products: { id: string }[] }
+        seen.push(...body.products.map((p) => p.id), 'page')
+        next = body.next_page
+      }
+      expect(next).toBeNull()
+      expect(seen.filter((id) => id === mug)).toHaveLength(1)
+      expect(seen.filter((id) => id === 'page').length).toBeGreaterThan(1)
+      expect((await page(`https://${live}/feeds/google.xml`)).text).toContain('<atom:link rel="next" href="https://')
+      expect((await page(`https://${live}/feeds/products.json?after=nonsense`)).status).toBe(400)
+    } finally {
+      await db.sql`update product set deleted_at = now() where id = ${extra?.id ?? ''}`
+    }
+  })
+
   it('serves the JSON feed’s new return policy at once, though the catalogue did not change', async () => {
     const kept = new Map<string, Response>()
     const cache = { match: async (key: Request) => kept.get(key.url)?.clone(), put: async (key: Request, response: Response) => void kept.set(key.url, response) }
@@ -1224,6 +1255,8 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
     try {
       expect((await run()).map((o) => o.variant_id)).toEqual([mug])
       expect((await run())[0]?.store_mcp).toBe(`https://${live}/mcp`)
+      // Spaces are not a search: they would match every product.
+      expect(search?.input.safeParse({ query: '   ' }).success).toBe(false)
       // Each condition of the read on its own hides the store's offer (§6).
       const product = (await db.sql<{ product_id: string }[]>`select product_id from product_version where id = ${mug}`)[0]?.product_id ?? ''
       const hides = async (change: () => Promise<unknown>, undo: () => Promise<unknown>) => {
@@ -1237,7 +1270,7 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
       }
       await hides(() => db.sql`update partner set cross_store_allowed = false where id = ${t.partnerA}`, () => db.sql`update partner set cross_store_allowed = true where id = ${t.partnerA}`)
       await hides(() => db.sql`update store set agent_access = false where id = ${stores.us}`, () => db.sql`update store set agent_access = true where id = ${stores.us}`)
-      await hides(() => db.sql`update store set status = 'suspended' where id = ${stores.us}`, () => db.sql`update store set status = 'active' where id = ${stores.us}`)
+      await hides(() => db.sql`update store set status = 'suspended', suspended_at = now(), suspended_reason = 'Test', suspended_previous_status = 'active' where id = ${stores.us}`, () => db.sql`update store set status = 'active', suspended_at = null, suspended_reason = null, suspended_previous_status = null where id = ${stores.us}`)
       await hides(() => db.sql`update product set visibility = 'hidden' where id = ${product}`, () => db.sql`update product set visibility = 'visible' where id = ${product}`)
       await hides(() => db.sql`update product set approval_status = 'pending' where id = ${product}`, () => db.sql`update product set approval_status = null where id = ${product}`)
       await hides(() => db.sql`update product set is_sample = true where id = ${product}`, () => db.sql`update product set is_sample = false where id = ${product}`)

@@ -30,7 +30,7 @@ Last updated: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, c
 
 Owner (`settings`) writes; the merchant side reads (`catalog.read`). Store API `agentSettings`, `saveAgentSettings`
 (`apps/api/src/apis/store/agents.ts`); screen `apps/ui/store/src/features/settings/AgentsTab.tsx`. There is no prototype
-screen yet (designs/MISSING-FEATURES.md should gain a row).
+screen yet (designs/MISSING-FEATURES.md §2.8).
 
 The tab has four parts:
 
@@ -80,7 +80,7 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 **`/mcp/account`** offers only the read tools above plus `list_my_orders`, since a token's scope is `orders.read`: a token never cancels, returns, changes a cart or checks out. It answers 401 without a bearer token. The 401 carries
 `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp/account"` (RFC 9728).
 
-**OAuth** (`apps/api/src/apis/mcp/oauth.ts`): OAuth 2.1 with the store's own host as both the authorization server and the resource.
+**OAuth** (its pages and answers in `apps/api/src/apis/mcp/oauth.ts`, its rules in `apps/api/src/auth/agentAuth.ts`): OAuth 2.1 with the store's own host as both the authorization server and the resource.
 
 - **Discovery:** `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`.
 - **Registration:** `/oauth/register` (RFC 7591, public clients). Redirect URIs must be https, or loopback http.
@@ -89,7 +89,7 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
   - The page states what is allowed: orders read for 30 days, never paying.
   - Registration is open, so the app's name is its own claim: the page says "an app calling itself …" and shows the host its code will be sent to.
   - It returns a one-time code bound to the S256 PKCE challenge, valid for 10 minutes.
-  - The page is never framed. Its form may post only to the store's host, plus, on the code step, the client's registered redirect origin, because browsers apply `form-action` to the redirect that ends the post. It is English only, with its own plain colours, until the API carries the store's messages and look: an exception to the UI rules for this one server-rendered page (on the card for a translated page).
+  - The page is never framed. Its form may post only to the store's host, plus, on the code step, the client's registered redirect origin, because browsers apply `form-action` to the redirect that ends the post. It is English only, with its own plain colours, until the API carries the store's messages and look: an exception to the UI rules for this one server-rendered page, approved by the user on 2026-12-29 (#2157).
 - **Token:** `/oauth/token` exchanges the code once for a 30-day bearer token.
 - **Storage:** codes and tokens are stored only as SHA-256 hashes (migration 0461: `agent_client`, `agent_grant`, `agent_token`, system scope only, as shopper sessions are: a token is looked up before any customer is known). Every query names the store the host resolved, so a token stands for its customer in its store only.
 - **Revoking** (decided 2026-12-29, Kshitij): a token lasts 30 days unless it is ended first.
@@ -178,6 +178,8 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
 
 **What never crosses stores:** customer data and carts.
 
+**Cost:** a search reads the visible products of every opted-in store: row-level security keeps the text indexes from being used. It is stopped after 3 seconds, and the address's budget (§7) limits how often it runs. Before opted-in stores hold more than about 100,000 products between them, measure it on dev and give it an indexed read of its own.
+
 ---
 
 ## 7. Attribution, the activity log and limits
@@ -189,7 +191,7 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
   - Each agent path is under the Shop API's per-address limit.
   - It is also under a budget per store, agent and address: `API_RATE_LIMITER`, key `mcp:{store}:{agent}:{address}`, 1,200 a minute. The address is part of it because an anonymous agent's label comes from its User-Agent, which it can vary.
   - The OAuth paths (register, authorize, token) share that budget per store and address: key `oauth:{store}:{address}`.
-  - One address registers at most 30 new clients an hour at a store, and a store takes at most 1,000; past either, `/oauth/register` answers 429. The address is kept as a hash with the store (`agent_client.registered_from`), which can be guessed back, so it is emptied once the hour has passed: at the store's next registration, or by the daily cron.
+  - One address registers at most 30 new clients an hour at a store, and a store takes at most 1,000; past either, `/oauth/register` answers 429. The address is kept as a hash with the store (`agent_client.registered_from`), which can be guessed back, so the five-minute cron empties it once the hour has passed.
   - New carts keep `CART_RATE_LIMITER` per store and address.
 
 ---
@@ -198,7 +200,7 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
 
 **Feeds:** `/feeds/google.xml` (Google Merchant Center RSS) and `/feeds/products.json` (OpenAI's product-feed fields, `enable_checkout: false`).
 
-- One item per priced version, at most 1,000 products.
+- One item per priced version, 1,000 products a page. When there are more, the JSON feed's `next_page` and the RSS's `atom:link rel="next"` give the next page's address (`?after=`). Google Merchant Center doesn't follow it, so a Google feed covers a store's newest 1,000 products only.
 - Brand, GTIN and SKU are included as MPN. Where neither identifier exists, Google is told `identifier_exists=no`.
 - A feed is built when asked and kept in the data centre's cache per catalogue version, so a catalogue change refreshes it.
 - Feeds are served for every open, non-preview store, whatever its agent setting.

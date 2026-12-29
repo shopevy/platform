@@ -355,7 +355,7 @@ describe('holding stock and placing safely', () => {
       },
     })
     const { shopper } = found
-    const checkout = createCheckout({ sql: racing, context: shopper.context, language: shopper.language, currency: shopper.currency, marketId: shopper.marketId, features: shopper.features, couriers: null, activity: activityLog, facts: { requestId: 'r', ip: null, userAgent: null }, now: () => new Date(), country: shopper.country, mode: 'live', gateways: {}, secrets: null, returnUrl: () => '', paymentTitle: 'Jaipur Prints' })
+    const checkout = createCheckout({ sql: racing, context: shopper.context, language: shopper.language, currency: shopper.currency, marketId: shopper.marketId, features: shopper.features, couriers: null, activity: activityLog, facts: { requestId: 'r', ip: null, userAgent: null }, now: () => new Date(), country: shopper.country, mode: 'live', gateways: {}, secrets: null, returnUrl: () => '', paymentTitle: 'Jaipur Prints', catalogVersion: shopper.catalogVersion.split('.')[0] ?? null })
     expect(await checkout.place('cod')).toMatchObject({ ok: false, reason: 'CART_CHANGED' })
     expect((await shop('{ cart { id } }', token)).data?.['cart']).not.toBeNull()
   })

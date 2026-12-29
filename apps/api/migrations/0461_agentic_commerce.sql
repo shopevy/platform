@@ -47,6 +47,7 @@ create table agent_client (
   created_at timestamptz not null default now()
 );
 create index agent_client_store_idx on agent_client (store_id, created_at);
+create index agent_client_registered_idx on agent_client (created_at) where registered_from is not null;
 
 create table agent_grant (
   code_hash text primary key check (code_hash ~ '^[0-9a-f]{64}$'),
@@ -91,3 +92,45 @@ begin
   end loop;
 end
 $$;
+
+-- Settings › AI agents (§2), written through the definer below alone, as set_store_support_access is: the merchant side of the
+-- acting store. Turning agents off ends every code and token at once; turning them on again gives none back.
+create function save_store_agent_settings(access boolean, cross_store boolean, accepted boolean, window_days integer, shipping_paid_by text, refund text) returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if app_setting_text('app.scope') <> 'store' or app_setting_text('app.seller_id') <> '' or app_setting_text('app.support') = 'read' then
+    raise exception 'save_store_agent_settings: the merchant side of a store only' using errcode = '42501';
+  end if;
+  update store set agent_access = access, cross_store_listing = cross_store, returns_accepted = accepted,
+    return_window_days = window_days, return_shipping_paid_by = shipping_paid_by, refund_method = refund
+  where id = app_setting_uuid('app.store_id');
+  if not access then
+    delete from agent_grant where store_id = app_setting_uuid('app.store_id');
+    update agent_token set revoked_at = now() where store_id = app_setting_uuid('app.store_id') and revoked_at is null;
+  end if;
+end
+$$;
+
+-- The one thing the merchant's settings read of their partner: whether its stores may be listed across stores.
+create function store_cross_store_allowed() returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.cross_store_allowed from store s join partner p on p.id = s.partner_id
+  where app_setting_text('app.scope') = 'store' and app_setting_text('app.seller_id') = '' and s.id = app_setting_uuid('app.store_id')
+$$;
+
+grant select (id, partner_id) on store to app_definer;
+grant update (agent_access, cross_store_listing, returns_accepted, return_window_days, return_shipping_paid_by, refund_method) on store to app_definer;
+grant select (id, cross_store_allowed) on partner to app_definer;
+grant select (store_id), delete on agent_grant to app_definer;
+grant select (store_id, revoked_at), update (revoked_at) on agent_token to app_definer;
+alter function save_store_agent_settings(boolean, boolean, boolean, integer, text, text) owner to app_definer;
+alter function store_cross_store_allowed() owner to app_definer;
+revoke execute on function save_store_agent_settings(boolean, boolean, boolean, integer, text, text), store_cross_store_allowed() from public;
+grant execute on function save_store_agent_settings(boolean, boolean, boolean, integer, text, text), store_cross_store_allowed() to app_request;

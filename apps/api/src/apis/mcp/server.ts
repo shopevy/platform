@@ -1,5 +1,6 @@
 import { graphql, type GraphQLSchema } from 'graphql'
 import { agentLabelOf } from '#core/agents'
+import { resolveAgentBearer } from '#auth/agentAuth'
 import { hashSessionId } from '#auth/session'
 import { shopSchema, type ShopContext } from '#apis/shop/schema'
 import { shopOf } from '#apis/shop/access'
@@ -14,7 +15,6 @@ import {
   oauthPaths,
   protectedResourceMetadata,
   protectedResourcePath,
-  resolveAgentBearer,
   signInRequired,
   type OAuthDeps,
 } from './oauth'

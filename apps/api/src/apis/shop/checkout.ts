@@ -82,6 +82,8 @@ export const checkoutDepsOf = async (ctx: ShopContext): Promise<CheckoutDeps> =>
     // Cashfree and PhonePe send the shopper back to the storefront's order page, which asks confirmPayment (#313).
     returnUrl: (orderId) => `${ctx.origin}/order/${orderId}/`,
     paymentTitle: shopper.storeName ?? new URL(ctx.origin).hostname,
+    // `storefront.catalog_version` alone: a converting store's also ends in its exchange rates' date.
+    catalogVersion: shopper.catalogVersion.split('.')[0] ?? null,
   }
 }
 

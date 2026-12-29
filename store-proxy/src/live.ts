@@ -137,9 +137,9 @@ const missing = async (url: URL, store: Store & { buildId: string }, deps: Deps,
 }
 
 // The store's agent surface, which the Worker answers (docs/api/AGENTS.md §3, §8, §9): its MCP server, OAuth, UCP profile and feeds.
-const agentPaths = new Set(['/mcp', '/mcp/account', '/oauth/register', '/oauth/authorize', '/oauth/token', '/oauth/revoke', '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp/account', '/.well-known/ucp', '/ucp/mcp'])
+const agentPaths = new Set(['/mcp', '/mcp/account', '/oauth/register', '/oauth/authorize', '/oauth/token', '/oauth/revoke', '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp/account', '/.well-known/ucp', '/ucp/mcp', '/feeds/google.xml', '/feeds/products.json'])
 const isApiPath = (pathname: string) =>
-  pathname === '/app/delivery.apk' || agentPaths.has(pathname) || pathname.startsWith('/feeds/') || ['/shop-api', '/delivery-api'].some((p) => pathname === p || pathname.startsWith(`${p}/`))
+  pathname === '/app/delivery.apk' || agentPaths.has(pathname) || ['/shop-api', '/delivery-api'].some((p) => pathname === p || pathname.startsWith(`${p}/`))
 
 /** Every answer on a store's host names the build it came from, or `none` (LIVE-SHOP §4 step 10): the checks know it's ours. */
 export const serveLive = async (request: Request, url: URL, store: Store, deps: Deps): Promise<Response> => {

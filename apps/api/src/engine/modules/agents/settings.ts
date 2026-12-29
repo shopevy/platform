@@ -1,11 +1,10 @@
 import type { ShopDomain } from '#core/shopHosts'
-import { revokeStoreAgentAuth } from '#db/scoped/agentAuth'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
 import type { TenantContext } from '#core/tenancy'
-import { selectAgentSettings, updateAgentSettings, type AgentSettingsRow, type ReturnPolicy } from '#db/scoped/agentSettings'
-import { withSystemScope } from '#db/scoped/index'
+import { saveAgentSettings, selectAgentSettings, type AgentSettingsRow, type ReturnPolicy } from '#db/scoped/agentSettings'
+import { withScope } from '#db/scoped/index'
 
 // Settings › AI agents (docs/api/AGENTS.md §2): the Owner turns agents off or on, opts into cross-store comparison and
 // states the return policy agents and feeds read.
@@ -59,7 +58,7 @@ export const createAgentSettingsService = ({ sql, context, actor, shopDomain, ac
   const { storeId } = context
 
   const read = async (): Promise<AgentSettings | null> => {
-    const row = await withSystemScope(sql, (tx) => selectAgentSettings(tx, storeId, shopDomain))
+    const row = await withScope(sql, context, (tx) => selectAgentSettings(tx, storeId, shopDomain))
     return row ? viewOf(row) : null
   }
 
@@ -67,13 +66,11 @@ export const createAgentSettingsService = ({ sql, context, actor, shopDomain, ac
     const parsed = agentSettingsInput.safeParse(raw)
     if (!parsed.success) return { ok: false, reason: 'INVALID_INPUT' }
     const input = parsed.data
-    return withSystemScope(sql, async (tx): Promise<AgentSettingsResult> => {
+    return withScope(sql, context, async (tx): Promise<AgentSettingsResult> => {
       const before = await selectAgentSettings(tx, storeId, shopDomain)
       if (!before) return { ok: false, reason: 'NOT_FOUND' }
       if (input.crossStoreListing && !before.partner_allows_cross_store) return { ok: false, reason: 'CROSS_STORE_OFF' }
-      await updateAgentSettings(tx, storeId, input)
-      // Ended, not paused: turning agents on again gives none of them back their customers' orders (docs/api/AGENTS.md §2).
-      if (before.agent_access && !input.agentAccess) await revokeStoreAgentAuth(tx, storeId, new Date())
+      await saveAgentSettings(tx, input)
       const changed = [
         before.agent_access !== input.agentAccess ? 'agentAccess' : null,
         before.cross_store_listing !== input.crossStoreListing ? 'crossStoreListing' : null,
