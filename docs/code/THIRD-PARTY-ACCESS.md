@@ -498,7 +498,7 @@ Invoices and Payment methods. Its webhook is set in Stripe to `hooks.<host>/stri
 
 The prototypes show per courier: *Pricing*, *Standby*, *Login rejected* and *Not connected*.
 They also show live rates at checkout from Growth Pro and label booking. Shiprocket comes
-first (PLATFORM-PROMPT §5.4).
+first (PLATFORM-PROMPT §5.4). The UAE has none yet (#2165).
 
 | Courier | Region | What the merchant gives | Notes |
 |---|---|---|---|

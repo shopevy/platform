@@ -800,7 +800,7 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
 - **Payment providers**: Stripe, PayPal (US); Razorpay, Cashfree, PhonePe, cash on delivery
   (India); Stripe (UAE, #2165); bank transfer (all three). **US sales tax**: Stripe Tax, on the merchant's own Stripe account
   through Connect (decided 2026-10-05 on #284).
-- **Couriers**: Shiprocket (India); USPS, UPS and FedEx through one aggregator, **EasyPost**
+- **Couriers**: none in the UAE yet (#2165: a flat rate, collection and the store's own tracking numbers); Shiprocket (India); USPS, UPS and FedEx through one aggregator, **EasyPost**
   (decided 2026-10-05 on #337).
 - **Email**: Amazon SES for shopper and portal email, abandoned-cart reminders included.
 - **WhatsApp reminders** ship with email in India (decided 2026-10-05 on #337), through the partner's own account on Meta's Cloud API (#1504; MSG91 until then).

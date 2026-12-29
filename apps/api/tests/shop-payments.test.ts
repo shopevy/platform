@@ -366,6 +366,22 @@ describe('Paying by card', () => {
     expect(await db.sql`select 1 from customer where email = 'preview@example.com'`).toHaveLength(0)
   })
 
+  it('takes an order by Stripe in a UAE store, and offers it no way to pay it can’t use there (#2165)', async () => {
+    await db.sql`update store set country = 'AE' where id = ${stores.us}`
+    try {
+      expect((await shop('{ paymentOptions { provider mode } }')).data?.['paymentOptions']).toEqual([{ provider: 'stripe', mode: 'live' }])
+      const token = await readyCart(1)
+      expect((await shop('mutation { placeOrder(provider: "paypal") { orderId } }', token)).code).toBe('METHOD_UNAVAILABLE')
+      const { placed, code } = await placeStripe(token)
+      expect(code).toBeUndefined()
+      const id = placed?.orderId ?? ''
+      outcomes.set(placed?.payment?.providerRef ?? '', { state: 'captured', amount: { amount: await totalOf(id), currency: 'USD' } })
+      expect(await settleOrder(settleDeps(), stores.us, id)).toBe('paid')
+    } finally {
+      await db.sql`update store set country = 'US' where id = ${stores.us}`
+    }
+  })
+
   it('holds stock that sold out meanwhile, since the money is taken, and says so for the merchant', async () => {
     const token = await readyCart(1)
     const { placed } = await placeStripe(token)
