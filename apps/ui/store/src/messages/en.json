@@ -7883,6 +7883,7 @@
       "customer.updated": "changed customer {target}",
       "customer.signed_in": "signed in",
       "customer.signed_out": "signed out",
+      "customer.agent_connected": "connected to a customer’s orders",
       "customer.agent_disconnected": "disconnected from a customer’s orders",
       "customer.orders_linked": "linked their guest orders to their account",
       "customer.exported": "exported customers",

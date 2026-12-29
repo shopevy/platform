@@ -819,6 +819,8 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     const accessToken = ((await issued.json()) as { access_token: string }).access_token
     expect(issued.status).toBe(200)
     expect((await exchange({ ...form, code_verifier: verifier })).status).toBe(400)
+    // The store sees who connected, once: a refused exchange logs nothing.
+    expect(await db.sql`select actor_kind, actor_label, api from activity_log where action = 'customer.agent_connected' and target_id = ${customer?.id ?? ''}`).toEqual([{ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' }])
     const listed = (await mcp('tools/list', {}, { path: '/mcp/account', bearer: accessToken })).body?.result?.tools ?? []
     expect(listed.map((t) => t.name)).toContain('list_my_orders')
     expect((await tool('list_my_orders', {}, { path: '/mcp/account', bearer: accessToken }))?.structuredContent).toEqual({ orders: [], next_cursor: null })
