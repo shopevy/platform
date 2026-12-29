@@ -17,6 +17,11 @@ export const insertAgentClient = async (tx: ScopedSql, storeId: string, name: st
   return row
 }
 
+/** Forgets where clients registered from once the hour it is counted over has passed; every store's when none is named. */
+export const forgetRegisteredFrom = async (tx: ScopedSql, storeId: string | null, before: Date): Promise<void> => {
+  await tx`update agent_client set registered_from = null where registered_from is not null and created_at <= ${before} and ${storeId === null ? tx`true` : tx`store_id = ${storeId}`}`
+}
+
 /** How many clients registered in this store since a time, by anyone and from one address (its hash). */
 export const countAgentClientsSince = async (tx: ScopedSql, storeId: string, registeredFrom: string, since: Date): Promise<{ store: number; address: number }> =>
   (await tx<{ store: number; address: number }[]>`
@@ -81,6 +86,7 @@ export const revokeStoreAgentAuth = async (tx: ScopedSql, storeId: string, now: 
 
 /** Codes and tokens past their time, and clients a day old that hold neither, cleared by the daily cron. */
 export const deleteExpiredAgentAuth = async (tx: ScopedSql, now: Date): Promise<void> => {
+  await forgetRegisteredFrom(tx, null, new Date(now.getTime() - 3_600_000))
   await tx`delete from agent_grant where expires_at < ${now}`
   await tx`delete from agent_token where expires_at < ${new Date(now.getTime() - 30 * 86_400_000)}`
   await tx`

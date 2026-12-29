@@ -296,7 +296,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
     // Sold out since the shopper reached payment: said as such, however the race fell (before the lock or under it).
     if (cart.lines.some((l) => l.problem === 'short' || l.problem === 'unavailable')) return { ok: false, reason: 'OUT_OF_STOCK' }
     if (cart.problems.length > 0 || cart.checkoutStep !== 'pay') return { ok: false, reason: 'NOT_READY', problems: cart.problems }
-    if (cart.needsAgeConfirmation && !ageConfirmed) return { ok: false, reason: 'AGE_CONFIRMATION_REQUIRED' }
+    // Only the shopper can say their age, on the store's own page: an agent's word for it is never taken (docs/api/AGENTS.md §3).
+    if (cart.needsAgeConfirmation && (!ageConfirmed || options.link || options.source === 'agent')) return { ok: false, reason: 'AGE_CONFIRMATION_REQUIRED' }
     // A gift card that covers it all is the way it is paid; one that covers part leaves the rest to pay (FIRST-RELEASE §19).
     // A preview never spends a real card (decided on #323).
     // A card spent or lapsed since the shopper saw it comes off, and the shopper sees the new amount due before paying it.

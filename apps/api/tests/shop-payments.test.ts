@@ -710,6 +710,18 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect((await tool('get_order_status', { order_id: orderId }))?.isError).toBe(true)
   })
 
+  it('never places an order for something age-restricted, whatever the agent says', async () => {
+    const [p] = await db.sql<{ id: string }[]>`select product_id as id from product_version where id = ${mug}`
+    await db.sql`insert into product_flag (product_id, store_id, age_restricted, hazardous) values (${p?.id ?? ''}, ${stores.us}, true, false)`
+    try {
+      const refusal = await tool('create_checkout', { cart_token: await readyCart(1), age_confirmed: true })
+      expect(refusal?.structuredContent?.['error']).toBe('AGE_CONFIRMATION_REQUIRED')
+      expect(String(refusal?.structuredContent?.['next'])).toContain('website')
+    } finally {
+      await db.sql`delete from product_flag where product_id = ${p?.id ?? ''}`
+    }
+  })
+
   it('filters by price in the shop’s currency as decimal strings, never through a float', async () => {
     const ids = async (args: Record<string, unknown>) => ((await tool('search_products', { query: 'mug', ...args }))?.structuredContent?.['products'] as { product_id: string }[] | undefined)?.length
     expect(await ids({ min_price: '20.00', max_price: '20' })).toBe(1)
@@ -915,9 +927,13 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     // One address runs out at 30 an hour, and leaves every other one able to register; the address itself is never kept.
     const [mine] = await db.sql<{ registered_from: string }[]>`select registered_from from agent_client where id = ${clientId}`
     expect(mine?.registered_from).toMatch(/^[0-9a-f]{64}$/)
+    // Where an earlier client came from is forgotten once its hour has passed.
+    const [earlier] = await db.sql<{ id: string }[]>`insert into agent_client (store_id, client_name, redirect_uris, registered_from, created_at) values (${stores.us}, 'Flood', '{https://agent.example/cb}', ${mine?.registered_from ?? null}, now() - interval '61 minutes') returning id`
+    expect((await register(true)).status).toBe(201)
+    expect(await db.sql`select registered_from from agent_client where id = ${earlier?.id ?? ''}`).toEqual([{ registered_from: null }])
     const flood = (n: number, from: string | null) => db.sql`insert into agent_client (store_id, client_name, redirect_uris, registered_from) select ${stores.us}, 'Flood', '{https://agent.example/cb}', ${from} from generate_series(1, ${n}::int)`
     try {
-      await flood(29, mine?.registered_from ?? null)
+      await flood(28, mine?.registered_from ?? null)
       expect((await register(true)).status).toBe(429)
       context.facts = { ...context.facts, ip: '203.0.113.10' }
       expect((await register(true)).status).toBe(201)

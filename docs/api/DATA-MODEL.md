@@ -3124,7 +3124,7 @@ customers are, and hold hashes only:
 
 ```
 agent_client        (id, store_id, client_name 1–100, redirect_uris text[] 1–5, registered_from NULL (the
-                     registering address hashed with the store, to cap one caller), created_at)
+                     registering address hashed with the store, to cap one caller, emptied after an hour), created_at)
 agent_grant         (code_hash, client_id, store_id, customer_id, redirect_uri, code_challenge, expires_at,
                      created_at)  -- a sign-in's one-time code, deleted as it is exchanged
 agent_token         (token_hash, client_id, store_id, customer_id, expires_at, revoked_at NULL, created_at)

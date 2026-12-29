@@ -73,7 +73,7 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 | `get_order_status` | read | State, payment, shipments and delivery; a guest order needs its `cart_token` |
 | `create_cart` | write | A guest cart; returns `cart_token` (64 hex), which every later call needs |
 | `update_cart` | write | Quantities (0 removes), discount code, contact, shipping address (phone required), shipping option |
-| `create_checkout` | write | Places the order and returns `payment_url` and `pay_by`; never charges |
+| `create_checkout` | write | Places the order and returns `payment_url` and `pay_by`; never charges. A cart with an age-restricted product is refused (`AGE_CONFIRMATION_REQUIRED`): only the customer can confirm their age, on the store's site |
 
 **`/mcp/account`** offers only the read tools above plus `list_my_orders`, since a token's scope is `orders.read`: a token never cancels, returns, changes a cart or checks out. It answers 401 without a bearer token. The 401 carries
 `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp/account"` (RFC 9728).
@@ -171,7 +171,7 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
   - Each agent path is under the Shop API's per-address limit.
   - It is also under a budget per store, agent and address: `API_RATE_LIMITER`, key `mcp:{store}:{agent}:{address}`, 1,200 a minute. The address is part of it because an anonymous agent's label comes from its User-Agent, which it can vary.
   - The OAuth paths (register, authorize, token) share that budget per store and address: key `oauth:{store}:{address}`.
-  - One address registers at most 30 new clients an hour at a store, and a store takes at most 1,000; past either, `/oauth/register` answers 429. The address is kept only as a hash with the store (`agent_client.registered_from`).
+  - One address registers at most 30 new clients an hour at a store, and a store takes at most 1,000; past either, `/oauth/register` answers 429. The address is kept as a hash with the store (`agent_client.registered_from`), which can be guessed back, so it is emptied once the hour has passed: at the store's next registration, or by the daily cron.
   - New carts keep `CART_RATE_LIMITER` per store and address.
 
 ---
