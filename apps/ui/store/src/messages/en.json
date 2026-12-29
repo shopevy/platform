@@ -5501,6 +5501,7 @@
     "history": {
       "withDetail": "{action} · {detail}",
       "by": "{what} · {name}",
+      "byAgent": "{what} · AI agent “{name}”",
       "withTransaction": "{line} · {id}",
       "actions": {
         "order.placed": "Order placed",
