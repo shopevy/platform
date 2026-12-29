@@ -34,6 +34,7 @@ const words: Record<string, string> = {
   INVALID_APP_PAYMENT: 'That app payment request isn’t valid.',
   INVALID_CURSOR: 'That page cursor isn’t valid.',
   AGENTS_OFF: 'This shop doesn’t take orders from AI agents. Open the shop’s own website to buy.',
+  INVALID_INPUT: 'Check the items, how many of each, the reason and the note, then ask again.',
   NOT_SHIPPED: 'Only items that have been sent can be returned.',
   RETURNS_CLOSED: 'This order can no longer be returned. Contact the shop.',
 }
@@ -351,7 +352,6 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
       args: { orderId: t.arg.id({ required: true }), lines: t.arg({ type: [ReturnLineInput], required: true }), reason: t.arg.string({ required: true }), note: t.arg.string() },
       extensions: { access: { ...access, audit: returnRequestedAudit } },
       resolve: async (_, args, ctx) => {
-        if (args.reason.length > 40 || args.lines.length > 50) throw new GraphQLError(words['NOT_READY'] ?? '', { extensions: { code: 'NOT_READY' } })
         const input = { orderId: String(args.orderId), lines: args.lines.map((l) => ({ lineId: String(l.lineId), quantity: l.quantity })), reason: args.reason, note: args.note ?? null }
         return answered(ctx, 'requestReturn', await (await checkoutOf(ctx)).requestReturn(input, { agent: ctx.agent ?? null })).number
       },

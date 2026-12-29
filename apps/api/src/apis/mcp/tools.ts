@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { returnReasons } from '#engine/modules/orders/index'
 import { fromMajor, minorDigits, toMajor, toMinorString, type Money as Amount } from '#core/money'
 
 // The store's MCP tools (docs/api/AGENTS.md §3, §4): each runs Shop API operations as the caller would, so prices, stock,
@@ -369,7 +370,7 @@ export const tools: readonly Tool[] = [
       order_id: id,
       cart_token: token.optional(),
       lines: z.array(z.object({ line_id: id, quantity: z.number().int().min(1).max(99) })).min(1).max(20),
-      reason: z.enum(['doesnt_fit', 'changed_mind', 'damaged', 'wrong_item', 'not_as_described']),
+      reason: z.enum(returnReasons),
       note: z.string().max(1000).optional(),
     }),
     run: async (input, call) => {

@@ -82,7 +82,7 @@ export const checkoutAudit = { placed: 'order.placed', retried: 'order.payment_r
 
 export const returnRequestedAudit = 'order.return_requested'
 
-export type CheckoutRefusal = 'NOT_SHIPPED' | 'RETURNS_CLOSED' | 'OFFER_CHANGED' | 'NOT_READY' | 'METHOD_UNAVAILABLE' | 'PHONE_REQUIRED' | 'PAYMENT_UNAVAILABLE' | 'ALREADY_PLACED' | 'ALREADY_PAID' | 'PAYMENT_MISMATCH' | 'PAYMENT_PENDING' | 'MODE_MISMATCH' | 'CART_CHANGED' | 'READ_ONLY' | 'OUT_OF_STOCK' | 'NOT_FOUND' | 'NOT_PENDING' | 'AGE_CONFIRMATION_REQUIRED'
+export type CheckoutRefusal = 'INVALID_INPUT' | 'NOT_SHIPPED' | 'RETURNS_CLOSED' | 'OFFER_CHANGED' | 'NOT_READY' | 'METHOD_UNAVAILABLE' | 'PHONE_REQUIRED' | 'PAYMENT_UNAVAILABLE' | 'ALREADY_PLACED' | 'ALREADY_PAID' | 'PAYMENT_MISMATCH' | 'PAYMENT_PENDING' | 'MODE_MISMATCH' | 'CART_CHANGED' | 'READ_ONLY' | 'OUT_OF_STOCK' | 'NOT_FOUND' | 'NOT_PENDING' | 'AGE_CONFIRMATION_REQUIRED'
 export type CheckoutResult<T> = { ok: true; value: T } | { ok: false; reason: CheckoutRefusal; problems?: CheckoutProblem[] }
 
 class Refused extends Error {
@@ -491,6 +491,10 @@ export const createCheckout = (deps: CheckoutDeps) => {
     if (mine.state !== 'placed' || mine.payment_state !== 'pending') return { ok: false, reason: 'NOT_PENDING' }
     if (mine.payment_method && isCardProvider(mine.payment_method)) {
       try {
+        // Read back first, as a retry does: Razorpay and PhonePe have nothing to close that would say it was paid.
+        const settled = await settleOrder(settleDeps, storeId, mine.id)
+        if (settled === 'paid' || settled === 'already') return { ok: false, reason: 'ALREADY_PAID' }
+        if (settled === 'mismatch') return { ok: false, reason: 'PAYMENT_MISMATCH' }
         const closed = await closeLatestAttempt(settleDeps, storeId, mine.id)
         if (closed === 'paid') return { ok: false, reason: 'ALREADY_PAID' }
         if (closed === 'open') return { ok: false, reason: 'PAYMENT_PENDING' }
@@ -519,7 +523,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
     const ids = input.lines.map((l) => l.lineId.toLowerCase())
     const note = input.note?.trim() || null
     if (input.lines.length === 0 || input.lines.length > 50 || !ids.every(isUuid) || new Set(ids).size !== ids.length || input.lines.some((l) => !Number.isInteger(l.quantity) || l.quantity < 1)
-      || !(returnReasons as readonly string[]).includes(input.reason) || (note?.length ?? 0) > 1000) return { ok: false, reason: 'NOT_READY' }
+      || !(returnReasons as readonly string[]).includes(input.reason) || (note?.length ?? 0) > 1000) return { ok: false, reason: 'INVALID_INPUT' }
     const mine = await order(input.orderId)
     if (!mine) return { ok: false, reason: 'NOT_FOUND' }
     return withSystemScope(sql, async (tx): Promise<CheckoutResult<{ number: string }>> => {

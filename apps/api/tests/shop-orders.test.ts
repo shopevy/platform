@@ -451,6 +451,25 @@ describe('what an agent asks of the Shop API (docs/api/AGENTS.md §3, §5)', () 
     const ask = (quantity: number) => shop(`mutation { requestReturn(orderId: "${order}", lines: [{ lineId: "${line?.id ?? ''}", quantity: ${quantity} }], reason: "doesnt_fit") }`, orderToken)
     expect((await ask(99)).code).toBe('NOT_SHIPPED')
     expect((await ask(1)).data?.['requestReturn']).toBe('RJP-1001-1')
+    expect((await db.sql`select actor_kind, api from activity_log where action = 'order.return_requested' and target_id = ${order}`)[0]).toEqual({ actor_kind: 'anonymous', api: 'shop' })
+    // One of the two is already asked back, so two more are not there to return.
+    expect((await ask(2)).code).toBe('NOT_SHIPPED')
+    // The order is its own shopper's only, and the lines are this order's only.
+    const with_ = (lineId: string, token: string | null, extra = 'reason: "doesnt_fit"', quantity = 1) => shop(`mutation { requestReturn(orderId: "${order}", lines: [{ lineId: "${lineId}", quantity: ${quantity} }], ${extra}) }`, token)
+    expect((await with_(line?.id ?? '', null)).code).toBe('NOT_FOUND')
+    expect((await with_(line?.id ?? '', await readyCart(1))).code).toBe('NOT_FOUND')
+    const [foreign] = await db.sql<{ id: string }[]>`select id from order_line where store_id = ${stores.india} and order_id <> ${order} limit 1`
+    expect((await with_(foreign?.id ?? '', orderToken)).code).toBe('NOT_FOUND')
+    expect((await with_(crypto.randomUUID(), orderToken)).code).toBe('NOT_FOUND')
+    // Bad arguments are said to be that, not an unfinished cart.
+    expect((await with_(line?.id ?? '', orderToken, 'reason: "bored"')).code).toBe('INVALID_INPUT')
+    expect((await with_(line?.id ?? '', orderToken, 'reason: "doesnt_fit"', 0)).code).toBe('INVALID_INPUT')
+    expect((await with_(line?.id ?? '', orderToken, `reason: "doesnt_fit", note: "${'x'.repeat(1001)}"`)).code).toBe('INVALID_INPUT')
+    // A store that takes no returns takes none here.
+    await db.sql`update store set returns_accepted = false, return_window_days = null where id = ${stores.india}`
+    expect((await ask(1)).code).toBe('RETURNS_CLOSED')
+    await db.sql`update store set returns_accepted = true, return_window_days = 14 where id = ${stores.india}`
+    expect(await db.sql`select 1 from "return" where order_id = ${order}`).toHaveLength(1)
     expect((await db.sql`select state, reason from "return" where order_id = ${order}`)[0]).toEqual({ state: 'requested', reason: 'doesnt_fit' })
     await db.sql`update fulfilment set shipped_at = now() - interval '30 days', delivered_at = null where order_id = ${order}`
     expect((await ask(1)).code).toBe('RETURNS_CLOSED')

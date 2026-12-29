@@ -61,11 +61,11 @@ export const lockLinesToRefund = (tx: ScopedSql, orderId: string): Promise<LineT
     for update of l
   `
 
-/** Whether anything has left: shipped to the shopper, or handed to the store by a supplier. */
 /** When a return's window starts (docs/api/AGENTS.md §5): its last parcel's delivery, else its shipping; null before any ships. */
 export const selectReturnWindowStart = async (tx: ScopedSql, orderId: string): Promise<Date | null> =>
   (await tx<{ at: Date | null }[]>`select max(coalesce(delivered_at, shipped_at)) as at from fulfilment where order_id = ${orderId}`)[0]?.at ?? null
 
+/** Whether anything has left: shipped to the shopper, or handed to the store by a supplier. */
 export const anythingShipped = async (tx: ScopedSql, orderId: string): Promise<boolean> => (await tx`select 1 from fulfilment where order_id = ${orderId} limit 1`).length > 0
 
 export interface CapturedPaymentRow {
