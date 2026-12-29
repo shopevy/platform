@@ -800,11 +800,11 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
 - **Stock reservation**: at placement for every order, a card order released after 30 minutes unpaid (#2163); cash on delivery and bank transfer at placement too (a transfer
   unpaid after 3 days is cancelled; decided 2026-10-05)
   (§5.4 Cart and checkout).
-- **Regions**: **India and the US**.
+- **Regions**: **India, the US and the UAE** (the UAE since 2026-12-29, #2165: Stripe and bank transfer).
 - **Payment providers**: Stripe, PayPal (US); Razorpay, Cashfree, PhonePe, cash on delivery
-  (India); bank transfer (both). **US sales tax**: Stripe Tax, on the merchant's own Stripe account
+  (India); Stripe (UAE, #2165); bank transfer (all three). **US sales tax**: Stripe Tax, on the merchant's own Stripe account
   through Connect (decided 2026-10-05 on #284).
-- **Couriers**: Shiprocket (India); USPS, UPS and FedEx through one aggregator, **EasyPost**
+- **Couriers**: none in the UAE yet (#2165: a flat rate, collection and the store's own tracking numbers); Shiprocket (India); USPS, UPS and FedEx through one aggregator, **EasyPost**
   (decided 2026-10-05 on #337).
 - **Email**: Amazon SES for shopper and portal email, abandoned-cart reminders included.
 - **WhatsApp reminders** ship with email in India (decided 2026-10-05 on #337), through the partner's own account on Meta's Cloud API (#1504; MSG91 until then).
@@ -862,7 +862,8 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
 
 **Commerce scope for the first release**
 - ~~Which regions at launch? Which payment providers and couriers?~~ ~~US sales tax?~~ **Decided
-  2026-10-04 on #184** (§8): India and the US, the providers and couriers listed there, Stripe Tax.
+  2026-10-04 on #184** (§8): India and the US, the providers and couriers listed there, Stripe Tax;
+  the UAE added on 2026-12-29 (#2165).
 - ~~Vendor payouts: does Shopevy or the merchant pay vendors (Stripe Connect, Razorpay
   Route), or is it outside the platform?~~ **Settled 2026-10-02**: outside, from a per-store
   supplier ledger (§5.4 Payments); in-platform payouts later.

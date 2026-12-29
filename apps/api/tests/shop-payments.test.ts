@@ -184,6 +184,26 @@ const actions = async (orderId: string) => (await db.sql<{ action: string; actor
 const updates = (orderId: string) => db.sql<{ event: string }[]>`select payload ->> 'event' as event from outbox where kind = 'order.notify' and payload ->> 'orderId' = ${orderId}`
 
 describe('Connect Stripe', () => {
+  it('lets a store in the UAE connect Stripe and take a transfer, and one in a country we don’t serve neither (#2165)', async () => {
+    const inCountry = (country: string) => db.sql`update store set country = ${country} where id = ${stores.other}`
+    const offered = async () => ((await merchant('{ gateways { provider } }', 'other')).data?.['gateways'] as { provider: string }[]).map((g) => g.provider)
+    const transfer = () => merchant('mutation { connectGateway(provider: "bank_transfer", bankDetails: "IBAN AE00") }', 'other')
+    try {
+      await inCountry('GB')
+      expect(await offered()).toEqual([])
+      expect((await merchant('mutation { connectStripe }', 'other')).code).toBe('METHOD_UNAVAILABLE')
+      expect((await transfer()).code).toBe('METHOD_UNAVAILABLE')
+      await inCountry('AE')
+      expect(await offered()).toEqual(['stripe', 'bank_transfer'])
+      expect(String((await merchant('mutation { connectStripe }', 'other')).data?.['connectStripe'])).toMatch(/^https:\/\/connect\.stripe\.com\//)
+      expect((await transfer()).data?.['connectGateway']).toBe(true)
+    } finally {
+      await inCountry('US')
+      await db.sql`delete from payment_provider_account where store_id = ${stores.other}`
+      await db.sql`delete from payment_connect where store_id = ${stores.other}`
+    }
+  })
+
   it('lists the US gateways, and lets only the Owner start; Stripe returns to the hooks host and the starter finishes', async () => {
     expect(((await merchant('{ gateways { provider kind live connectable } }', 'owner')).data?.['gateways'] as unknown[])).toEqual([
       { provider: 'stripe', kind: 'gateway', live: false, connectable: true },
@@ -364,6 +384,22 @@ describe('Paying by card', () => {
     expect(await updates(id)).toEqual([])
     // A test order on the preview makes no customer (#312).
     expect(await db.sql`select 1 from customer where email = 'preview@example.com'`).toHaveLength(0)
+  })
+
+  it('takes an order by Stripe in a UAE store, and offers it no way to pay it can’t use there (#2165)', async () => {
+    await db.sql`update store set country = 'AE' where id = ${stores.us}`
+    try {
+      expect((await shop('{ paymentOptions { provider mode } }')).data?.['paymentOptions']).toEqual([{ provider: 'stripe', mode: 'live' }])
+      const token = await readyCart(1)
+      expect((await shop('mutation { placeOrder(provider: "paypal") { orderId } }', token)).code).toBe('METHOD_UNAVAILABLE')
+      const { placed, code } = await placeStripe(token)
+      expect(code).toBeUndefined()
+      const id = placed?.orderId ?? ''
+      outcomes.set(placed?.payment?.providerRef ?? '', { state: 'captured', amount: { amount: await totalOf(id), currency: 'USD' } })
+      expect(await settleOrder(settleDeps(), stores.us, id)).toBe('paid')
+    } finally {
+      await db.sql`update store set country = 'US' where id = ${stores.us}`
+    }
   })
 
   it('places an order through an edit to something else, and refuses one whose own price changed', async () => {
