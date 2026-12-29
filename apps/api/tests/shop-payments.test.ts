@@ -842,7 +842,9 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     await db.sql`update "order" set payment_state = 'paid', paid_at = now(), payment_due_by = null where id = ${id}`
     const line = ((await tool('get_order_status', { order_id: id, cart_token: token }))?.structuredContent?.['lines'] as { id: string }[])[0]?.id ?? ''
     const ask = (args: Record<string, unknown> = {}) => tool('request_return', { order_id: id, cart_token: token, lines: [{ line_id: line, quantity: 1 }], reason: 'damaged', ...args })
-    expect((await ask())?.structuredContent?.['error']).toBe('NOT_SHIPPED')
+    const accepts = (value: boolean | null) => db.sql`update store set returns_accepted = ${value} where id = ${stores.us}`
+    await accepts(true)
+    expect((await ask().finally(() => accepts(null)))?.structuredContent?.['error']).toBe('NOT_SHIPPED')
     await db.sql`
       insert into fulfilment (order_part_id, order_id, store_id, kind, warehouse_id, courier_name, tracking_number, tracking_url, shipped_at, created_by)
       select p.id, p.order_id, p.store_id, 'manual', w.id, 'UPS', 'X1', 'https://track.example/X1', now(), ${people.owner}
@@ -853,8 +855,8 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     // A store that hasn't said it takes returns takes none; one that sets no number of days has no limit.
     expect((await ask())?.structuredContent?.['error']).toBe('RETURNS_CLOSED')
     await db.sql`update fulfilment set shipped_at = now() - interval '400 days' where order_id = ${id}`
-    await db.sql`update store set returns_accepted = true where id = ${stores.us}`
-    const asked = await ask().finally(() => db.sql`update store set returns_accepted = null where id = ${stores.us}`)
+    await accepts(true)
+    const asked = await ask().finally(() => accepts(null))
     expect(asked?.isError).toBe(false)
     expect((await db.sql`select number, state, reason from "return" where order_id = ${id}`)[0]).toEqual({ number: asked?.structuredContent?.['return_number'], state: 'requested', reason: 'damaged' })
     expect((await db.sql`select actor_kind, actor_label, api from activity_log where action = 'order.return_requested' and target_id = ${id}`)[0]).toEqual({ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' })
