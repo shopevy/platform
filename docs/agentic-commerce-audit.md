@@ -395,7 +395,7 @@ The user picked the full plan and settled the open questions (decisions in [api/
 - Products past 1,000 still get no prerendered page, sitemap entry or feed item (A8, A10, A11).
 - The payment link's return page needs the guest's cart token (api/AGENTS.md §4).
 - The OAuth page is English only.
-- The prices-before-lock race is narrowed by the catalogue-version check, which has no test (it needs a concurrent edit).
+- A catalogue change between pricing and placing is priced again, and refuses only when the cart itself costs or holds something else (tested both ways).
 - Two tests are missing: one for the sitemap's product `lastmod`, and one for the authorize page's full sign-in.
 - Operator steps:
   - add the apex `<SHOP_DOMAIN>/mcp` route and a proxied DNS record;

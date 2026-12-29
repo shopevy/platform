@@ -174,6 +174,16 @@ const shippingLabel = (cart: CartView): string | null => {
   return chosen?.id === 'courier' && chosen.service ? chosen.service : null
 }
 
+/** The catalogue moved between pricing the cart and writing the order. */
+class CatalogueMoved extends Error {}
+
+/** What the shopper was asked to pay and for what: the same text twice means a catalogue change left this cart alone. */
+const pricesOf = (cart: CartView): string =>
+  JSON.stringify(
+    [cart.lines.map((l) => [l.lineId, l.versionId, l.quantity, l.unitPrice, l.lineTotal, l.problem]), cart.discounts.map((d) => [d.offerId, d.amount]), cart.shippingOption, cart.shipping?.amount, cart.tax, cart.total, cart.amountDue, cart.problems],
+    (_, value: unknown) => (typeof value === 'bigint' ? value.toString() : value),
+  )
+
 export const createCheckout = (deps: CheckoutDeps) => {
   const { sql, context, now, activity, facts, mode } = deps
   const { storeId } = context
@@ -279,7 +289,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
 
   /** "Pay" (FIRST-RELEASE §19): a card payment is started before placing, so no order exists that couldn't be paid. */
   const place = async (provider: string, app?: AppPaymentInput, ageConfirmed = false, options: PlaceOptions = {}): Promise<CheckoutResult<PlacedOrder>> => {
-    const pricedAt = await withSystemScope(sql, (tx) => selectCatalogVersion(tx, storeId))
+    const catalogueNow = () => withSystemScope(sql, (tx) => selectCatalogVersion(tx, storeId))
+    let pricedAt = await catalogueNow()
     const { cart, also: payableHere } = await createCartService({ ...deps, allowNewCart: async () => false }).cartAnd(payable)
     if (!cart) return { ok: false, reason: 'NOT_FOUND' }
     // Sold out since the shopper reached payment: said as such, however the race fell (before the lock or under it).
@@ -306,14 +317,13 @@ export const createCheckout = (deps: CheckoutDeps) => {
       card = begun.value
     }
     const manualAccountId = card ? null : (payableHere.accounts.find((a) => a.provider === option.provider)?.id ?? null)
-    try {
-      return await withSystemScope(sql, async (tx) => {
+    const write = (at: string | null) =>
+      withSystemScope(sql, async (tx) => {
         const locked = await lockCart(tx, storeId, cart.id)
         if (!locked) throw new Refused('ALREADY_PLACED')
         // Changed in another tab since it was priced: the shopper sees the new cart before paying for it.
         if (locked.revision !== cart.revision) throw new Refused('CART_CHANGED')
-        // A price or product changed by the merchant since it was priced: the same, so the order is never written at an old price.
-        if ((await selectCatalogVersion(tx, storeId)) !== pricedAt) throw new Refused('CART_CHANGED')
+        if ((await selectCatalogVersion(tx, storeId)) !== at) throw new CatalogueMoved()
         const holds = (covered || isManual(option.provider)) && mode === 'live'
         // Under the card's lock: two orders spending one card can't both take what only one can (the race test).
         if (gift) {
@@ -385,6 +395,18 @@ export const createCheckout = (deps: CheckoutDeps) => {
         }
         return { ok: true as const, value: { orderId: cart.id, number, total: cart.total, provider: option.provider, instructions: option.instructions, payment: card?.started ?? null, payBy } }
       })
+    try {
+      for (let moves = 0; ; moves += 1) {
+        try {
+          return await write(pricedAt)
+        } catch (error) {
+          if (!(error instanceof CatalogueMoved)) throw error
+          // Never written at an old price, and never refused for an edit to something else: priced again, and only a different answer refuses.
+          pricedAt = await catalogueNow()
+          const again = moves < 3 ? await createCartService({ ...deps, allowNewCart: async () => false }).cart() : null
+          if (!again || pricesOf(again) !== pricesOf(cart)) throw new Refused('CART_CHANGED')
+        }
+      }
     } catch (error) {
       if (error instanceof Refused) return { ok: false, reason: error.reason, ...(error.problems ? { problems: error.problems } : {}) }
       throw error

@@ -48,6 +48,8 @@ let refused = false
 let paidBeforeCancel: PaymentOutcome | null = null
 const cancelled: string[] = []
 let stillProcessing = false
+// What happens elsewhere while the payment is being started, after the cart was priced and before the order is written.
+let whileStarting: (() => Promise<unknown>) | null = null
 const linked: (PaymentRequest & { title: string; expiresAt: Date })[] = []
 const stripe: PaymentGateway = {
   available: () => true,
@@ -60,6 +62,7 @@ const stripe: PaymentGateway = {
   start: async (account, request) => {
     started.push(request)
     const ref = `pi_test${started.length}`
+    await whileStarting?.()
     outcomes.set(ref, { state: 'pending' })
     return { providerRef: ref, publicKey: account.mode === 'test' ? 'pk_test_platform' : 'pk_live_platform', accountId: account.externalAccountId, clientSecret: `${ref}_secret_x`, sessionId: null, redirectUrl: null, ...(request.app?.shopperId ? { customerId: 'cus_app', ephemeralKeySecret: 'ek_test_x' } : {}) }
   },
@@ -357,6 +360,28 @@ describe('Paying by card', () => {
     expect(await updates(id)).toEqual([])
     // A test order on the preview makes no customer (#312).
     expect(await db.sql`select 1 from customer where email = 'preview@example.com'`).toHaveLength(0)
+  })
+
+  it('places an order through an edit to something else, and refuses one whose own price changed', async () => {
+    const version = async () => (await db.sql<{ v: string }[]>`select catalog_version::text as v from storefront where store_id = ${stores.us}`)[0]?.v
+    try {
+      const before = await version()
+      whileStarting = () => db.sql`insert into product (store_id, name, slug, visibility) values (${stores.us}, 'Plate', 'plate', 'visible')`
+      const through = await placeStripe(await readyCart(1))
+      expect(await version()).not.toBe(before)
+      expect(through.code).toBeUndefined()
+      expect(await totalOf(through.placed?.orderId ?? '')).toBe(started.at(-1)?.amount.amount)
+
+      const token = await readyCart(1)
+      whileStarting = () => db.sql`update version_price set amount = 2100 where version_id = ${mug}`
+      expect((await placeStripe(token)).code).toBe('CART_CHANGED')
+      // Nothing was placed: the cart is still there, at the new price.
+      expect((await shop('{ cart { lines { unitPrice { amount } } } }', token)).data?.['cart']).toEqual({ lines: [{ unitPrice: { amount: '2100' } }] })
+    } finally {
+      whileStarting = null
+      await db.sql`update version_price set amount = 2000 where version_id = ${mug}`
+      await db.sql`update product set deleted_at = now() where store_id = ${stores.us} and slug = 'plate'`
+    }
   })
 
   it('holds stock that sold out meanwhile, since the money is taken, and says so for the merchant', async () => {
