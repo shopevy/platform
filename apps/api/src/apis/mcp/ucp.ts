@@ -2,10 +2,7 @@ import { z } from 'zod'
 import type { Shopper } from '#auth/shopCaller'
 import { agentProviders, type ShopCall, type Tool, type ToolResult } from './tools'
 
-// The Universal Commerce Protocol on a store (docs/api/AGENTS.md §9; ucp.dev, version 2026-08-25): its business profile
-// at /.well-known/ucp, and the checkout capability's MCP binding at /ucp/mcp. A UCP checkout is a guest cart: its id is the
-// cart token. Payment is never completed here: complete_checkout places the order and answers `requires_escalation` with
-// the provider's page as `continue_url`, where the buyer pays.
+// UCP on a store: its profile and its checkout tools (docs/api/AGENTS.md §9).
 
 export const ucpVersion = '2026-08-25'
 const spec = (path: string) => `https://ucp.dev/${ucpVersion}/${path}`

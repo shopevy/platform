@@ -2,10 +2,7 @@ import { z } from 'zod'
 import { agentTokenMs, createAgentAuth, type AgentAuthDeps } from '#auth/agentAuth'
 import { resolveShopperSession } from '#auth/shopperAuth'
 
-// OAuth 2.1 for agents acting for a store's signed-in customer (docs/api/AGENTS.md §3; MCP's authorization spec): the
-// store's own host is both the authorization server and the resource. Public clients register themselves; codes are
-// bound to their PKCE challenge; the customer proves their email or number with the storefront's own sign-in code. This is
-// what each address answers; the rules are auth/agentAuth.ts's.
+// The addresses of the store's OAuth 2.1 server for agents (docs/api/AGENTS.md §3); the rules are in auth/agentAuth.ts.
 
 export const accountResourcePath = '/mcp/account'
 export const oauthPaths = { register: '/oauth/register', authorize: '/oauth/authorize', token: '/oauth/token', revoke: '/oauth/revoke' } as const
