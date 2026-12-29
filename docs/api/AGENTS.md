@@ -86,6 +86,7 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 - **Authorize:** `/oauth/authorize` is a page on the store's host.
   - The customer gives an email or mobile number and receives the storefront's own sign-in code (Shop API `requestSignInCode` and `verifySignInCode`, with their limits and log).
   - The page states what is allowed: orders read for 30 days, never paying.
+  - Registration is open, so the app's name is its own claim: the page says "an app calling itself …" and shows the host its code will be sent to.
   - It returns a one-time code bound to the S256 PKCE challenge, valid for 10 minutes.
   - The page is never framed. Its form may post only to the store's host, plus, on the code step, the client's registered redirect origin, because browsers apply `form-action` to the redirect that ends the post. It is English only, with its own plain colours, until the API carries the store's messages and look: an exception to the UI rules for this one server-rendered page (on the card for a translated page).
 - **Token:** `/oauth/token` exchanges the code once for a 30-day bearer token.

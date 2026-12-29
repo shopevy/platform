@@ -774,7 +774,12 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     const elsewhere = await authorize({ ...params, redirect_uri: 'https://evil.example/cb', step: 'start' })
     expect(elsewhere.status).toBe(400)
     expect(elsewhere.headers.get('location')).toBeNull()
-    expect((await authorize({ ...params, step: 'start' })).status).toBe(200)
+    // The name is the app's own claim, so the page says so and shows where the code will go.
+    const start = await authorize({ ...params, step: 'start' })
+    expect(start.status).toBe(200)
+    const shown = await start.text()
+    expect(shown).toContain('An app calling itself “Claude”')
+    expect(shown).toContain('<strong>agent.example</strong>')
 
     const to = 'oauth-buyer@example.com'
     expect((await authorize({ ...params, step: 'send', to })).status).toBe(200)
@@ -840,6 +845,41 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     await withSystemScope(db.sql, (tx) => deleteExpiredAgentAuth(tx, new Date()))
     const left = (await db.sql<{ id: string }[]>`select id from agent_client where id in (${idle?.id ?? ''}, ${used?.id ?? ''})`).map((r) => r.id)
     expect(left).toEqual([used?.id])
+  })
+})
+
+describe('Settings › AI agents on the Store API (docs/api/AGENTS.md §2)', () => {
+  const save = (who: 'owner' | 'staff' | 'other', crossStoreListing: boolean, accepted = 'true') =>
+    merchant(`mutation { saveAgentSettings(input: { agentAccess: true, crossStoreListing: ${crossStoreListing}, returns: { accepted: ${accepted}, windowDays: 30, shippingPaidBy: "customer", refundMethod: "original_payment" } }) { crossStoreListing returns { accepted windowDays } } }`, who)
+  const row = async (storeId: string) => (await db.sql<{ cross_store_listing: boolean; returns_accepted: boolean | null; return_window_days: number | null }[]>`select cross_store_listing, returns_accepted, return_window_days from store where id = ${storeId}`)[0]
+  const reset = () => db.sql`update store set cross_store_listing = false, returns_accepted = null, return_window_days = null, return_shipping_paid_by = null, refund_method = null where id in (${stores.us}, ${stores.other})`
+
+  it('lets the Owner save, logged, and refuses Staff, who may read but not write', async () => {
+    try {
+      expect((await merchant('{ agentSettings { agentAccess crossStoreListing mcpUrl } }', 'staff')).data?.['agentSettings']).toMatchObject({ agentAccess: true, crossStoreListing: false })
+      expect((await save('staff', false)).code).toBe('FORBIDDEN')
+      expect(await row(stores.us)).toEqual({ cross_store_listing: false, returns_accepted: null, return_window_days: null })
+      expect((await save('owner', true)).data?.['saveAgentSettings']).toEqual({ crossStoreListing: true, returns: { accepted: true, windowDays: 30 } })
+      expect(await row(stores.us)).toEqual({ cross_store_listing: true, returns_accepted: true, return_window_days: 30 })
+      expect((await db.sql`select 1 from activity_log where action = 'store.agents_saved' and store_id = ${stores.us}`).length).toBe(1)
+    } finally {
+      await reset()
+    }
+  })
+
+  it('writes only the caller’s own store, and refuses cross-store listing where the partner turned it off', async () => {
+    try {
+      expect((await save('other', true)).data?.['saveAgentSettings']).toMatchObject({ crossStoreListing: true })
+      expect(await row(stores.other)).toEqual({ cross_store_listing: true, returns_accepted: true, return_window_days: 30 })
+      expect(await row(stores.us)).toEqual({ cross_store_listing: false, returns_accepted: null, return_window_days: null })
+      await db.sql`update partner set cross_store_allowed = false where id = ${t.partnerA}`
+      expect((await save('owner', true)).code).toBe('CROSS_STORE_OFF')
+      expect(await row(stores.us)).toEqual({ cross_store_listing: false, returns_accepted: null, return_window_days: null })
+      expect((await save('owner', false)).data?.['saveAgentSettings']).toMatchObject({ crossStoreListing: false })
+    } finally {
+      await db.sql`update partner set cross_store_allowed = true where id = ${t.partnerA}`
+      await reset()
+    }
   })
 })
 

@@ -116,13 +116,15 @@ export const handleAuthorize = async (request: Request, url: URL, deps: OAuthDep
   // An unknown client or address is never redirected to: the page says so instead (OAuth 2.1 §4.1.2.1).
   if (!client || !client.redirect_uris.includes(p.redirect_uri)) return page('Can’t sign in', '<h1>This app isn’t registered here</h1><p>Go back to your assistant and connect again.</p>', 400)
   const store = escape(deps.storeName)
-  const who = escape(client.client_name)
+  // The name is the client's own claim (open registration, §3): the page says so and shows where the code will go.
+  const who = `an app calling itself “${escape(client.client_name)}”`
+  const dest = `<p>It will send you back to <strong>${escape(new URL(p.redirect_uri).host)}</strong>. Continue only if you started this from that app.</p>`
   const step = typeof form['step'] === 'string' ? form['step'] : 'start'
   const to = typeof form['to'] === 'string' ? form['to'].trim().slice(0, 254) : ''
   const redirectTo = new URL(p.redirect_uri).origin
 
   if (request.method === 'GET' || step === 'start') {
-    return page(`Sign in to ${deps.storeName}`, `<h1>Sign in to ${store}</h1><p>${who} wants to see your orders at ${store}. We’ll send you a code to confirm it’s you.</p>
+    return page(`Sign in to ${deps.storeName}`, `<h1>Sign in to ${store}</h1><p>${who[0]?.toUpperCase() ?? ''}${who.slice(1)} wants to see your orders at ${store}. We’ll send you a code to confirm it’s you.</p>${dest}
 <form method="post">${hidden(p)}<input type="hidden" name="step" value="send"><label for="to">Email, or mobile number with country code</label><input id="to" name="to" autocomplete="username" required maxlength="254"><button type="submit">Send code</button></form>`)
   }
   if (step === 'send') {
@@ -130,7 +132,7 @@ export const handleAuthorize = async (request: Request, url: URL, deps: OAuthDep
     const failed = sent.code ? '<p class="err" role="alert">We couldn’t send a code there. Check it and try again.</p>' : ''
     return page(`Enter your code`, `<h1>Enter the code we sent</h1>${failed}<p>Sent to ${escape(to)}.</p>
 <form method="post">${hidden(p)}<input type="hidden" name="step" value="verify"><input type="hidden" name="to" value="${escape(to)}"><label for="code">Code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="10">
-<p>By continuing you allow ${who} to see your orders at ${store} for 30 days. It can never pay for you.</p><button type="submit">Allow</button></form>`, 200, redirectTo)
+${dest}<p>By continuing you allow ${who} to see your orders at ${store} for 30 days. It can never pay for you.</p><button type="submit">Allow</button></form>`, 200, redirectTo)
   }
   const code = typeof form['code'] === 'string' ? form['code'].trim().slice(0, 10) : ''
   const verified = await deps.signIn('mutation V($c: ShopSignInChannel!, $to: String!, $code: String!) { verifySignInCode(channel: $c, to: $to, code: $code) { sessionToken } }', { c: channelOf(to), to, code })
