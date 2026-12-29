@@ -13,13 +13,9 @@ const manualProviders = ['cod', 'bank_transfer'] as const
 export type ManualProvider = (typeof manualProviders)[number]
 export const isManual = (p: string): p is ManualProvider => manualProviders.some((m) => m === p)
 
-/** Who may take payment where (FIRST-RELEASE §1): India's and the US's providers, and Stripe in the UAE (decided 2026-12-29). */
-const byCountry: Readonly<Record<string, readonly PaymentProvider[]>> = {
-  IN: ['razorpay', 'cashfree', 'phonepe', 'cod', 'bank_transfer'],
-  US: ['stripe', 'paypal', 'bank_transfer'],
-  AE: ['stripe', 'bank_transfer'],
-}
-export const providersFor = (country: string | null): readonly PaymentProvider[] => (country === null ? [] : (byCountry[country] ?? []))
+/** Who may take payment where (FIRST-RELEASE §1): India's and the US's providers; no other region at launch. */
+export const providersFor = (country: string | null): readonly PaymentProvider[] =>
+  country === 'IN' ? ['razorpay', 'cashfree', 'phonepe', 'cod', 'bank_transfer'] : country === 'US' ? ['stripe', 'paypal', 'bank_transfer'] : []
 
 /** Ways to pay that work only in India: offered only in a market including India, or with none (decided on #1933). */
 const indiaOnly: readonly PaymentProvider[] = ['phonepe', 'cod']

@@ -21,7 +21,7 @@ Last updated: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, c
 | **Every order holds its stock when placed; an unpaid card order is cancelled after 30 minutes**, and its payment link expires a minute later | An agent's order can't oversell, and abandoned links don't hold stock for long. This replaces "reserved at payment" (PLATFORM-PROMPT §5.4) |
 | **Agents are identified by their OAuth client's name, or else by User-Agent** (Claude, ChatGPT, Gemini, Perplexity, Other agent). The name is a label only: it never grants access | It is used for order tagging, the activity log and the per-store budget (§7). It needs no Cloudflare configuration |
 | **OAuth only for the customer's own data** (`/mcp/account`). Search, guest carts, checkout links and guest orders work without sign-in on `/mcp` | Anonymous access for shopping; sign-in only where personal data is shown (D6) |
-| **UAE stores take Stripe and bank transfer**; no other new country | C7, decided 2026-12-29 |
+| **UAE stores take Stripe and bank transfer**; no other new country | C7, decided 2026-12-29; built on its own card, #2165 |
 | **Cross-store comparison is opt-in per store** and can be blocked per partner. It is served read-only on the shop domain's own address | It doesn't list a merchant's products beside competitors' without asking (G2) |
 
 ---

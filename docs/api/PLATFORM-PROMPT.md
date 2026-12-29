@@ -799,7 +799,7 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
 - **Stock reservation**: at placement for every order, a card order released after 30 minutes unpaid (decided 2026-12-29); cash on delivery and bank transfer at placement too (a transfer
   unpaid after 3 days is cancelled; decided 2026-10-05)
   (§5.4 Cart and checkout).
-- **Regions**: **India and the US**; a UAE store takes Stripe and bank transfer (decided 2026-12-29, api/AGENTS.md §1).
+- **Regions**: **India and the US**.
 - **Payment providers**: Stripe, PayPal (US); Razorpay, Cashfree, PhonePe, cash on delivery
   (India); bank transfer (both). **US sales tax**: Stripe Tax, on the merchant's own Stripe account
   through Connect (decided 2026-10-05 on #284).

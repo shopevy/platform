@@ -379,7 +379,7 @@ The user picked the full plan and settled the open questions (decisions in [api/
 | A9, A10 | JSON-LD brand, SKU, GTIN, AggregateOffer; sitemap `lastmod` for products | `storefront-core` (minor changeset), `apps/sandbox/src/publish/pages.ts` |
 | A11, E3 | `/feeds/google.xml`, `/feeds/products.json` | `apis/shop/feeds.ts` |
 | B4, G4 | `deliveryQuote` without a cart | `engine/modules/cart/index.ts` |
-| B7, D8, C7 | Payment links for Stripe, Razorpay, Cashfree, PhonePe and PayPal; UAE gets Stripe | `integrations/*`, `engine/modules/checkout` |
+| B7, D8, C7 | Payment links for Stripe, Razorpay, Cashfree, PhonePe and PayPal; UAE's Stripe moved to #2165 | `integrations/*`, `engine/modules/checkout` |
 | B8 | `cancelMyOrder` (unpaid only), `requestReturn` (within the window) — a proposal still awaiting approval on #285 | `engine/modules/checkout/index.ts` |
 | B9 | Depth, alias and size limits on the public Shop API | `apis/graphql/limits.ts` |
 | C1, C4 | Every live order holds stock as placed; a card order unpaid after 30 minutes is cancelled; placing re-checks the catalogue version | `engine/modules/checkout/*`, PLATFORM-PROMPT §5.4 |
