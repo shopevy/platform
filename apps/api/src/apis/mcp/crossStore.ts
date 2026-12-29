@@ -6,9 +6,7 @@ import { limitCrossStoreRead, selectCrossStoreOffers, type CrossStoreAfter, type
 import { withSystemScope } from '#db/scoped/index'
 import { answerRpc, type RpcTool } from './rpc'
 
-// The cross-store MCP server on the shop domain's own address (docs/api/AGENTS.md §6): read-only, over stores that opted
-// in. It finds and compares; each offer names its store's own MCP server, where the cart, delivery quote and payment link
-// are made. No customer data and no cart cross stores.
+// The cross-store MCP server (docs/api/AGENTS.md §6).
 
 const gtin = z.string().regex(/^[0-9]{8,14}$/)
 
