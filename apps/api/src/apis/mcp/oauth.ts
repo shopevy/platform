@@ -2,6 +2,7 @@ import type postgres from 'postgres'
 import type { ActivityLog, RequestFacts } from '#auth/activity'
 import { z } from 'zod'
 import { hashSessionId, newSessionId } from '#auth/session'
+import { agentLabelFrom } from '#core/agents'
 import { resolveShopperSession } from '#auth/shopperAuth'
 import { countAgentClientsSince, insertAgentClient, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, selectAgentToken, takeAgentGrant } from '#db/scoped/agentAuth'
 import { withSystemScope } from '#db/scoped/index'
@@ -200,7 +201,7 @@ export const handleRevoke = async (request: Request, deps: OAuthDeps): Promise<R
       result: 'success',
       actorKind: 'agent',
       actorId: null,
-      actorLabel: ended.client_name.slice(0, 60),
+      actorLabel: agentLabelFrom(ended.client_name),
       partnerId: deps.partnerId,
       storeId: deps.storeId,
       customerId: ended.customer_id,
@@ -220,5 +221,5 @@ export const resolveAgentBearer = async (sql: postgres.Sql, storeId: string, req
   const token = /^Bearer ([0-9a-f]{64})$/.exec(header)?.[1]
   if (!token) return null
   const row = await withSystemScope(sql, async (tx) => selectAgentToken(tx, storeId, await hashSessionId(token), now))
-  return row ? { customerId: row.customer_id, agent: row.client_name } : null
+  return row ? { customerId: row.customer_id, agent: agentLabelFrom(row.client_name) } : null
 }

@@ -858,6 +858,15 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     for (const token of [gone, kept]) await withSystemScope(db.sql, async (tx) => insertAgentToken(tx, { tokenHash: await hashSessionId(token), clientId: client.id, storeId: stores.us, customerId: customer?.id ?? '', expiresAt: new Date(Date.now() + 60_000) }))
     const works = async (token: string) => (await mcp('tools/list', {}, { path: '/mcp/account', bearer: token })).status === 200
 
+    // The longest name a client can register under still fits the order it places.
+    const wordy = await withSystemScope(db.sql, (tx) => insertAgentClient(tx, stores.us, 'N'.repeat(100), ['https://agent.example/cb']))
+    const wordyToken = '8'.repeat(64)
+    await withSystemScope(db.sql, async (tx) => insertAgentToken(tx, { tokenHash: await hashSessionId(wordyToken), clientId: wordy.id, storeId: stores.us, customerId: customer?.id ?? '', expiresAt: new Date(Date.now() + 60_000) }))
+    const cartToken = await readyCart(1)
+    const placed = (await mcp('tools/call', { name: 'create_checkout', arguments: { cart_token: cartToken } }, { bearer: wordyToken })).body?.result
+    expect(placed?.isError).toBe(false)
+    expect((await db.sql`select agent from "order" where id = ${String(placed?.structuredContent?.['order_id'])}`)[0]).toEqual({ agent: 'N'.repeat(60) })
+
     expect(await revoke({})).toBe(400)
     // Another client can't end it, another store never finds it, and an unknown token is answered the same.
     expect(await revoke({ token: gone, client_id: another.id })).toBe(200)

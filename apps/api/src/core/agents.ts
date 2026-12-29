@@ -12,3 +12,6 @@ const known: readonly [RegExp, AgentLabel][] = [
 ]
 
 export const agentLabelOf = (userAgent: string | null): AgentLabel => known.find(([pattern]) => pattern.test(userAgent ?? ''))?.[1] ?? 'Other agent'
+
+/** A registered client's own name as an order and the log keep it: 60 characters at most (migration 0461's check). */
+export const agentLabelFrom = (clientName: string): string => [...clientName].slice(0, 60).join('')
