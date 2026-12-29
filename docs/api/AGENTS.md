@@ -18,7 +18,7 @@ Last updated: 2026-12-29 (#2166: cancelling and returns approved, §5). Before: 
 | **Agent access is on for every store by default**, and the merchant can turn it off in Settings › AI agents | Every store is reachable on day one. Turning it off needs no migration or backfill (`store.agent_access default true`) |
 | **Tools run Shop API operations**; nothing in the MCP layer prices, reserves stock or writes on its own | One engine for pricing, offers, tax, stock and isolation (B10). An agent can never get a price the storefront wouldn't give |
 | **`create_checkout` places the order and returns a hosted payment link**: Stripe Checkout, Razorpay Payment Links, Cashfree Payment Links, PhonePe's page or PayPal's approval page | The customer approves on the provider's page (D8). Cash on delivery, bank transfer and Fastrr are never offered to agents, so an agent can't commit a customer to pay without the customer seeing the payment |
-| **Every order holds its stock when placed; an unpaid card order is cancelled after 30 minutes**, and its payment link expires a minute later | Decided 2026-12-29, built on its own card, #2163. Until it merges, a card order keeps dev's rule (stock at payment, cancelled unpaid after a day), and one placed for a link waits 23 hours, since Stripe keeps a page open for 24 at most (§4) |
+| **Every order holds its stock when placed; an unpaid card order is cancelled after 30 minutes**, and its payment link expires a minute later | Decided 2026-12-29, built on #2163. The link expires with the order, so nobody pays for stock already let go (§4) |
 | **Agents are identified by their OAuth client's name, or else by User-Agent** (Claude, ChatGPT, Gemini, Perplexity, Other agent). The name is a label only: it never grants access | It is used for order tagging, the activity log and the per-store budget (§7). It needs no Cloudflare configuration |
 | **OAuth only for the customer's own data** (`/mcp/account`). Search, guest carts, checkout links and guest orders work without sign-in on `/mcp` | Anonymous access for shopping; sign-in only where personal data is shown (D6) |
 | **UAE stores take Stripe and bank transfer**; no other new country | C7, decided 2026-12-29; built on its own card, #2165 |
@@ -119,7 +119,7 @@ The public Shop API refuses documents deeper than 12, with more than 30 aliases 
 
 `PaymentGateway.link` (`apps/api/src/core/payments.ts`) makes a page on the provider's site that closes at `expiresAt`.
 
-- **Expiry:** checkout sets it one minute past the order's due time, so the unpaid sweep closes the page at the provider (`cancel`) before letting the order go. An order placed for a link is due in 23 hours at most, so `pay_by` is never later than the page: Stripe closes a Checkout Session within 24.
+- **Expiry:** checkout sets it one minute past the order's due time, so the unpaid sweep closes the page at the provider (`cancel`) before letting the order go. An order placed for a link is due 30 minutes after placing, as any card order is, so `pay_by` is never later than the page. Stripe takes no shorter time than 30 minutes for a Checkout Session.
 - **Read-back, cancel and refund:** `outcome`, `cancel` and `refund` take the link's reference as they take a payment's.
 
 | Provider | Link | Reference |

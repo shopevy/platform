@@ -229,7 +229,7 @@ export const cancelOrder = async (tx: ScopedSql, storeId: string, orderId: strin
   await releaseUses(tx, storeId, orderId)
 }
 
-/** Orders unpaid past their time (a transfer's 3 days, a card's day), oldest first, a batch at a time; each is locked when let go. */
+/** Orders unpaid past their time (a transfer's 3 days, a card's 30 minutes), oldest first, a batch at a time; each is locked when let go. */
 export const selectUnpaidOrders = (tx: ScopedSql, now: Date, limit: number): Promise<{ id: string; store_id: string; partner_id: string; number: string; payment_method: string | null }[]> =>
   tx<{ id: string; store_id: string; partner_id: string; number: string; payment_method: string | null }[]>`
     select o.id, o.store_id, s.partner_id, o.number, o.payment_method from "order" o join store s on s.id = o.store_id

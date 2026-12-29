@@ -16,6 +16,9 @@ const looks: Record<DomainStatus, { tone: StatusTone; icon: StatusIconName }> = 
   broken: { tone: 'danger', icon: 'cross' },
 }
 
+/** The domain to suggest: only dev requires `-dev`, and every dev portal host has it, a partner's own too (SAAS §8). */
+export const exampleDomain = (portalHost: string): string => fill(words.placeholder, { suffix: /^[^.]+-dev\./i.test(portalHost) ? '-dev' : '' })
+
 export const domainPill = (status: DomainStatus) => ({ ...looks[status], label: words.status[status] })
 
 const reachable = (d: StorefrontDomain) => d.status === 'live' || d.status === 'expiring'

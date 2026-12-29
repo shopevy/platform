@@ -124,8 +124,8 @@ code** (storefront ARCHITECTURE §1, §3, §4.2, §6; DESIGN §2–§3; SAAS §9
 
 Decided on the way, from the prototype and the docs it follows (each recorded where it lives):
 the Store API is **GraphQL**, like the Platform and Admin APIs (§19); **stock is reserved when an
-order is paid** — "reserved" is sold and not yet shipped (PLATFORM-PROMPT §5.4) — and checkout
-re-checks availability at payment; cash-on-delivery and bank-transfer orders reserve when placed,
+order is placed** — "reserved" is sold and not yet shipped (PLATFORM-PROMPT §5.4) — and a card order
+unpaid after 30 minutes is cancelled and lets it go (decided 2026-12-29, #2163); cash-on-delivery and bank-transfer orders reserve when placed too,
 released on cancellation or after 3 days unpaid for a transfer (decided 2026-10-05); a Manager may change stock but not warehouses, and never
 presses "Publish now" (the prototype gives Managers neither Settings nor a working Storefront).
 
@@ -1440,9 +1440,9 @@ live way to pay, `LAST_METHOD`) are the Owner's (`payments.configure`); `markOrd
 `stripe=cancelled` / `stripe=failed`) and `finishStripeConnect(key)` (the person who started, within 10 minutes) are the
 Owner's; a support session can't. On the Shop API a card provider's `placeOrder` starts the payment first and answers
 `payment` (`providerRef`, `publicKey`, `accountId`, `clientSecret`, `sessionId`, `redirectUrl`, as the provider needs), the
-order placed unpaid with no stock held; `confirmPayment(orderId)` reads it back on the shopper's return and answers the order;
+order placed unpaid with its stock held (decided 2026-12-29, #2163); `confirmPayment(orderId)` reads it back on the shopper's return and answers the order;
 `payOrder(orderId)` starts a new attempt after a decline, cancelling the one it replaces at the provider (`ALREADY_PAID` once paid, `PAYMENT_MISMATCH` while a wrong amount waits for the merchant, `PAYMENT_PENDING` while the earlier one is still going through, `MODE_MISMATCH` from the other storefront's mode). The sweep cancels a card order only once its provider has closed the attempt. Paid, from the webhook, the return or
-the sweep, the order holds its stock; a card order unpaid for a day is cancelled (`unpaid`). Preview storefronts pay in
+the sweep, the order keeps the stock it held when placed; a card order unpaid for 30 minutes is cancelled (`unpaid`) and its stock goes back. Preview storefronts pay in
 test mode and never hold stock. A US address on a store with Stripe connected is taxed by Stripe Tax, delivery included;
 the store's own rates leave delivery untaxed (decided on #309). A Stripe account takes payment for one store only
 (`ACCOUNT_IN_USE`).
@@ -1562,7 +1562,7 @@ badges, readiness per market), `search`; cart (`cart`, `addToCart`, `updateLine`
 `applyCode`, `setAddress`, `shippingOptions`, `setShipping`, `paymentOptions` per region:
 Stripe, PayPal, Razorpay, Cashfree, PhonePe, cash on delivery, bank transfer), `checkout`
 (prices, Stripe Tax or the store's rates, offers and totals computed by the engine, stock
-checked at payment), `order` and `orderHistory`; shopper `signUp`, `signIn` by email or mobile
+checked and held at placement), `order` and `orderHistory`; shopper `signUp`, `signIn` by email or mobile
 code (ACCESS §2.1), `account`, `addresses`; **gift card balance and redemption** (built on #323: `giftCardBalance`, `applyGiftCard`, CATALOG-DESIGN T14); digital
 downloads after payment; services sold with no booking (§1); marketing consent at
 checkout; the abandoned-cart return link (`cart/r/{token}`) and single-use codes; and
@@ -1635,13 +1635,13 @@ and bearer tokens included); the rows name the cases easiest to miss.
 | SAPI 1 | Store API GraphQL skeleton on the portal host: schema file, `TenantContext` from session and acting store, resolver scope declarations, `READ_ONLY` and `PLAN_LIMIT`, cursor paging, the structural test | #184 |
 | SAPI 2 | Brand by hostname, sign-up and provisioning (SAAS §5 workflow, steps 1–3), sign-in, 2-factor and enrolment, reset, invitations, My profile, sessions; `signIn`, `verifySecondFactor`, `useBackupCode`, `verifySignupEmail`, `verifySignupPhone`, `requestPasswordReset`, `resetPassword` and `acceptInvitation` rate-limited per host, IP and account or address (no flooding an address with reset emails, ACCESS §2); one refusal for a reset or invitation token that is unknown, expired or already used; `signIn`, `requestPasswordReset` and sign-up never reveal whether an account exists (same answer and timing, ACCESS §2); the shell queries (`me`, `myStores`, `navBadges`, `storeState`, `switchStore`), badges counting only what the caller may see | SAPI 1 |
 | SAPI 3 | Money, catalogue, versions, assets (R2 signed uploads), collections, facets, menus, size charts, sections, legal, badges, readiness per market | SAPI 1 |
-| SAPI 4 | Inventory: warehouses, stock per version and warehouse, the movement ledger with #183's reasons, reserved at payment, and at placement for cash on delivery and bank transfer (decided 2026-10-05), which the orders cards write | SAPI 3 |
+| SAPI 4 | Inventory: warehouses, stock per version and warehouse, the movement ledger with #183's reasons, reserved at placement for every order, a card order for 30 minutes until paid (decided 2026-12-29; before: at payment, and at placement for cash on delivery and bank transfer, 2026-10-05), which the orders cards write | SAPI 3 |
 | SAPI 5 | Suppliers: tiers, shipping modes, supplier teams, approval, `SellerScope` and the isolation matrix, including a supplier's masked `me` and `storeState` and seller-scoped `orderCounts` (§19); `mySupplierTeam` and the team mutations (Supplier admin only, never another supplier's team) | SAPI 4 |
 | SAPI 6 | Markets, currencies, languages, translations, per-market prices and web addresses (one domain per store, #337) | SAPI 3 |
 | SAPI 7 | Tax: classes, rates (India), Stripe Tax (US; on the merchant's own account through Connect, decided 2026-10-05; a PayPal-only US store enters its own state rates, decided 2026-10-05 on #337), invoices settings | SAPI 3 |
 | SAPI 8 | Shop API catalogue and search, edge caching and purge; its isolation test: the tenant comes from the host or public key only, and the cache key carries store, language and currency, so store X's catalogue is never served on store Y's host | SAPI 3, SAPI 6 |
 | SAPI 9 | Cart and checkout, shopper accounts (Customer accounts setting); delivery priced by SAPI 23; the isolation matrix (caller kind × store × shopper, the guest order token included): a shopper reads only their own `order`, `orderHistory`, `account` and `addresses`, and a token opens one order of one store; `applyCode` and mobile sign-in codes rate-limited per host and IP, with one refusal for a wrong and a missing code; a guest's cart token opens only that cart in that store, with one refusal for an unknown or expired token | SAPI 7, SAPI 8, SAPI 23 |
-| SAPI 10 | Payments: Stripe, PayPal, Razorpay, Cashfree, PhonePe, cash on delivery, bank transfer; webhooks idempotent; stock reserved and re-checked at payment; cash on delivery, bank transfer, the unpaid-transfer release and "Mark as paid" **pending §21** (proposed in PLATFORM-PROMPT §5.4) | SAPI 9, SAPI 4 |
+| SAPI 10 | Payments: Stripe, PayPal, Razorpay, Cashfree, PhonePe, cash on delivery, bank transfer; webhooks idempotent; stock reserved at placement, a card order released after 30 minutes unpaid; cash on delivery, bank transfer, the unpaid-transfer release and "Mark as paid" **pending §21** (proposed in PLATFORM-PROMPT §5.4) | SAPI 9, SAPI 4 |
 | SAPI 11 | Orders: state machine, supplier parts, fulfilment, returns, refunds with override and the supplier ledger, cancellations; `exportOrders`, masked for suppliers as §13 says; isolation: store A can't read, ship, refund or mark paid store B's order, and a supplier reads, ships and refunds only its own lines; `mySales` (`sales.read`): supplier A never sees supplier B's lines, no order total, customer fields by shipping mode; a Stock only or Products-and-stock supplier is refused `exportOrders` (`exports.orders` needs `orders.read`) | SAPI 10, SAPI 5 |
 | SAPI 12 | Shipping after payment: labels, pickups and tracking sync, through SAPI 23's courier adapters | SAPI 11, SAPI 23 |
 | SAPI 13 | Customers: groups, tags, notes, consent, `exportCustomers` (never to a supplier); shopper emails through SES (order, shipping, password) and order updates by SMS (#337); isolation: `customers`, `customer`, `customerGroups` and `exportCustomers` are store-scoped (no cross-store rows or counts) and refused to every supplier | SAPI 11 |

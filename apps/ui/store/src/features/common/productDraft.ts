@@ -35,6 +35,8 @@ export interface DraftVersion {
   /** A cost kept in another currency, sent back as it came unless a cost is typed (#389). */
   otherCost: { amount: string; currency: string } | null
   sku: string
+  /** CatEditor has no field for it: sent back as it came, so a save keeps a barcode set by import or the mobile app. */
+  barcode: string | null
   visible: boolean
   /** "We don't make this": left out of the save, and back with "Add back" (CatEditor). */
   removed: boolean
@@ -147,6 +149,7 @@ const blankVersion = (choices: string[], from?: DraftVersion): DraftVersion => (
   cost: from?.cost ?? '',
   otherCost: from?.otherCost ?? null,
   sku: '',
+  barcode: null,
   visible: true,
   removed: false,
   otherPrices: [],
@@ -253,6 +256,7 @@ export const draftOf = (product: EditorProduct, currency: string, { units = 'met
       cost: v.cost && v.cost.currency === currency ? textOf(v.cost.amount, currency) : '',
       otherCost: v.cost && v.cost.currency !== currency ? v.cost : null,
       sku: v.sku ?? '',
+      barcode: v.barcode,
       visible: v.visible,
       removed: false,
       otherPrices: v.prices.filter((p) => p.currency !== currency),
@@ -356,7 +360,7 @@ export const combinationsOf = (options: readonly DraftOption[]): string[][] =>
 
 /** The versions the options now make: kept where they match, new ones priced like the first, the rest dropped. */
 export const syncVersions = (draft: Draft): DraftVersion[] => {
-  if (draft.options.length === 0) return [draft.versions.find((v) => v.choices.length === 0) ?? { ...blankVersion([], draft.versions[0]), id: draft.versions[0]?.id ?? null }]
+  if (draft.options.length === 0) return [draft.versions.find((v) => v.choices.length === 0) ?? { ...blankVersion([], draft.versions[0]), id: draft.versions[0]?.id ?? null, barcode: draft.versions[0]?.barcode ?? null }]
   const existing = new Map(draft.versions.map((v) => [keyOf(v.choices), v]))
   const template = draft.versions.find((v) => !v.removed)
   return combinationsOf(draft.options).map((choices) => {
@@ -381,13 +385,13 @@ export const withAmounts = (draft: Draft, amounts: readonly number[], currency: 
     const amount = sorted[0]
     const from = amount === undefined ? live[0] : (kept(amount) ?? live[0])
     const price = amount === undefined ? '' : moneyText({ amount, currency })
-    return { ...draft, options: [], versions: [{ ...blankVersion([], from), id: from?.id ?? null, sku: from?.sku ?? '', price, compareAt: '', otherPrices: [] }] }
+    return { ...draft, options: [], versions: [{ ...blankVersion([], from), id: from?.id ?? null, sku: from?.sku ?? '', barcode: from?.barcode ?? null, price, compareAt: '', otherPrices: [] }] }
   }
   const option = draft.options.length === 1 ? draft.options[0] : undefined
   const values = sorted.map((amount) => ({ id: option?.values.find((v) => v.name === label(amount))?.id ?? null, name: label(amount) }))
   const versions = sorted.map((amount) => {
     const from = kept(amount)
-    return { ...blankVersion([label(amount)], from), id: from?.id ?? null, sku: from?.sku ?? '', price: moneyText({ amount, currency }), compareAt: '', otherPrices: [] }
+    return { ...blankVersion([label(amount)], from), id: from?.id ?? null, sku: from?.sku ?? '', barcode: from?.barcode ?? null, price: moneyText({ amount, currency }), compareAt: '', otherPrices: [] }
   })
   return { ...draft, options: [{ id: option?.id ?? null, name: option?.name || optionName, values }], versions }
 }
@@ -455,6 +459,7 @@ export const inputOf = (draft: Draft, currency: string, side: 'merchant' | 'supp
       ...(v.id ? { id: v.id } : {}),
       choices: v.choices,
       sku: v.sku.trim() || null,
+      barcode: v.barcode,
       visible: v.visible,
       prices: [
         { currency, amount: price, ...(compareAt ? { compareAtAmount: compareAt } : {}) },

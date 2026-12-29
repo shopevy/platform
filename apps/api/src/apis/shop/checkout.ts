@@ -125,6 +125,8 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
       mode: t.string({ nullable: true, resolve: (p) => p.mode ?? null }),
       providerOrderId: t.exposeString('providerOrderId', { nullable: true }),
       token: t.exposeString('token', { nullable: true }),
+      // How long the shopper has before the order is let go unpaid; Razorpay's window is opened with it (THIRD-PARTY-ACCESS §3.1).
+      payWithinSeconds: t.int({ nullable: true, resolve: (p) => p.payWithinSeconds ?? null }),
     }),
   })
   // What the shop app sends to pay with a provider's own sheet; web calls leave it out and nothing changes.

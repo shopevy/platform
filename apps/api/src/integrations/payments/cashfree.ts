@@ -24,6 +24,7 @@ const phoneFor = (phone: string) => (/^\+91[6-9]\d{9}$/.test(phone) ? phone.slic
 
 const orderSchema = z.object({ order_id: z.string(), payment_session_id: z.string().min(1) }).loose()
 const statusSchema = z.object({ order_status: z.string(), order_amount: z.union([z.number(), z.string()]), order_currency: z.string() }).loose()
+const closedStatuses: ReadonlySet<string> = new Set(['EXPIRED', 'TERMINATED'])
 const eventSchema = z.object({ data: z.object({ link_id: z.string().optional(), order: z.object({ order_id: z.string() }).loose().optional() }).loose() }).loose()
 
 // A Payment Link (docs/api/AGENTS.md §4): Cashfree's own page; our id for it is `dl_` and the attempt's id.
@@ -103,9 +104,19 @@ export const cashfree = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {
     return { providerRef: linkId, url: link.link_url }
   },
   cancel: async (account, providerRef) => {
-    if (!linkPattern.test(providerRef)) return
-    // Cashfree refuses to cancel a paid link, which the caller reads as paid.
-    await callProvider(fetchImpl, `${baseFor(account.mode)}/links/${providerRef}/cancel`, { method: 'POST', headers: headersOf(account) }, linkSchema)
+    if (linkPattern.test(providerRef)) {
+      // Cashfree refuses to cancel a paid link, which the caller reads as paid.
+      await callProvider(fetchImpl, `${baseFor(account.mode)}/links/${providerRef}/cancel`, { method: 'POST', headers: headersOf(account) }, linkSchema)
+      return
+    }
+    if (!/^df_[0-9a-f]{32}$/.test(providerRef)) return
+    const url = `${baseFor(account.mode)}/orders/${providerRef}`
+    let order = await callProvider(fetchImpl, url, { headers: headersOf(account) }, statusSchema)
+    if (order.order_status === 'ACTIVE') {
+      order = await callProvider(fetchImpl, url, { method: 'PATCH', headers: { ...headersOf(account), 'content-type': 'application/json' }, body: JSON.stringify({ order_status: 'TERMINATED' }) }, statusSchema)
+    }
+    // Cashfree may leave it open while a payment on it is under way, and says so only in the status it answers.
+    if (!closedStatuses.has(order.order_status)) throw new PaymentRefused('order not closed')
   },
   outcome: async (account, providerRef): Promise<PaymentOutcome> => {
     if (linkPattern.test(providerRef)) {
@@ -124,7 +135,7 @@ export const cashfree = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {
       const paymentId = await paidPaymentId(fetchImpl, account, providerRef)
       return paymentId ? { state: 'captured', amount, paymentId } : { state: 'captured', amount }
     }
-    return order.order_status === 'EXPIRED' || order.order_status === 'TERMINATED' ? { state: 'failed' } : { state: 'pending' }
+    return closedStatuses.has(order.order_status) ? { state: 'failed' } : { state: 'pending' }
   },
   // Our refund id is Cashfree's, so a second call with it is the same refund; the amount as its exact decimal.
   refund: async (account, linkOrOrder, request) => {

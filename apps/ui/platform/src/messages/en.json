@@ -2646,8 +2646,8 @@
         "other": "We found the records, but they don’t all match yet. Check them against the values on Domains."
       },
       "examples": {
-        "portal": "store.{zone}",
-        "email": "mail.{zone}",
+        "portal": "store{suffix}.{zone}",
+        "email": "mail{suffix}.{zone}",
         "zone": "yourcompany.com"
       },
       "stepDone": "Done"

@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { useId, type FormEvent } from 'react'
 import type { Address, DomainKind } from '../../api/domains'
 import { fill, messages, plural } from '../../messages'
-import { exampleFor, helpText } from './addDomainRules'
+import { helpText } from './addDomainRules'
 import { statusPill } from '../common/hostStatusLook'
 import { RecordTable } from './RecordTable'
 import './domains.css'
@@ -81,7 +81,7 @@ const Steps = ({ step }: { step: Step }) => (
 
 export interface AddressStepProps {
   addresses: readonly Address[]
-  zone: string | null
+  example: string
   kind: DomainKind
   typed: string
   error: string | null
@@ -92,11 +92,10 @@ export interface AddressStepProps {
 }
 
 // Step 1 (§9.2): what the address is for, the added ones marked, and the hostname.
-export const AddressStep = ({ addresses, zone, kind, typed, error, busy, onKind, onType, onContinue }: AddressStepProps) => {
+export const AddressStep = ({ addresses, example, kind, typed, error, busy, onKind, onType, onContinue }: AddressStepProps) => {
   const fieldId = useId()
   const errorId = useId()
   const helpId = useId()
-  const example = exampleFor(kind, zone)
   const submit = (event: FormEvent) => {
     event.preventDefault()
     onContinue()

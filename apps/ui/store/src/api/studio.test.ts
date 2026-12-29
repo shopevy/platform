@@ -14,6 +14,19 @@ describe('Edit text’s languages', () => {
   })
 })
 
+describe('Publish', () => {
+  it('waits 60 seconds for a store’s first sandbox start, and other calls keep the usual limit', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: { publishDesign: 'run-1', publishBefore: 'run-2', publishRun: null } })))
+    const { loadPublishRun, publishBefore, publishDesign } = await import('./studio')
+    expect(await publishDesign()).toBe('run-1')
+    expect(await publishBefore('m1')).toBe('run-2')
+    await loadPublishRun('run-1')
+    expect(timeout.mock.calls).toEqual([[60_000], [60_000], [15_000]])
+    timeout.mockRestore()
+  })
+})
+
 describe('a design run', () => {
   type Sent = { query: string; variables: Record<string, unknown> }
   const serve = (answer: (sent: Sent) => unknown) => {
