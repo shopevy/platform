@@ -54,7 +54,7 @@ export const handleAgentRequest = async (request: Request, url: URL, context: Sh
     const result = await graphql({ schema: shopSchema as GraphQLSchema, source, variableValues: variables, contextValue: { ...context } })
     return { data: (result.data as Record<string, unknown> | null | undefined) ?? null, code: (result.errors?.[0]?.extensions['code'] as string | undefined) ?? (result.errors ? 'FAILED' : null) }
   }
-  const oauth: OAuthDeps = { sql, storeId: shopper.context.storeId, storeName: shopper.storeName ?? url.hostname, origin, now: context.now, signIn }
+  const oauth: OAuthDeps = { sql, storeId: shopper.context.storeId, storeName: shopper.storeName ?? url.hostname, origin, address: context.facts.ip ?? 'none', now: context.now, signIn }
   if (url.pathname === ucpProfilePath) return ucpProfile(origin, shopper)
   // OAuth gets the agent budget too, per store and address, beside the Shop API's per-address limit (§7).
   if (oauthPathSet.has(url.pathname) && !(await deps.allowAgentCall(`oauth:${shopper.context.storeId}:${context.facts.ip ?? 'none'}`))) {

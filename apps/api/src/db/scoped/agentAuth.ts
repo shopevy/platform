@@ -9,17 +9,19 @@ export interface AgentClientRow {
   redirect_uris: string[]
 }
 
-export const insertAgentClient = async (tx: ScopedSql, storeId: string, name: string, redirectUris: readonly string[]): Promise<AgentClientRow> => {
+export const insertAgentClient = async (tx: ScopedSql, storeId: string, name: string, redirectUris: readonly string[], registeredFrom: string | null = null): Promise<AgentClientRow> => {
   const [row] = await tx<AgentClientRow[]>`
-    insert into agent_client (store_id, client_name, redirect_uris) values (${storeId}, ${name}, ${pgArray(redirectUris)}::text[]) returning id, client_name, redirect_uris
+    insert into agent_client (store_id, client_name, redirect_uris, registered_from) values (${storeId}, ${name}, ${pgArray(redirectUris)}::text[], ${registeredFrom}) returning id, client_name, redirect_uris
   `
   if (!row) throw new Error('agent client not written')
   return row
 }
 
-/** How many clients registered in this store since a time: registration is capped per store and hour. */
-export const countAgentClientsSince = async (tx: ScopedSql, storeId: string, since: Date): Promise<number> =>
-  (await tx<{ n: number }[]>`select count(*)::int as n from agent_client where store_id = ${storeId} and created_at > ${since}`)[0]?.n ?? 0
+/** How many clients registered in this store since a time, by anyone and from one address (its hash). */
+export const countAgentClientsSince = async (tx: ScopedSql, storeId: string, registeredFrom: string, since: Date): Promise<{ store: number; address: number }> =>
+  (await tx<{ store: number; address: number }[]>`
+    select count(*)::int as store, (count(*) filter (where registered_from = ${registeredFrom}))::int as address from agent_client where store_id = ${storeId} and created_at > ${since}
+  `)[0] ?? { store: 0, address: 0 }
 
 export const selectAgentClient = async (tx: ScopedSql, storeId: string, id: string): Promise<AgentClientRow | null> =>
   (await tx<AgentClientRow[]>`select id, client_name, redirect_uris from agent_client where id = ${id} and store_id = ${storeId}`)[0] ?? null

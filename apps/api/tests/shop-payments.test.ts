@@ -826,9 +826,17 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     )
     expect(authorize.headers.get('content-security-policy')).toContain("form-action 'self' https://agent.example;")
 
-    // A store takes at most 100 new clients an hour.
-    await db.sql`insert into agent_client (store_id, client_name, redirect_uris) select ${stores.us}, 'Flood', '{https://agent.example/cb}' from generate_series(1, 100)`
+    // One address runs out at 30 an hour, and leaves every other one able to register; the address itself is never kept.
+    const [mine] = await db.sql<{ registered_from: string }[]>`select registered_from from agent_client where id = ${clientId}`
+    expect(mine?.registered_from).toMatch(/^[0-9a-f]{64}$/)
+    const flood = (n: number, from: string | null) => db.sql`insert into agent_client (store_id, client_name, redirect_uris, registered_from) select ${stores.us}, 'Flood', '{https://agent.example/cb}', ${from} from generate_series(1, ${n}::int)`
     try {
+      await flood(29, mine?.registered_from ?? null)
+      expect((await register(true)).status).toBe(429)
+      context.facts = { ...context.facts, ip: '203.0.113.10' }
+      expect((await register(true)).status).toBe(201)
+      // The store's own limit holds however many addresses are used.
+      await flood(1000, null)
       expect((await register(true)).status).toBe(429)
     } finally {
       await db.sql`delete from agent_client where store_id = ${stores.us} and client_name = 'Flood'`

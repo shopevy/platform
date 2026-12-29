@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql'
-import { agentSettingsAudit, createAgentSettingsService, type AgentSettings } from '#engine/modules/agents/settings'
+import { agentSettingsAudit, createAgentSettingsService, type AgentSettings } from '#engine/modules/agents/index'
 import type { ReturnPolicy } from '#db/scoped/agentSettings'
 import { forbidden } from '../graphql/scope'
 import { actingCaller, type StoreContext } from './access'

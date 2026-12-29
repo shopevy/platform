@@ -16,8 +16,8 @@ export const authorizationServerPath = '/.well-known/oauth-authorization-server'
 
 const codeMs = 10 * 60_000
 const tokenMs = 30 * 86_400_000
-/** New clients a store takes in an hour; a real agent registers once (§7). */
-export const clientsPerHour = 100
+/** New clients an hour (§7): one caller can't use up the store's, and an assistant's servers register for many shoppers. */
+const clientsPerHour = { address: 30, store: 1000 }
 const scope = 'orders.read'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -60,6 +60,8 @@ export interface OAuthDeps {
   storeId: string
   storeName: string
   origin: string
+  /** The caller's address, kept only hashed. */
+  address: string
   now: () => Date
   /** Runs the storefront's sign-in code mutations as the Shop API would (its limits and log included). */
   signIn: (source: string, variables: Record<string, unknown>) => Promise<{ data: Record<string, unknown> | null; code: string | null }>
@@ -72,7 +74,11 @@ export const handleRegister = async (request: Request, deps: OAuthDeps): Promise
   if (!parsed.success) return oauthError(400, 'invalid_client_metadata', 'redirect_uris must be https addresses (or loopback http).')
   const name = parsed.data.client_name ?? 'AI agent'
   const since = new Date(deps.now().getTime() - 3_600_000)
-  const client = await withSystemScope(deps.sql, async (tx) => ((await countAgentClientsSince(tx, deps.storeId, since)) >= clientsPerHour ? null : insertAgentClient(tx, deps.storeId, name, parsed.data.redirect_uris)))
+  const from = await hashSessionId(`${deps.storeId}:${deps.address}`)
+  const client = await withSystemScope(deps.sql, async (tx) => {
+    const recent = await countAgentClientsSince(tx, deps.storeId, from, since)
+    return recent.address >= clientsPerHour.address || recent.store >= clientsPerHour.store ? null : insertAgentClient(tx, deps.storeId, name, parsed.data.redirect_uris, from)
+  })
   if (!client) return oauthError(429, 'slow_down', 'Too many apps registered at this shop in the last hour. Try again later.')
   return json(201, { client_id: client.id, client_name: client.client_name, redirect_uris: client.redirect_uris, token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'] })
 }
