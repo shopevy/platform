@@ -387,6 +387,44 @@ describe('Paying by card', () => {
     }
   })
 
+  it('closes the payment it started when the order or the retry fails to save, whatever went wrong', async () => {
+    const failing = async (run: () => Promise<unknown>) => {
+      whileStarting = () => db.sql`alter table payment add constraint test_unsaved check (false) not valid`
+      try {
+        await run()
+      } finally {
+        whileStarting = null
+        await db.sql`alter table payment drop constraint if exists test_unsaved`
+      }
+    }
+    const before = await reserved()
+    const token = await readyCart(1)
+    await failing(async () => expect((await placeStripe(token)).placed ?? null).toBeNull())
+    const lost = `pi_test${started.length}`
+    expect(cancelled).toContain(lost)
+    expect(await db.sql`select 1 from payment where provider_ref = ${lost}`).toHaveLength(0)
+    expect(await reserved()).toBe(before)
+
+    const id = (await placeStripe(token)).placed?.orderId ?? ''
+    await failing(async () => expect((await shop(`mutation { payOrder(orderId: "${id}") { providerRef } }`, token)).data?.['payOrder'] ?? null).toBeNull())
+    expect(cancelled).toContain(`pi_test${started.length}`)
+  })
+
+  it('gives a retry only the time its order has left, and at least a minute', async () => {
+    const token = await readyCart(1)
+    const id = (await placeStripe(token)).placed?.orderId ?? ''
+    const retry = async () => {
+      expect((await shop(`mutation { payOrder(orderId: "${id}") { providerRef } }`, token)).code).toBeUndefined()
+      return started.at(-1)?.payWithinSeconds ?? 0
+    }
+    await db.sql`update "order" set payment_due_by = now() + interval '10 minutes' where id = ${id}`
+    const left = await retry()
+    expect(left).toBeGreaterThan(540)
+    expect(left).toBeLessThanOrEqual(600)
+    await db.sql`update "order" set payment_due_by = now() - interval '1 minute' where id = ${id}`
+    expect(await retry()).toBe(60)
+  })
+
   it('holds stock on payment for an order placed before card orders held it, saying so when it had sold out', async () => {
     const { placed } = await placeStripe(await readyCart(1))
     const id = placed?.orderId ?? ''

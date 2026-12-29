@@ -377,8 +377,9 @@ export const createCheckout = (deps: CheckoutDeps) => {
         return { ok: true as const, value: { orderId: cart.id, number, total: cart.total, provider: option.provider, instructions: option.instructions, payment: card?.started ?? null } }
       })
     } catch (error) {
-      if (!(error instanceof Refused)) throw error
+      // Whatever stopped it, no order means nothing to pay, and no payment row for the sweep to find.
       await card?.abandon()
+      if (!(error instanceof Refused)) throw error
       return { ok: false, reason: error.reason, ...(error.problems ? { problems: error.problems } : {}) }
     }
   }
@@ -447,6 +448,9 @@ export const createCheckout = (deps: CheckoutDeps) => {
       await insertPayment(tx, { id: attemptId, orderId: mine.id, storeId, provider: method, accountId, kind: 'card', amount: amount.amount, currency: amount.currency, mode, providerRef: started.providerRef })
       await activity.record(tx, { ...placedEntry(mine.id, mine.number), action: checkoutAudit.retried })
       return { ok: true, value: started }
+    }).catch(async (error: unknown) => {
+      await abandon()
+      throw error
     })
     if (!result.ok) await abandon()
     return result
