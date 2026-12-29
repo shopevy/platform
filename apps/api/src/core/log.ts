@@ -22,7 +22,7 @@ export type TechnicalLogKey = (typeof technicalLogKeys)[number]
 export interface TechnicalEvent {
   event: string
   requestId?: string | null
-  api?: 'admin' | 'platform' | 'store' | 'shop' | 'delivery' | 'hooks' | 'studio' | 'system' | null
+  api?: 'admin' | 'platform' | 'store' | 'shop' | 'delivery' | 'hooks' | 'studio' | 'compare' | 'system' | null
   host?: string | null
   partnerId?: string | null
   storeId?: string | null

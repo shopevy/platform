@@ -1,5 +1,5 @@
 import type { GraphQLSchema } from 'graphql'
-import { createYoga } from 'graphql-yoga'
+import { createYoga, type Plugin } from 'graphql-yoga'
 import { queryLimitsRule, type QueryLimits } from './limits'
 
 /**
@@ -11,12 +11,16 @@ export const createServer = <Context extends Record<string, unknown>>(
   endpoint: string,
   limits?: QueryLimits,
 ) => {
-  const rule = limits ? queryLimitsRule(limits) : null
+  const plugins: Plugin[] = []
+  if (limits) {
+    const rule = queryLimitsRule(limits)
+    plugins.push({ onValidate: ({ addValidationRule }) => addValidationRule(rule) })
+  }
   return createYoga<Context>({
     schema,
     graphqlEndpoint: endpoint,
     graphiql: false,
     landingPage: false,
-    plugins: rule ? [{ onValidate: ({ addValidationRule }) => addValidationRule(rule) }] : [],
+    plugins,
   })
 }

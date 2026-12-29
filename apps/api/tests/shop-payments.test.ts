@@ -1069,6 +1069,8 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
       return { status: response.status, text: await response.text() }
     }
     const [extra] = await db.sql<{ id: string }[]>`insert into product (store_id, name, slug, visibility) values (${stores.us}, 'Feed plate', 'feed-plate', 'visible') returning id`
+    const [plate] = await db.sql<{ id: string }[]>`insert into product_version (store_id, product_id, sku, position, track_stock) values (${stores.us}, ${extra?.id ?? ''}, 'P1', 0, false) returning id`
+    await db.sql`insert into version_price (version_id, store_id, currency, amount) values (${plate?.id ?? ''}, ${stores.us}, 'USD', 1500)`
     try {
       const seen: string[] = []
       let next: string | null = `https://${live}/feeds/products.json`
@@ -1120,7 +1122,7 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
       }
       await hides(() => db.sql`update partner set cross_store_allowed = false where id = ${t.partnerA}`, () => db.sql`update partner set cross_store_allowed = true where id = ${t.partnerA}`)
       await hides(() => db.sql`update store set agent_access = false where id = ${stores.us}`, () => db.sql`update store set agent_access = true where id = ${stores.us}`)
-      await hides(() => db.sql`update store set status = 'suspended' where id = ${stores.us}`, () => db.sql`update store set status = 'active' where id = ${stores.us}`)
+      await hides(() => db.sql`update store set status = 'suspended', suspended_at = now(), suspended_reason = 'Test', suspended_previous_status = 'active' where id = ${stores.us}`, () => db.sql`update store set status = 'active', suspended_at = null, suspended_reason = null, suspended_previous_status = null where id = ${stores.us}`)
       await hides(() => db.sql`update product set visibility = 'hidden' where id = ${product}`, () => db.sql`update product set visibility = 'visible' where id = ${product}`)
       await hides(() => db.sql`update product set approval_status = 'pending' where id = ${product}`, () => db.sql`update product set approval_status = null where id = ${product}`)
       await hides(() => db.sql`update product set is_sample = true where id = ${product}`, () => db.sql`update product set is_sample = false where id = ${product}`)

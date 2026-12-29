@@ -318,13 +318,13 @@ export const createCheckout = (deps: CheckoutDeps) => {
       card = begun.value
     }
     const manualAccountId = card ? null : (payableHere.accounts.find((a) => a.provider === option.provider)?.id ?? null)
-    const write = (at: string | null) =>
+    const write = (pricedAt: string | null) =>
       withSystemScope(sql, async (tx) => {
         const locked = await lockCart(tx, storeId, cart.id)
         if (!locked) throw new Refused('ALREADY_PLACED')
         // Changed in another tab since it was priced: the shopper sees the new cart before paying for it.
         if (locked.revision !== cart.revision) throw new Refused('CART_CHANGED')
-        if ((await selectCatalogVersion(tx, storeId)) !== at) throw new CatalogueMoved()
+        if ((await selectCatalogVersion(tx, storeId)) !== pricedAt) throw new CatalogueMoved()
         const holds = (covered || isManual(option.provider)) && mode === 'live'
         // Under the card's lock: two orders spending one card can't both take what only one can (the race test).
         if (gift) {

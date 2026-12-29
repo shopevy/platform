@@ -2,7 +2,7 @@ import type postgres from 'postgres'
 import type { ActivityEntry, ActivityLog, RequestFacts } from './activity'
 import { hashSessionId, newSessionId } from './session'
 import { agentLabelFrom } from '#core/agents'
-import { countAgentClientsSince, forgetRegisteredFrom, insertAgentClient, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, selectAgentToken, takeAgentGrant, type AgentClientRow } from '#db/scoped/agentAuth'
+import { countAgentClientsSince, insertAgentClient, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, selectAgentToken, takeAgentGrant, type AgentClientRow } from '#db/scoped/agentAuth'
 import { withSystemScope } from '#db/scoped/index'
 
 // Agents signing in for a store's customer (docs/api/AGENTS.md §3): who may register, what a code is bound to, and what
