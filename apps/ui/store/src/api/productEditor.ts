@@ -175,6 +175,7 @@ export interface ProductInput {
     id?: string
     choices: string[]
     sku: string | null
+    barcode: string | null
     visible: boolean
     prices: { currency: string; amount: string; compareAtAmount?: string }[]
     cost?: { currency: string; amount: string }
