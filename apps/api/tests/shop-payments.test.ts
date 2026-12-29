@@ -16,8 +16,8 @@ import { handleStripeHook } from '#hooks/stripe'
 import { handleAgentRequest } from '#apis/mcp/server'
 import { crossStoreTools } from '#apis/mcp/crossStore'
 import { handleFeed } from '#apis/shop/feeds'
-import { deleteExpiredAgentAuth, insertAgentClient, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, takeAgentGrant } from '#db/scoped/agentAuth'
-import { resolveAgentBearer } from '#apis/mcp/oauth'
+import { deleteExpiredAgentAuth, insertAgentClient, forgetRegisteredFrom, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, takeAgentGrant } from '#db/scoped/agentAuth'
+import { resolveAgentBearer } from '#auth/agentAuth'
 import { handleStripeConnectCallback } from '#hooks/stripeConnect'
 import { signPayload, type StripeApi } from '#integrations/stripe/index'
 import { activityLog } from '#saas/activity/index'
@@ -929,11 +929,11 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect(mine?.registered_from).toMatch(/^[0-9a-f]{64}$/)
     // Where an earlier client came from is forgotten once its hour has passed.
     const [earlier] = await db.sql<{ id: string }[]>`insert into agent_client (store_id, client_name, redirect_uris, registered_from, created_at) values (${stores.us}, 'Flood', '{https://agent.example/cb}', ${mine?.registered_from ?? null}, now() - interval '61 minutes') returning id`
-    expect((await register(true)).status).toBe(201)
-    expect(await db.sql`select registered_from from agent_client where id = ${earlier?.id ?? ''}`).toEqual([{ registered_from: null }])
+    await withSystemScope(db.sql, (tx) => forgetRegisteredFrom(tx, new Date(Date.now() - 3_600_000)))
+    expect(await db.sql`select registered_from from agent_client where id in (${earlier?.id ?? ''}, ${clientId}) order by created_at`).toEqual([{ registered_from: null }, { registered_from: mine?.registered_from }])
     const flood = (n: number, from: string | null) => db.sql`insert into agent_client (store_id, client_name, redirect_uris, registered_from) select ${stores.us}, 'Flood', '{https://agent.example/cb}', ${from} from generate_series(1, ${n}::int)`
     try {
-      await flood(28, mine?.registered_from ?? null)
+      await flood(29, mine?.registered_from ?? null)
       expect((await register(true)).status).toBe(429)
       context.facts = { ...context.facts, ip: '203.0.113.10' }
       expect((await register(true)).status).toBe(201)
@@ -1081,6 +1081,8 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
     try {
       expect((await run()).map((o) => o.variant_id)).toEqual([mug])
       expect((await run())[0]?.store_mcp).toBe(`https://${live}/mcp`)
+      // Spaces are not a search: they would match every product.
+      expect(search?.input.safeParse({ query: '   ' }).success).toBe(false)
       // Each condition of the read on its own hides the store's offer (§6).
       const product = (await db.sql<{ product_id: string }[]>`select product_id from product_version where id = ${mug}`)[0]?.product_id ?? ''
       const hides = async (change: () => Promise<unknown>, undo: () => Promise<unknown>) => {

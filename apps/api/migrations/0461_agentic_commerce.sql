@@ -47,6 +47,7 @@ create table agent_client (
   created_at timestamptz not null default now()
 );
 create index agent_client_store_idx on agent_client (store_id, created_at);
+create index agent_client_registered_idx on agent_client (created_at) where registered_from is not null;
 
 create table agent_grant (
   code_hash text primary key check (code_hash ~ '^[0-9a-f]{64}$'),

@@ -78,7 +78,7 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 **`/mcp/account`** offers only the read tools above plus `list_my_orders`, since a token's scope is `orders.read`: a token never cancels, returns, changes a cart or checks out. It answers 401 without a bearer token. The 401 carries
 `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp/account"` (RFC 9728).
 
-**OAuth** (`apps/api/src/apis/mcp/oauth.ts`): OAuth 2.1 with the store's own host as both the authorization server and the resource.
+**OAuth** (its pages and answers in `apps/api/src/apis/mcp/oauth.ts`, its rules in `apps/api/src/auth/agentAuth.ts`): OAuth 2.1 with the store's own host as both the authorization server and the resource.
 
 - **Discovery:** `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`.
 - **Registration:** `/oauth/register` (RFC 7591, public clients). Redirect URIs must be https, or loopback http.
@@ -160,6 +160,8 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
 
 **What never crosses stores:** customer data and carts.
 
+**Cost:** a search reads the visible products of every opted-in store: row-level security keeps the text indexes from being used. It is stopped after 3 seconds, and the address's budget (§7) limits how often it runs. Before opted-in stores hold more than about 100,000 products between them, measure it on dev and give it an indexed read of its own.
+
 ---
 
 ## 7. Attribution, the activity log and limits
@@ -171,7 +173,7 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
   - Each agent path is under the Shop API's per-address limit.
   - It is also under a budget per store, agent and address: `API_RATE_LIMITER`, key `mcp:{store}:{agent}:{address}`, 1,200 a minute. The address is part of it because an anonymous agent's label comes from its User-Agent, which it can vary.
   - The OAuth paths (register, authorize, token) share that budget per store and address: key `oauth:{store}:{address}`.
-  - One address registers at most 30 new clients an hour at a store, and a store takes at most 1,000; past either, `/oauth/register` answers 429. The address is kept as a hash with the store (`agent_client.registered_from`), which can be guessed back, so it is emptied once the hour has passed: at the store's next registration, or by the daily cron.
+  - One address registers at most 30 new clients an hour at a store, and a store takes at most 1,000; past either, `/oauth/register` answers 429. The address is kept as a hash with the store (`agent_client.registered_from`), which can be guessed back, so the five-minute cron empties it once the hour has passed.
   - New carts keep `CART_RATE_LIMITER` per store and address.
 
 ---

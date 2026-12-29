@@ -156,7 +156,8 @@ import { fastrr } from '#integrations/checkout/fastrr'
 import { handleRazorpayBillingHook, razorpayBillingHookOf } from '#hooks/razorpayBilling'
 import { handleStripePlanHook, stripePlanHookOf } from '#hooks/stripePlanBilling'
 import { deleteExpiredCarts } from '#db/scoped/cart'
-import { deleteExpiredAgentAuth } from '#db/scoped/agentAuth'
+import { registrationMs } from '#auth/agentAuth'
+import { deleteExpiredAgentAuth, forgetRegisteredFrom } from '#db/scoped/agentAuth'
 import { storeEventKind } from '#db/scoped/storeEvents'
 import { deleteOldDeliveries } from '#db/scoped/webhooks'
 import { webhookDeliveryKind, webhookReleaseKind } from '#saas/webhooks/index'
@@ -1488,6 +1489,11 @@ const purgeCarts: CronJob = async (sql) => {
 }
 
 // Agents' sign-in codes past their 10 minutes and tokens a month past expiry (docs/api/AGENTS.md §3).
+const forgetAgentAddresses: CronJob = async (sql) => {
+  await withSystemScope(sql, (tx) => forgetRegisteredFrom(tx, new Date(Date.now() - registrationMs))).catch((error: unknown) => {
+    logEvent({ event: 'agent_addresses_failed', api: 'system', code: error instanceof Error ? error.name : 'unknown' })
+  })
+}
 const purgeAgentAuth: CronJob = async (sql) => {
   await withSystemScope(sql, (tx) => deleteExpiredAgentAuth(tx, new Date())).catch((error: unknown) => {
     logEvent({ event: 'agent_auth_purge_failed', api: 'system', code: error instanceof Error ? error.name : 'unknown' })
@@ -1538,7 +1544,7 @@ const pruneStorefrontHistory: CronJob = async (sql) => {
 /** wrangler.jsonc's `triggers.crons`, each with the jobs it runs (#477); the outbox relay goes last, since it throws. */
 export const cronGroups: Readonly<Record<string, readonly CronJob[]>> = {
   '* * * * *': [sweepDeliveries, expireSms, expireWhatsAppCodes, advanceCoreRollouts, relayOrHandOff, publishDuePosts],
-  '*/5 * * * *': [queueDomainChecks, queueTracking, failStuckExports, releaseUnpaid, applyScheduledMoves, endDueTrials, suspendOverdue, markAbandoned, queueReminders, queueWishlistReminders, autoPublish],
+  '*/5 * * * *': [queueDomainChecks, queueTracking, failStuckExports, releaseUnpaid, applyScheduledMoves, endDueTrials, suspendOverdue, markAbandoned, queueReminders, queueWishlistReminders, autoPublish, forgetAgentAddresses],
   '0 * * * *': [refreshRates, rankProducts, purgeExpiredExports, purgeShopperSignIns, purgeRiderCodes, purgeSignups, followPlanSubscriptions],
   '0 3 * * *': [purgeCarts, purgeAgentAuth, purgeWebhookLog, pruneStorefrontHistory, cleanStorefrontFiles, readStorefrontVitals, retireOldCoreImages, remindRenewals, endDomainGrace],
 }

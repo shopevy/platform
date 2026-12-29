@@ -1,25 +1,17 @@
-import type postgres from 'postgres'
-import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
 import { z } from 'zod'
-import { hashSessionId, newSessionId } from '#auth/session'
-import { agentLabelFrom } from '#core/agents'
+import { agentTokenMs, createAgentAuth, type AgentAuthDeps } from '#auth/agentAuth'
 import { resolveShopperSession } from '#auth/shopperAuth'
-import { countAgentClientsSince, forgetRegisteredFrom, insertAgentClient, insertAgentGrant, insertAgentToken, revokeAgentToken, selectAgentClient, selectAgentToken, takeAgentGrant } from '#db/scoped/agentAuth'
-import { withSystemScope } from '#db/scoped/index'
 
 // OAuth 2.1 for agents acting for a store's signed-in customer (docs/api/AGENTS.md §3; MCP's authorization spec): the
 // store's own host is both the authorization server and the resource. Public clients register themselves; codes are
-// bound to their PKCE challenge; the customer proves their email or number with the storefront's own sign-in code.
+// bound to their PKCE challenge; the customer proves their email or number with the storefront's own sign-in code. This is
+// what each address answers; the rules are auth/agentAuth.ts's.
 
 export const accountResourcePath = '/mcp/account'
 export const oauthPaths = { register: '/oauth/register', authorize: '/oauth/authorize', token: '/oauth/token', revoke: '/oauth/revoke' } as const
 export const protectedResourcePath = '/.well-known/oauth-protected-resource'
 export const authorizationServerPath = '/.well-known/oauth-authorization-server'
 
-const codeMs = 10 * 60_000
-const tokenMs = 30 * 86_400_000
-/** New clients an hour (§7): one caller can't use up the store's, and an assistant's servers register for many shoppers. */
-const clientsPerHour = { address: 30, store: 1000 }
 const scope = 'orders.read'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -59,17 +51,11 @@ const redirectUri = z
   })
 const registration = z.object({ client_name: z.string().min(1).max(100).optional(), redirect_uris: z.array(redirectUri).min(1).max(5) })
 
-export interface OAuthDeps {
-  sql: postgres.Sql
-  storeId: string
-  partnerId: string
+export interface OAuthDeps extends AgentAuthDeps {
   storeName: string
   origin: string
   /** The caller's address, kept as a hash for the hour it is counted over. */
   address: string
-  now: () => Date
-  activity: ActivityLog
-  facts: RequestFacts
   /** Runs the storefront's sign-in code mutations as the Shop API would (its limits and log included). */
   signIn: (source: string, variables: Record<string, unknown>) => Promise<{ data: Record<string, unknown> | null; code: string | null }>
 }
@@ -79,14 +65,7 @@ export const handleRegister = async (request: Request, deps: OAuthDeps): Promise
   const body: unknown = await request.json().catch(() => null)
   const parsed = registration.safeParse(body)
   if (!parsed.success) return oauthError(400, 'invalid_client_metadata', 'redirect_uris must be https addresses (or loopback http).')
-  const name = parsed.data.client_name ?? 'AI agent'
-  const since = new Date(deps.now().getTime() - 3_600_000)
-  const from = await hashSessionId(`${deps.storeId}:${deps.address}`)
-  const client = await withSystemScope(deps.sql, async (tx) => {
-    await forgetRegisteredFrom(tx, deps.storeId, since)
-    const recent = await countAgentClientsSince(tx, deps.storeId, from, since)
-    return recent.address >= clientsPerHour.address || recent.store >= clientsPerHour.store ? null : insertAgentClient(tx, deps.storeId, name, parsed.data.redirect_uris, from)
-  })
+  const client = await createAgentAuth(deps).register(parsed.data.client_name ?? 'AI agent', parsed.data.redirect_uris, deps.address)
   if (!client) return oauthError(429, 'slow_down', 'Too many apps registered at this shop in the last hour. Try again later.')
   return json(201, { client_id: client.id, client_name: client.client_name, redirect_uris: client.redirect_uris, token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'] })
 }
@@ -126,7 +105,8 @@ export const handleAuthorize = async (request: Request, url: URL, deps: OAuthDep
   const params = authorizeParams.safeParse(form)
   if (!params.success) return page('Can’t sign in', '<h1>This sign-in link isn’t valid</h1><p>Go back to your assistant and connect again.</p>', 400)
   const p = params.data
-  const client = await withSystemScope(deps.sql, (tx) => selectAgentClient(tx, deps.storeId, p.client_id))
+  const auth = createAgentAuth(deps)
+  const client = await auth.client(p.client_id)
   // An unknown client or address is never redirected to: the page says so instead (OAuth 2.1 §4.1.2.1).
   if (!client || !client.redirect_uris.includes(p.redirect_uri)) return page('Can’t sign in', '<h1>This app isn’t registered here</h1><p>Go back to your assistant and connect again.</p>', 400)
   const store = escape(deps.storeName)
@@ -156,10 +136,7 @@ ${dest}<p>By continuing you allow ${who} to see your orders at ${store} for 30 d
     return page('Enter your code', `<h1>That code didn’t work</h1><p class="err" role="alert">Check it, or start again for a new one.</p>
 <form method="post">${hidden(p)}<input type="hidden" name="step" value="verify"><input type="hidden" name="to" value="${escape(to)}"><label for="code">Code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="10"><button type="submit">Allow</button></form>`, 400, redirectTo)
   }
-  const grant = newSessionId()
-  await withSystemScope(deps.sql, async (tx) =>
-    insertAgentGrant(tx, { codeHash: await hashSessionId(grant), clientId: client.id, storeId: deps.storeId, customerId, redirectUri: p.redirect_uri, codeChallenge: p.code_challenge, expiresAt: new Date(deps.now().getTime() + codeMs) }),
-  )
+  const grant = await auth.grant({ clientId: client.id, customerId, redirectUri: p.redirect_uri, codeChallenge: p.code_challenge })
   const back = new URL(p.redirect_uri)
   back.searchParams.set('code', grant)
   if (p.state) back.searchParams.set('state', p.state)
@@ -167,44 +144,15 @@ ${dest}<p>By continuing you allow ${who} to see your orders at ${store} for 30 d
   return new Response(null, { status: 302, headers: { location: back.toString(), 'cache-control': 'no-store' } })
 }
 
-const base64url = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
-
-const agentAudit = { connected: 'customer.agent_connected', disconnected: 'customer.agent_disconnected' } as const
-
-const agentEntry = (deps: OAuthDeps, action: string, clientName: string, customerId: string): ActivityEntry => ({
-  category: 'write',
-  action,
-  result: 'success',
-  actorKind: 'agent',
-  actorId: null,
-  actorLabel: agentLabelFrom(clientName),
-  partnerId: deps.partnerId,
-  storeId: deps.storeId,
-  customerId,
-  target: { type: 'customer', id: customerId, label: 'Shopper' },
-  reason: null,
-  api: 'mcp',
-  visibility: 'store',
-  ...deps.facts,
-})
-
 export const handleToken = async (request: Request, deps: OAuthDeps): Promise<Response> => {
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } })
   const form = Object.fromEntries((await request.formData().catch(() => new FormData())).entries())
   const asked = z.object({ grant_type: z.literal('authorization_code'), code: z.string().regex(/^[0-9a-f]{64}$/), redirect_uri: z.string().max(500), client_id: z.uuid(), code_verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/) }).safeParse(form)
   if (!asked.success) return oauthError(400, 'invalid_request', 'Send grant_type, code, redirect_uri, client_id and code_verifier.')
   const a = asked.data
-  const challenge = base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(a.code_verifier)))
-  return withSystemScope(deps.sql, async (tx) => {
-    const grant = await takeAgentGrant(tx, deps.storeId, await hashSessionId(a.code), deps.now())
-    if (!grant || grant.client_id !== a.client_id || grant.redirect_uri !== a.redirect_uri || grant.code_challenge !== challenge) return oauthError(400, 'invalid_grant', 'The code is used, expired or not this client’s.')
-    const client = await selectAgentClient(tx, deps.storeId, grant.client_id)
-    if (!client) return oauthError(400, 'invalid_grant', 'The code is used, expired or not this client’s.')
-    const accessToken = newSessionId()
-    await insertAgentToken(tx, { tokenHash: await hashSessionId(accessToken), clientId: grant.client_id, storeId: deps.storeId, customerId: grant.customer_id, expiresAt: new Date(deps.now().getTime() + tokenMs) })
-    await deps.activity.record(tx, agentEntry(deps, agentAudit.connected, client.client_name, grant.customer_id))
-    return json(200, { access_token: accessToken, token_type: 'Bearer', expires_in: tokenMs / 1000, scope })
-  })
+  const accessToken = await createAgentAuth(deps).exchange({ code: a.code, clientId: a.client_id, redirectUri: a.redirect_uri, codeVerifier: a.code_verifier })
+  if (!accessToken) return oauthError(400, 'invalid_grant', 'The code is used, expired or not this client’s.')
+  return json(200, { access_token: accessToken, token_type: 'Bearer', expires_in: agentTokenMs / 1000, scope })
 }
 
 /** An assistant giving up its access, as when its customer disconnects it (RFC 7009): 200 whether or not the token was live. */
@@ -213,21 +161,6 @@ export const handleRevoke = async (request: Request, deps: OAuthDeps): Promise<R
   const form = Object.fromEntries((await request.formData().catch(() => new FormData())).entries())
   const asked = z.object({ token: z.string().min(1).max(500), client_id: z.uuid().optional() }).safeParse(form)
   if (!asked.success) return oauthError(400, 'invalid_request', 'Send the token to revoke.')
-  const { token, client_id: clientId = null } = asked.data
-  const tokenHash = await hashSessionId(token)
-  await withSystemScope(deps.sql, async (tx) => {
-    const ended = await revokeAgentToken(tx, deps.storeId, tokenHash, clientId, deps.now())
-    if (!ended) return
-    await deps.activity.record(tx, agentEntry(deps, agentAudit.disconnected, ended.client_name, ended.customer_id))
-  })
+  await createAgentAuth(deps).revoke(asked.data.token, asked.data.client_id ?? null)
   return new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } })
-}
-
-/** The customer and the agent a bearer token stands for, in this store; null for none or one not valid here. */
-export const resolveAgentBearer = async (sql: postgres.Sql, storeId: string, request: Request, now: Date): Promise<{ customerId: string; agent: string } | null> => {
-  const header = request.headers.get('authorization') ?? ''
-  const token = /^Bearer ([0-9a-f]{64})$/.exec(header)?.[1]
-  if (!token) return null
-  const row = await withSystemScope(sql, async (tx) => selectAgentToken(tx, storeId, await hashSessionId(token), now))
-  return row ? { customerId: row.customer_id, agent: agentLabelFrom(row.client_name) } : null
 }

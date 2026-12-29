@@ -264,6 +264,9 @@ describe('the live site', () => {
     }
     expect(api.forwarded.map((r) => new URL(r.url).pathname)).toEqual(['/mcp', '/mcp/account', '/oauth/token', '/oauth/revoke', '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource', '/.well-known/ucp', '/feeds/google.xml'])
     await get(`https://${hostA}/mcpx`)
+    // A store's own page under the same name stays the store's.
+    await get(`https://${hostA}/feeds/`)
+    await get(`https://${hostA}/feeds/news`)
     await get(`https://${hostA}/.well-known/security.txt`)
     expect(api.forwarded).toHaveLength(8)
   })
