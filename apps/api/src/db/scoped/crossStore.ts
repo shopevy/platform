@@ -1,3 +1,4 @@
+import type { ShopDomain } from '#core/shopHosts'
 import type { ScopedSql } from './index'
 import { primaryHostOf } from './shopCaller'
 
@@ -34,7 +35,7 @@ export interface CrossStoreAfter {
 export const selectCrossStoreOffers = (
   tx: ScopedSql,
   q: { search: string | null; gtin: string | null; brand: string | null; country: string | null; after: CrossStoreAfter | null; limit: number },
-  shopDomain: string | null,
+  shopDomain: ShopDomain | null,
 ): Promise<CrossStoreOfferRow[]> => tx<CrossStoreOfferRow[]>`
   select s.id as store_id, s.name as store_name, ${primaryHostOf(tx, shopDomain)} as store_host, s.country,
     p.id as product_id, p.name as product_name, p.slug, p.brand, v.id as version_id, v.name as version_name, v.barcode as gtin,

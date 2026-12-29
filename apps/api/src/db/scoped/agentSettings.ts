@@ -1,3 +1,4 @@
+import type { ShopDomain } from '#core/shopHosts'
 import type { ScopedSql } from './index'
 import { primaryHostOf } from './shopCaller'
 
@@ -27,7 +28,7 @@ export interface AgentSettingsRow {
   refund_method: RefundMethod | null
 }
 
-export const selectAgentSettings = async (tx: ScopedSql, storeId: string, shopDomain: string | null): Promise<AgentSettingsRow | null> =>
+export const selectAgentSettings = async (tx: ScopedSql, storeId: string, shopDomain: ShopDomain | null): Promise<AgentSettingsRow | null> =>
   (
     await tx<AgentSettingsRow[]>`
       select s.agent_access, s.cross_store_listing, p.cross_store_allowed as partner_allows_cross_store,

@@ -1095,7 +1095,7 @@ const handleCompare = async (request: Request, config: Config, env: Env, ctx: Ex
   const limiter = env.SHOP_RATE_LIMITER
   if (!config.HYPERDRIVE || !limiter) return notFound()
   if (!facts.ip || !(await limiter.limit({ key: `compare:${facts.ip}` })).success) return shopRefusal(429, 'RATE_LIMITED', 'Too many requests. Try again in a minute.')
-  return withConnection(config.HYPERDRIVE, ctx, (sql) => handleCrossStore(request, sql, config.SHOP_DOMAIN ?? null))
+  return withConnection(config.HYPERDRIVE, ctx, (sql) => handleCrossStore(request, sql, shopDomainOf(config)))
 }
 
 // The studio frame on a preview host (storefront AI-STUDIO §3 step 6): the host's store's Durable Object, or nothing.

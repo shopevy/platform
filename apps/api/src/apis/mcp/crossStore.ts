@@ -1,3 +1,4 @@
+import type { ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import { toMajor } from '#core/money'
@@ -46,7 +47,7 @@ const paged = async (read: (limit: number) => Promise<CrossStoreOfferRow[]>, lim
 
 const readOnly = (title: string) => ({ title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false })
 
-export const crossStoreTools = (sql: postgres.Sql, shopDomain: string | null): RpcTool[] => [
+export const crossStoreTools = (sql: postgres.Sql, shopDomain: ShopDomain | null): RpcTool[] => [
   {
     name: 'search_across_stores',
     description: 'Find a product across the stores on this platform that list themselves for comparison. Each offer gives its store’s own MCP address: use it for delivery quotes, cart and checkout.',
@@ -77,7 +78,7 @@ export const crossStoreTools = (sql: postgres.Sql, shopDomain: string | null): R
   },
 ]
 
-export const handleCrossStore = async (request: Request, sql: postgres.Sql, shopDomain: string | null): Promise<Response> => {
+export const handleCrossStore = async (request: Request, sql: postgres.Sql, shopDomain: ShopDomain | null): Promise<Response> => {
   const origin = request.headers.get('origin')
   if (origin && origin !== new URL(request.url).origin) return new Response(null, { status: 403 })
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } })
