@@ -217,8 +217,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
       const abandon = async () => {
         try {
           await gateway.cancel?.(account, started.providerRef)
-        } catch (error) {
-          if (!(error instanceof PaymentUnavailable || error instanceof PaymentRefused)) throw error
+        } catch {
+          // Whatever went wrong here, the shopper is told why the order was refused.
           logEvent({ event: 'payment_not_closed', api: 'shop', storeId, code: provider })
         }
       }
