@@ -351,38 +351,6 @@ export const tools: readonly Tool[] = [
     },
   },
   {
-    name: 'cancel_order',
-    description: 'Cancel an order that is not yet paid or shipped; its items go back on sale. A paid order is the shop’s to cancel: tell the customer to contact it. Confirm with the customer first.',
-    annotations: writes('Cancel order', true),
-    input: z.object({ order_id: id, cart_token: token.optional() }),
-    run: async (input, call) => {
-      const i = input as { order_id: string; cart_token?: string }
-      const r = await call('mutation C($id: ID!) { cancelMyOrder(orderId: $id) }', { id: i.order_id }, i.cart_token ?? null)
-      return r.error ? failed(r.error) : ok({ order_id: i.order_id, cancelled: true })
-    },
-  },
-  {
-    name: 'request_return',
-    description: 'Ask the shop to take back shipped items, within its return window. The shop receives and refunds them. line_id comes from get_order_status.',
-    annotations: writes('Request return'),
-    input: z.object({
-      order_id: id,
-      cart_token: token.optional(),
-      lines: z.array(z.object({ line_id: id, quantity: z.number().int().min(1).max(99) })).min(1).max(20),
-      reason: z.enum(['doesnt_fit', 'changed_mind', 'damaged', 'wrong_item', 'not_as_described']),
-      note: z.string().max(1000).optional(),
-    }),
-    run: async (input, call) => {
-      const i = input as { order_id: string; cart_token?: string; lines: { line_id: string; quantity: number }[]; reason: string; note?: string }
-      const r = await call(
-        'mutation R($id: ID!, $lines: [ShopReturnLineInput!]!, $reason: String!, $note: String) { requestReturn(orderId: $id, lines: $lines, reason: $reason, note: $note) }',
-        { id: i.order_id, lines: i.lines.map((l) => ({ lineId: l.line_id, quantity: l.quantity })), reason: i.reason, note: i.note ?? null },
-        i.cart_token ?? null,
-      )
-      return r.error ? failed(r.error) : ok({ order_id: i.order_id, return_number: r.data?.['requestReturn'] })
-    },
-  },
-  {
     name: 'list_my_orders',
     description: 'The signed-in customer’s orders in this shop, newest first.',
     annotations: readOnly('List my orders'),

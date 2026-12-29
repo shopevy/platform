@@ -8,7 +8,6 @@ type Mutation {
   addToWishlist(productId: ID!): Boolean
   applyCode(code: String!): ShopCodeResult
   applyGiftCard(number: String!): ShopCartChange
-  cancelMyOrder(orderId: ID!): Boolean
   checkout: ShopCart
   confirmPayment(orderId: ID!): ShopOrder
   confirmPhone(code: String!, to: String!): Boolean
@@ -20,7 +19,6 @@ type Mutation {
   removeFromWishlist(productId: ID!): Boolean
   removeGiftCard: ShopCartChange
   requestPhoneCode(to: String!): Boolean
-  requestReturn(lines: [ShopReturnLineInput!]!, note: String, orderId: ID!, reason: String!): String
   requestSignInCode(channel: ShopSignInChannel!, to: String!): Boolean
   restoreCart(token: String!): ShopRestoredCart
   saveAddress(address: ShopSavedAddressInput!, id: ID, isDefault: Boolean): ID
@@ -819,11 +817,6 @@ type ShopRestoredCart {
   cart: ShopCart
   cartToken: String
   signInRequired: Boolean
-}
-
-input ShopReturnLineInput {
-  lineId: ID!
-  quantity: Int!
 }
 
 type ShopReturnPolicy {

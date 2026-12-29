@@ -23,7 +23,6 @@ import {
   markPaymentRefunded,
   restockReturned,
   returnFullyRefunded,
-  returnReasons,
   selectCapturedPayment,
   selectLedger,
   selectLedgerBalance,
@@ -44,7 +43,8 @@ export type { LedgerRow, RefundRow, ReturnRow } from '#db/scoped/refunds'
 // refunds its own lines and the store may refund a supplier's itself, an override the supplier ledger records. Money goes
 // back through the payment it came in on: the card provider's, or the store's own hand for cash and transfers.
 
-export { returnReasons, type ReturnReason } from '#db/scoped/refunds'
+export const returnReasons = ['doesnt_fit', 'changed_mind', 'damaged', 'wrong_item', 'not_as_described'] as const
+export type ReturnReason = (typeof returnReasons)[number]
 export const refundReasons = ['returned', 'goodwill', 'other'] as const
 export type RefundReason = (typeof refundReasons)[number]
 

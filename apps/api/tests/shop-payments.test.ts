@@ -653,7 +653,6 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     const named = (n: string) => listed.find((t) => t.name === n)?.annotations
     expect(named('search_products')).toMatchObject({ readOnlyHint: true, destructiveHint: false })
     expect(named('create_checkout')).toMatchObject({ readOnlyHint: false, destructiveHint: false })
-    expect(named('cancel_order')).toMatchObject({ readOnlyHint: false, destructiveHint: true })
     // The customer's own orders only on the signed-in endpoint.
     expect(listed.map((t) => t.name)).not.toContain('list_my_orders')
   })
@@ -678,8 +677,6 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     expect((await tool('get_order_status', { order_id: orderId, cart_token: cartToken }))?.structuredContent).toMatchObject({ state: 'placed', payment_state: 'pending' })
     // Another caller without the token sees nothing of it.
     expect((await tool('get_order_status', { order_id: orderId }))?.isError).toBe(true)
-    expect((await tool('cancel_order', { order_id: orderId, cart_token: cartToken }))?.structuredContent).toEqual({ order_id: orderId, cancelled: true })
-    expect((await db.sql`select actor_kind, actor_label, api from activity_log where action = 'order.cancelled' and target_id = ${orderId}`)[0]).toEqual({ actor_kind: 'agent', actor_label: 'Claude', api: 'mcp' })
   })
 
   it('filters by price in the shop’s currency as decimal strings, never through a float', async () => {
