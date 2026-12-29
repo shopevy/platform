@@ -1063,6 +1063,30 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
     expect(json.products.find((p) => p.id === mug)).toMatchObject({ gtin: '0012345678905', enable_checkout: false })
   })
 
+  it('pages a feed past its size, naming the next page until the last, and refuses a cursor not its own', async () => {
+    const page = async (url: string) => {
+      const response = await handleFeed(new Request(url), new URL(url), await contextOf(new URL(url).pathname), { cache: null, returnPolicy: async () => null, keep: () => undefined, maxProducts: 1 })
+      return { status: response.status, text: await response.text() }
+    }
+    const [extra] = await db.sql<{ id: string }[]>`insert into product (store_id, name, slug, visibility) values (${stores.us}, 'Feed plate', 'feed-plate', 'visible') returning id`
+    try {
+      const seen: string[] = []
+      let next: string | null = `https://${live}/feeds/products.json`
+      while (next && seen.length < 20) {
+        const body = JSON.parse((await page(next)).text) as { next_page: string | null; products: { id: string }[] }
+        seen.push(...body.products.map((p) => p.id), 'page')
+        next = body.next_page
+      }
+      expect(next).toBeNull()
+      expect(seen.filter((id) => id === mug)).toHaveLength(1)
+      expect(seen.filter((id) => id === 'page').length).toBeGreaterThan(1)
+      expect((await page(`https://${live}/feeds/google.xml`)).text).toContain('<atom:link rel="next" href="https://')
+      expect((await page(`https://${live}/feeds/products.json?after=nonsense`)).status).toBe(400)
+    } finally {
+      await db.sql`update product set deleted_at = now() where id = ${extra?.id ?? ''}`
+    }
+  })
+
   it('serves the JSON feed’s new return policy at once, though the catalogue did not change', async () => {
     const kept = new Map<string, Response>()
     const cache = { match: async (key: Request) => kept.get(key.url)?.clone(), put: async (key: Request, response: Response) => void kept.set(key.url, response) }

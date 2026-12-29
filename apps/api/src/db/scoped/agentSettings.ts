@@ -2,8 +2,7 @@ import type { ShopDomain } from '#core/shopHosts'
 import type { ScopedSql } from './index'
 import { primaryHostOf } from './shopCaller'
 
-// Settings › AI agents (docs/api/AGENTS.md §2, §5, §6; migration 0461), in system scope: the Store API has authorised the
-// Owner, and these read and write the store it names only.
+// Settings › AI agents (docs/api/AGENTS.md §2, §5, §6; migration 0461), in the merchant's own store scope.
 
 export type ReturnShippingPaidBy = 'customer' | 'store'
 export type RefundMethod = 'original_payment' | 'store_credit' | 'exchange'
@@ -31,21 +30,18 @@ export interface AgentSettingsRow {
 export const selectAgentSettings = async (tx: ScopedSql, storeId: string, shopDomain: ShopDomain | null): Promise<AgentSettingsRow | null> =>
   (
     await tx<AgentSettingsRow[]>`
-      select s.agent_access, s.cross_store_listing, p.cross_store_allowed as partner_allows_cross_store,
+      select s.agent_access, s.cross_store_listing, coalesce(store_cross_store_allowed(), false) as partner_allows_cross_store,
         ${primaryHostOf(tx, shopDomain)} as primary_host,
         s.returns_accepted, s.return_window_days, s.return_shipping_paid_by, s.refund_method
-      from store s join partner p on p.id = s.partner_id
+      from store s
       where s.id = ${storeId}
     `
   )[0] ?? null
 
-export const updateAgentSettings = async (tx: ScopedSql, storeId: string, input: { agentAccess: boolean; crossStoreListing: boolean; returns: ReturnPolicy }): Promise<void> => {
-  await tx`
-    update store set agent_access = ${input.agentAccess}, cross_store_listing = ${input.crossStoreListing},
-      returns_accepted = ${input.returns.accepted}, return_window_days = ${input.returns.windowDays},
-      return_shipping_paid_by = ${input.returns.shippingPaidBy}, refund_method = ${input.returns.refundMethod}
-    where id = ${storeId}
-  `
+/** Saves the acting store's settings; turning agents off ends every customer's connected assistant with it. */
+export const saveAgentSettings = async (tx: ScopedSql, input: { agentAccess: boolean; crossStoreListing: boolean; returns: ReturnPolicy }): Promise<void> => {
+  const r = input.returns
+  await tx`select save_store_agent_settings(${input.agentAccess}, ${input.crossStoreListing}, ${r.accepted}, ${r.windowDays}, ${r.shippingPaidBy}, ${r.refundMethod})`
 }
 
 /** The return policy a shopper or an agent reads (docs/api/AGENTS.md §5); null where the merchant hasn't said. */

@@ -30,7 +30,7 @@ Last updated: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, c
 
 Owner (`settings`) writes; the merchant side reads (`catalog.read`). Store API `agentSettings`, `saveAgentSettings`
 (`apps/api/src/apis/store/agents.ts`); screen `apps/ui/store/src/features/settings/AgentsTab.tsx`. There is no prototype
-screen yet (designs/MISSING-FEATURES.md should gain a row).
+screen yet (designs/MISSING-FEATURES.md §2.8).
 
 The tab has four parts:
 
@@ -182,7 +182,7 @@ Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a pag
 
 **Feeds:** `/feeds/google.xml` (Google Merchant Center RSS) and `/feeds/products.json` (OpenAI's product-feed fields, `enable_checkout: false`).
 
-- One item per priced version, at most 1,000 products.
+- One item per priced version, 1,000 products a page. When there are more, the JSON feed's `next_page` and the RSS's `atom:link rel="next"` give the next page's address (`?after=`). Google Merchant Center doesn't follow it, so a Google feed covers a store's newest 1,000 products only.
 - Brand, GTIN and SKU are included as MPN. Where neither identifier exists, Google is told `identifier_exists=no`.
 - A feed is built when asked and kept in the data centre's cache per catalogue version, so a catalogue change refreshes it.
 - Feeds are served for every open, non-preview store, whatever its agent setting.

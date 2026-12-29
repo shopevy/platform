@@ -10,7 +10,7 @@ import { assetUrl, plannedCatalogOf } from './catalog'
 export const feedPaths = { google: '/feeds/google.xml', json: '/feeds/products.json' } as const
 export const isFeedPath = (pathname: string) => pathname === feedPaths.google || pathname === feedPaths.json
 
-/** As many products as a live build records (apps/api/src/apis/shop/record.ts): a feed never asks for more at once. */
+/** As many products as a live build records (apps/api/src/apis/shop/record.ts): a feed holds no more, and names its next page when there are more. */
 export const maxFeedProducts = 1000
 
 export interface FeedCache {
@@ -60,11 +60,11 @@ const itemsOf = (ctx: ShopContext, product: ShopProductView): FeedItem[] =>
     }]
   })
 
-const googleFeed = (store: string, origin: string, items: FeedItem[]) =>
+const googleFeed = (store: string, origin: string, items: FeedItem[], next: string | null) =>
   [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>',
-    `<title>${xml(store)}</title><link>${xml(origin)}/</link><description>${xml(store)}</description>`,
+    '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>',
+    `<title>${xml(store)}</title><link>${xml(origin)}/</link><description>${xml(store)}</description>${next ? `<atom:link rel="next" href="${xml(next)}"/>` : ''}`,
     ...items.map((i) =>
       [
         '<item>',
@@ -86,11 +86,13 @@ const googleFeed = (store: string, origin: string, items: FeedItem[]) =>
     '',
   ].join('\n')
 
-const jsonFeed = (store: string, origin: string, items: FeedItem[], returns: ReturnPolicy | null, at: Date) =>
+const jsonFeed = (store: string, origin: string, items: FeedItem[], returns: ReturnPolicy | null, next: string | null, at: Date) =>
   JSON.stringify({
     seller: { name: store, url: `${origin}/`, mcp: `${origin}/mcp` },
     return_policy: returns ? { accepted: returns.accepted, window_days: returns.windowDays, return_shipping_paid_by: returns.shippingPaidBy, refund_method: returns.refundMethod } : null,
     generated_at: at.toISOString(),
+    // Null on the last page: a consumer that stops at a page naming another knows it has part of the catalogue.
+    next_page: next,
     products: items.map((i) => ({
       id: i.id,
       item_group_id: i.groupId,
@@ -110,33 +112,38 @@ const jsonFeed = (store: string, origin: string, items: FeedItem[], returns: Ret
     })),
   })
 
-/** Every product a shopper here can see, a page at a time, at most `maxFeedProducts`. */
-const productsOf = async (ctx: ShopContext): Promise<ShopProductView[]> => {
+/** One feed page of the products a shopper here can see, and the cursor of the next; null for a cursor that isn't the catalogue's. */
+const productsOf = async (ctx: ShopContext, from: string | null, most: number): Promise<{ products: ShopProductView[]; next: string | null } | null> => {
   const catalog = await plannedCatalogOf(ctx)
   const all: ShopProductView[] = []
-  for (let after: string | null = null; all.length < maxFeedProducts; ) {
-    const page = await catalog.products({ first: 50, after })
-    if (!page.ok) break
+  let after = from
+  do {
+    const page = await catalog.products({ first: Math.min(50, most - all.length), after })
+    if (!page.ok) return null
     all.push(...page.value.nodes)
-    if (!page.value.pageInfo.hasNextPage || !page.value.pageInfo.endCursor) break
-    after = page.value.pageInfo.endCursor
-  }
-  return all.slice(0, maxFeedProducts)
+    after = page.value.pageInfo.hasNextPage ? page.value.pageInfo.endCursor : null
+  } while (after && all.length < most)
+  return { products: all, next: after }
 }
 
-export const handleFeed = async (request: Request, url: URL, ctx: ShopContext, deps: { cache: FeedCache | null; returnPolicy: () => Promise<ReturnPolicy | null>; keep: (work: Promise<void>) => void }): Promise<Response> => {
+export const handleFeed = async (request: Request, url: URL, ctx: ShopContext, deps: { cache: FeedCache | null; returnPolicy: () => Promise<ReturnPolicy | null>; keep: (work: Promise<void>) => void; maxProducts?: number }): Promise<Response> => {
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
   const { shopper } = shopOf(ctx)
   if (!shopper.available || shopper.preview) return new Response(null, { status: 404 })
   // A catalogue change moves the version, so a feed is never served past an edit; prices converted daily move it too.
   // The JSON feed's return policy is a setting, not catalogue, so it is read first and keys the cache as well.
   const returns = url.pathname === feedPaths.google ? null : await deps.returnPolicy()
-  const key = new Request(`https://shop-feed.invalid/${[shopper.context.storeId, shopper.catalogVersion, url.hostname.toLowerCase(), shopper.currency, url.pathname, JSON.stringify(returns)].map(encodeURIComponent).join('/')}`)
+  const after = url.searchParams.get('after')
+  if (after !== null && (after === '' || after.length > 300)) return new Response(null, { status: 400 })
+  const key = new Request(`https://shop-feed.invalid/${[shopper.context.storeId, shopper.catalogVersion, url.hostname.toLowerCase(), shopper.currency, url.pathname, JSON.stringify(returns), after ?? ''].map(encodeURIComponent).join('/')}`)
   const kept = deps.cache ? await deps.cache.match(key) : undefined
   if (kept) return kept
   const store = shopper.storeName ?? url.hostname
-  const items = (await productsOf(ctx)).flatMap((p) => itemsOf(ctx, p))
-  const body = url.pathname === feedPaths.google ? googleFeed(store, url.origin, items) : jsonFeed(store, url.origin, items, returns, ctx.now())
+  const page = await productsOf(ctx, after, deps.maxProducts ?? maxFeedProducts)
+  if (!page) return new Response(null, { status: 400 })
+  const items = page.products.flatMap((p) => itemsOf(ctx, p))
+  const next = page.next ? `${url.origin}${url.pathname}?after=${encodeURIComponent(page.next)}` : null
+  const body = url.pathname === feedPaths.google ? googleFeed(store, url.origin, items, next) : jsonFeed(store, url.origin, items, returns, next, ctx.now())
   const response = new Response(body, {
     headers: { 'content-type': url.pathname === feedPaths.google ? 'application/xml; charset=utf-8' : 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600' },
   })

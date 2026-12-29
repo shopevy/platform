@@ -78,12 +78,6 @@ export const revokeAgentToken = async (tx: ScopedSql, storeId: string, tokenHash
     `
   )[0] ?? null
 
-/** Ends every agent's access to a store's customers: live tokens, and codes not yet exchanged. */
-export const revokeStoreAgentAuth = async (tx: ScopedSql, storeId: string, now: Date): Promise<void> => {
-  await tx`delete from agent_grant where store_id = ${storeId}`
-  await tx`update agent_token set revoked_at = ${now} where store_id = ${storeId} and revoked_at is null`
-}
-
 /** Codes and tokens past their time, and clients a day old that hold neither, cleared by the daily cron. */
 export const deleteExpiredAgentAuth = async (tx: ScopedSql, now: Date): Promise<void> => {
   await tx`delete from agent_grant where expires_at < ${now}`
