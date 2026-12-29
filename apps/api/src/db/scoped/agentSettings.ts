@@ -1,7 +1,7 @@
 import type { ScopedSql } from './index'
 import { primaryHostOf } from './shopCaller'
 
-// Settings › AI agents (docs/api/AGENTS.md §2, §5, §6; migration 0459), in system scope: the Store API has authorised the
+// Settings › AI agents (docs/api/AGENTS.md §2, §5, §6; migration 0461), in system scope: the Store API has authorised the
 // Owner, and these read and write the store it names only.
 
 export type ReturnShippingPaidBy = 'customer' | 'store'

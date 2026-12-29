@@ -20,7 +20,7 @@ export const agentSettingsInput = z.strictObject({
       shippingPaidBy: z.enum(['customer', 'store']).nullable(),
       refundMethod: z.enum(['original_payment', 'store_credit', 'exchange']).nullable(),
     })
-    // Not taking returns leaves nothing else to say (migration 0459's check).
+    // Not taking returns leaves nothing else to say (migration 0461's check).
     .refine((r) => r.accepted !== false || (r.windowDays === null && r.shippingPaidBy === null)),
 })
 export type AgentSettingsInput = z.infer<typeof agentSettingsInput>

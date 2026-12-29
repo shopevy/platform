@@ -15,7 +15,8 @@ import { handleStripeHook } from '#hooks/stripe'
 import { handleAgentRequest } from '#apis/mcp/server'
 import { crossStoreTools } from '#apis/mcp/crossStore'
 import { handleFeed } from '#apis/shop/feeds'
-import { insertAgentClient, insertAgentGrant } from '#db/scoped/agentAuth'
+import { deleteExpiredAgentAuth, insertAgentClient, insertAgentGrant, insertAgentToken, selectAgentClient, takeAgentGrant } from '#db/scoped/agentAuth'
+import { resolveAgentBearer } from '#apis/mcp/oauth'
 import { handleStripeConnectCallback } from '#hooks/stripeConnect'
 import { signPayload, type StripeApi } from '#integrations/stripe/index'
 import { activityLog } from '#saas/activity/index'
@@ -722,8 +723,38 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     const listed = (await mcp('tools/list', {}, { path: '/mcp/account', bearer: accessToken })).body?.result?.tools ?? []
     expect(listed.map((t) => t.name)).toContain('list_my_orders')
     expect((await tool('list_my_orders', {}, { path: '/mcp/account', bearer: accessToken }))?.structuredContent).toEqual({ orders: [], next_cursor: null })
-    // The token is this store's only: on another store's host it stands for nobody.
-    expect(await withSystemScope(db.sql, async (tx) => (await tx`select 1 from agent_token where store_id = ${stores.other}`).length)).toBe(0)
+    // The token's scope is orders.read: no write tool is offered on the account endpoint, nor run when named.
+    expect(listed.every((t) => t.annotations.readOnlyHint)).toBe(true)
+    for (const name of ['create_cart', 'update_cart', 'create_checkout', 'cancel_order', 'request_return']) expect(listed.map((t) => t.name)).not.toContain(name)
+    expect((await mcp('tools/call', { name: 'cancel_order', arguments: { order_id: crypto.randomUUID() } }, { path: '/mcp/account', bearer: accessToken })).body?.error?.code).toBe(-32602)
+    // The client, a code and the token are this store's only: on another store they stand for nobody.
+    const bearerOn = (storeId: string) => resolveAgentBearer(db.sql, storeId, new Request(`https://${live}/mcp/account`, { headers: { authorization: `Bearer ${accessToken}` } }), new Date())
+    expect(await bearerOn(stores.us)).toEqual({ customerId: customer?.id, agent: 'Claude' })
+    expect(await bearerOn(stores.other)).toBeNull()
+    expect(await withSystemScope(db.sql, (tx) => selectAgentClient(tx, stores.other, client.id))).toBeNull()
+    const another = 'd'.repeat(64)
+    await withSystemScope(db.sql, async (tx) => insertAgentGrant(tx, { codeHash: await hashSessionId(another), clientId: client.id, storeId: stores.us, customerId: customer?.id ?? '', redirectUri: form.redirect_uri, codeChallenge: challenge, expiresAt: new Date(Date.now() + 60_000) }))
+    expect(await withSystemScope(db.sql, async (tx) => takeAgentGrant(tx, stores.other, await hashSessionId(another), new Date()))).toBeNull()
+    expect(await withSystemScope(db.sql, async (tx) => takeAgentGrant(tx, stores.us, await hashSessionId(another), new Date()))).toMatchObject({ client_id: client.id })
+  })
+
+  it('keeps OAuth under the agent budget, and clears clients a day old that hold no code or token', async () => {
+    const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/register`), live, 'shop.example')
+    if (found.kind !== 'found') throw new Error('no store')
+    const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.9', userAgent: null }, couriers: null, allowNewCart: async () => true, now: () => new Date() }
+    const register = (allowed: boolean) =>
+      handleAgentRequest(new Request(`https://${live}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Budget', redirect_uris: ['https://agent.example/cb'] }) }), new URL(`https://${live}/oauth/register`), context, { allowAgentCall: async () => allowed })
+    expect((await register(false)).status).toBe(429)
+    expect((await register(true)).status).toBe(201)
+
+    const old = new Date(Date.now() - 2 * 86_400_000)
+    const [idle] = await db.sql<{ id: string }[]>`insert into agent_client (store_id, client_name, redirect_uris, created_at) values (${stores.us}, 'Idle', '{https://agent.example/cb}', ${old}) returning id`
+    const [used] = await db.sql<{ id: string }[]>`insert into agent_client (store_id, client_name, redirect_uris, created_at) values (${stores.us}, 'Used', '{https://agent.example/cb}', ${old}) returning id`
+    const [buyer] = await db.sql<{ id: string }[]>`insert into customer (store_id, email, status) values (${stores.us}, 'purge@example.com', 'active') returning id`
+    await withSystemScope(db.sql, async (tx) => insertAgentToken(tx, { tokenHash: await hashSessionId('e'.repeat(64)), clientId: used?.id ?? '', storeId: stores.us, customerId: buyer?.id ?? '', expiresAt: new Date(Date.now() + 86_400_000) }))
+    await withSystemScope(db.sql, (tx) => deleteExpiredAgentAuth(tx, new Date()))
+    const left = (await db.sql<{ id: string }[]>`select id from agent_client where id in (${idle?.id ?? ''}, ${used?.id ?? ''})`).map((r) => r.id)
+    expect(left).toEqual([used?.id])
   })
 })
 
@@ -769,6 +800,16 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
     expect(json.products.find((p) => p.id === mug)).toMatchObject({ gtin: '0012345678905', enable_checkout: false })
   })
 
+  it('serves the JSON feed’s new return policy at once, though the catalogue did not change', async () => {
+    const kept = new Map<string, Response>()
+    const cache = { match: async (key: Request) => kept.get(key.url)?.clone(), put: async (key: Request, response: Response) => void kept.set(key.url, response) }
+    const url = `https://${live}/feeds/products.json`
+    const feed = async (accepted: boolean) =>
+      ((await (await handleFeed(new Request(url), new URL(url), await contextOf('/feeds/products.json'), { cache, returnPolicy: async () => ({ accepted, windowDays: accepted ? 30 : null, shippingPaidBy: null, refundMethod: null }), keep: () => undefined })).json()) as { return_policy: { accepted: boolean } | null }).return_policy
+    expect(await feed(true)).toMatchObject({ accepted: true })
+    expect(await feed(false)).toMatchObject({ accepted: false })
+  })
+
   it('lists across stores only those that opted in, matched by GTIN, each naming its own MCP server', async () => {
     const [search] = crossStoreTools(db.sql, 'shop.example')
     const run = async () => ((await search?.run({ gtin: '0012345678905' }))?.structured['offers'] ?? []) as { variant_id: string; store_mcp: string | null }[]
@@ -776,10 +817,25 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
     await db.sql`update store set cross_store_listing = true where id = ${stores.us}`
     try {
       expect((await run()).map((o) => o.variant_id)).toEqual([mug])
-      await db.sql`update partner set cross_store_allowed = false where id = ${t.partnerA}`
-      expect(await run()).toEqual([])
+      // Each condition of the read on its own hides the store's offer (§6).
+      const product = (await db.sql<{ product_id: string }[]>`select product_id from product_version where id = ${mug}`)[0]?.product_id ?? ''
+      const hides = async (change: () => Promise<unknown>, undo: () => Promise<unknown>) => {
+        await change()
+        try {
+          expect(await run()).toEqual([])
+        } finally {
+          await undo()
+        }
+        expect((await run()).map((o) => o.variant_id)).toEqual([mug])
+      }
+      await hides(() => db.sql`update partner set cross_store_allowed = false where id = ${t.partnerA}`, () => db.sql`update partner set cross_store_allowed = true where id = ${t.partnerA}`)
+      await hides(() => db.sql`update store set agent_access = false where id = ${stores.us}`, () => db.sql`update store set agent_access = true where id = ${stores.us}`)
+      await hides(() => db.sql`update store set status = 'suspended' where id = ${stores.us}`, () => db.sql`update store set status = 'active' where id = ${stores.us}`)
+      await hides(() => db.sql`update product set visibility = 'hidden' where id = ${product}`, () => db.sql`update product set visibility = 'visible' where id = ${product}`)
+      await hides(() => db.sql`update product set approval_status = 'pending' where id = ${product}`, () => db.sql`update product set approval_status = null where id = ${product}`)
+      await hides(() => db.sql`update product set is_sample = true where id = ${product}`, () => db.sql`update product set is_sample = false where id = ${product}`)
+      await hides(() => db.sql`update product_version set visibility = 'hidden' where id = ${mug}`, () => db.sql`update product_version set visibility = 'visible' where id = ${mug}`)
     } finally {
-      await db.sql`update partner set cross_store_allowed = true where id = ${t.partnerA}`
       await db.sql`update store set cross_store_listing = false where id = ${stores.us}`
     }
   })

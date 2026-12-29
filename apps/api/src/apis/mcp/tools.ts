@@ -398,5 +398,6 @@ export const tools: readonly Tool[] = [
 /** Ways to pay an agent may hand on as a link: the customer approves on the provider's page. Never cash on delivery, a transfer or Fastrr (decided 2026-12-29). */
 export const agentProviders: ReadonlySet<string> = new Set(['stripe', 'razorpay', 'cashfree', 'phonepe', 'paypal'])
 
-export const toolsFor = (signedIn: boolean) => tools.filter((t) => !t.account || signedIn)
+/** Anonymous `/mcp` gets every tool but the account's; a bearer token's scope is `orders.read`, so `/mcp/account` gets only reads (§3). */
+export const toolsFor = (signedIn: boolean) => tools.filter((t) => (signedIn ? t.annotations.readOnlyHint : !t.account))
 

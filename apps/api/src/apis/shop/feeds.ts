@@ -129,12 +129,14 @@ export const handleFeed = async (request: Request, url: URL, ctx: ShopContext, d
   const { shopper } = shopOf(ctx)
   if (!shopper.available || shopper.preview) return new Response(null, { status: 404 })
   // A catalogue change moves the version, so a feed is never served past an edit; prices converted daily move it too.
-  const key = new Request(`https://shop-feed.invalid/${[shopper.context.storeId, shopper.catalogVersion, url.hostname.toLowerCase(), shopper.currency, url.pathname].map(encodeURIComponent).join('/')}`)
+  // The JSON feed's return policy is a setting, not catalogue, so it is read first and keys the cache as well.
+  const returns = url.pathname === feedPaths.google ? null : await deps.returnPolicy()
+  const key = new Request(`https://shop-feed.invalid/${[shopper.context.storeId, shopper.catalogVersion, url.hostname.toLowerCase(), shopper.currency, url.pathname, JSON.stringify(returns)].map(encodeURIComponent).join('/')}`)
   const kept = deps.cache ? await deps.cache.match(key) : undefined
   if (kept) return kept
   const store = shopper.storeName ?? url.hostname
   const items = (await productsOf(ctx)).flatMap((p) => itemsOf(ctx, p))
-  const body = url.pathname === feedPaths.google ? googleFeed(store, url.origin, items) : jsonFeed(store, url.origin, items, await deps.returnPolicy(), ctx.now())
+  const body = url.pathname === feedPaths.google ? googleFeed(store, url.origin, items) : jsonFeed(store, url.origin, items, returns, ctx.now())
   const response = new Response(body, {
     headers: { 'content-type': url.pathname === feedPaths.google ? 'application/xml; charset=utf-8' : 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600' },
   })

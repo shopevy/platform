@@ -399,4 +399,4 @@ The user picked the full plan and settled the open questions (decisions in [api/
 - Two tests are missing: one for the sitemap's product `lastmod`, and one for the authorize page's full sign-in.
 - Operator steps:
   - add the apex `<SHOP_DOMAIN>/mcp` route and a proxied DNS record;
-  - run migration 0461 through the normal deploy.
+  - run migrations 0461 and 0462 through the normal deploy.

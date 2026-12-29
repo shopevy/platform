@@ -20,7 +20,7 @@ export const actorKinds = [
   'job',
   'provider',
   'anonymous',
-  // An AI agent acting for a guest, through the MCP server (migration 0459; docs/api/AGENTS.md §7).
+  // An AI agent acting for a guest, through the MCP server (migration 0461; docs/api/AGENTS.md §7).
   'agent',
 ] as const
 export type ActorKind = (typeof actorKinds)[number]

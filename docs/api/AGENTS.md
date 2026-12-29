@@ -6,7 +6,7 @@ This document is the specification. Each decision cites the audit item it closes
 
 This is not the repo-root `AGENTS.md`, which holds the rules for coding agents working on this repo.
 
-Last updated: 2026-12-29 (first version, decided with the user on 2026-12-29).
+Last updated: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit and client clean-up, checks validated in 0462). Before: 2026-12-29 (first version, decided with the user on 2026-12-29).
 
 ---
 
@@ -76,7 +76,7 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
 | `cancel_order` | write, destructive | Only an unpaid, unshipped order |
 | `request_return` | write | Shipped lines, within the store's window (§5) |
 
-**`/mcp/account`** adds `list_my_orders` and answers 401 without a bearer token. The 401 carries
+**`/mcp/account`** offers only the read tools above plus `list_my_orders`, since a token's scope is `orders.read`: a token never cancels, returns, changes a cart or checks out. It answers 401 without a bearer token. The 401 carries
 `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp/account"` (RFC 9728).
 
 **OAuth** (`apps/api/src/apis/mcp/oauth.ts`): OAuth 2.1 with the store's own host as both the authorization server and the resource.
@@ -87,9 +87,11 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
   - The customer gives an email or mobile number and receives the storefront's own sign-in code (Shop API `requestSignInCode` and `verifySignInCode`, with their limits and log).
   - The page states what is allowed: orders read for 30 days, never paying.
   - It returns a one-time code bound to the S256 PKCE challenge, valid for 10 minutes.
-  - The page is never framed, and is English only until the API carries the store's messages.
+  - The page is never framed. It is English only, with its own plain colours, until the API carries the store's messages and look: an exception to the UI rules for this one server-rendered page (on the card for a translated page).
 - **Token:** `/oauth/token` exchanges the code once for a 30-day bearer token.
-- **Storage:** codes and tokens are stored only as SHA-256 hashes (migration 0461: `agent_client`, `agent_grant`, `agent_token`, system scope only). A token stands for its customer in its store only.
+- **Storage:** codes and tokens are stored only as SHA-256 hashes (migration 0461: `agent_client`, `agent_grant`, `agent_token`, system scope only, as shopper sessions are: a token is looked up before any customer is known). Every query names the store the host resolved, so a token stands for its customer in its store only.
+- **Revoking:** a token lasts 30 days; turning agents off in Settings refuses every token at once. A revoke endpoint is not built.
+- **Clean-up:** the daily cron clears expired codes and tokens, and clients a day old that hold neither.
 
 **Shop API additions** (also usable directly):
 
@@ -165,10 +167,12 @@ Both shopper actions follow storefront ARCHITECTURE §2.1's proposal on #285, wh
 ## 7. Attribution, the activity log and limits
 
 - **Orders:** `order.source` is `storefront`, `app` or `agent`; `order.agent` is the agent's label (migration 0461).
+- **Migration:** 0461 adds the wider activity-log checks `not valid`; 0462 validates them in their own transaction, so log writes are never blocked.
 - **Activity log:** an agent's placing, cancelling and return request are logged with actor kind `agent`, the label, and API `mcp` (LOGGING §4). Carts and searches are not logged, as for shoppers (LOGGING §3).
 - **Limits:**
   - Each agent path is under the Shop API's per-address limit.
   - It is also under a budget per store and agent: `API_RATE_LIMITER`, key `mcp:{store}:{agent}`, 1,200 a minute.
+  - The OAuth paths (register, authorize, token) share that budget per store and address: key `oauth:{store}:{address}`.
   - New carts keep `CART_RATE_LIMITER` per store and address.
 
 ---
@@ -200,7 +204,7 @@ Both shopper actions follow storefront ARCHITECTURE §2.1's proposal on #285, wh
 
 **What reaches every store at once:** the Worker's and store-proxy's deploy brings the MCP server, OAuth, feeds, UCP, payment links and settings to every store, new and existing.
 
-**What needs a migration:** migration 0461. Its defaults need no backfill.
+**What needs a migration:** migrations 0461 and 0462. The defaults need no backfill.
 
 **Structured data:** reaches live stores with the storefront-core minor release, through the core rollout.
 

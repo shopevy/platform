@@ -1,7 +1,7 @@
 import { pgArray, type ScopedSql } from './index'
 
-// OAuth for agents acting for a store's customer (docs/api/AGENTS.md §3; migration 0459), in system scope: every query
-// names the store the request's host resolved, so a client, code or token of one store is never found on another's.
+// OAuth for agents acting for a store's customer (docs/api/AGENTS.md §3; migration 0461), in system scope as shopper
+// sessions are: every query names the store the request's host resolved, so one store's client, code or token is never found on another's.
 
 export interface AgentClientRow {
   id: string
@@ -56,8 +56,12 @@ export const selectAgentToken = async (tx: ScopedSql, storeId: string, tokenHash
     `
   )[0] ?? null
 
-/** Codes and tokens past their time, cleared by the daily cron. */
+/** Codes and tokens past their time, and clients a day old that hold neither, cleared by the daily cron. */
 export const deleteExpiredAgentAuth = async (tx: ScopedSql, now: Date): Promise<void> => {
   await tx`delete from agent_grant where expires_at < ${now}`
   await tx`delete from agent_token where expires_at < ${new Date(now.getTime() - 30 * 86_400_000)}`
+  await tx`
+    delete from agent_client c where c.created_at < ${new Date(now.getTime() - 86_400_000)}
+      and not exists (select 1 from agent_grant g where g.client_id = c.id) and not exists (select 1 from agent_token t where t.client_id = c.id)
+  `
 }

@@ -1,7 +1,7 @@
 import type { ScopedSql } from './index'
 import { primaryHostOf } from './shopCaller'
 
-// Cross-store comparison (docs/api/AGENTS.md §6; migration 0459): the one read across stores, in system scope, of what
+// Cross-store comparison (docs/api/AGENTS.md §6; migration 0461): the one read across stores, in system scope, of what
 // their storefronts already show anyone. Only stores whose merchant opted in, whose partner allows it, that take agents
 // and are open; only products and versions a shopper there can see, priced in the store's own currency.
 

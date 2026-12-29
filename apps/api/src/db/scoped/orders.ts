@@ -127,7 +127,7 @@ export interface OrderSnapshot {
   paymentMethod: string
   paymentDueBy: Date | null
   stockReserved: boolean
-  /** Where it was placed, and by which agent (migration 0459); left out for the ways that don't say. */
+  /** Where it was placed, and by which agent (migration 0461); left out for the ways that don't say. */
   source?: OrderSource | null
   agent?: string | null
   now: Date

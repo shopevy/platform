@@ -1,5 +1,5 @@
--- Agentic commerce (docs/api/AGENTS.md; decided 2026-12-29). Every change adds a column with a default or a new table, so
--- the previous release reads and writes as before; rolling back needs nothing removed.
+-- Agentic commerce (docs/api/AGENTS.md; decided 2026-12-29). New columns with defaults, new tables and two wider activity_log
+-- checks, so the previous release reads and writes as before; rolling back needs nothing removed.
 
 -- Settings › Agents: AI agents may shop at every store unless its merchant turns it off (§2). Cross-store comparison lists a
 -- store's products only once its merchant opts in, and never where its partner has turned it off for all its stores (§6).
@@ -26,13 +26,14 @@ alter table "order" add column source text check (source in ('storefront', 'app'
 alter table "order" add column agent text check (char_length(agent) between 1 and 60);
 grant select (source, agent) on "order" to app_request, app_shop;
 
--- The log names an agent as the actor and the MCP server as where it happened (LOGGING §4).
+-- The log names an agent as the actor and the MCP server as where it happened (LOGGING §4). Added `not valid`, so this
+-- transaction scans no rows; 0462 validates them in its own, without blocking log writes.
 alter table activity_log drop constraint activity_log_actor_kind_check;
 alter table activity_log add constraint activity_log_actor_kind_check check (
   actor_kind in ('staff', 'partner_user', 'person', 'customer', 'rider', 'api_key', 'app_grant', 'support_session', 'job', 'provider', 'anonymous', 'agent')
-);
+) not valid;
 alter table activity_log drop constraint activity_log_api_check;
-alter table activity_log add constraint activity_log_api_check check (api in ('admin', 'platform', 'store', 'shop', 'delivery', 'system', 'mcp'));
+alter table activity_log add constraint activity_log_api_check check (api in ('admin', 'platform', 'store', 'shop', 'delivery', 'system', 'mcp')) not valid;
 
 -- OAuth for agents acting for a store's signed-in customer (§3): clients registered by themselves, a one-time code bound to
 -- its PKCE challenge, and access tokens; hashes only, never a value. A client is the store's own, as its customers are.

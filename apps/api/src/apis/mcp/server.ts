@@ -28,6 +28,7 @@ import { isFeedPath } from '#apis/shop/feeds'
 export const mcpPath = '/mcp'
 export const ucpProfilePath = '/.well-known/ucp'
 export const ucpMcpPath = '/ucp/mcp'
+const oauthPathSet: ReadonlySet<string> = new Set(Object.values(oauthPaths))
 const agentPaths = new Set([mcpPath, accountResourcePath, ucpProfilePath, ucpMcpPath, protectedResourcePath, `${protectedResourcePath}${accountResourcePath}`, authorizationServerPath, oauthPaths.register, oauthPaths.authorize, oauthPaths.token])
 
 /** Whether the path is one of the agent surface's: the MCP servers, OAuth and its metadata, the UCP profile and the feeds. */
@@ -55,6 +56,10 @@ export const handleAgentRequest = async (request: Request, url: URL, context: Sh
   }
   const oauth: OAuthDeps = { sql, storeId: shopper.context.storeId, storeName: shopper.storeName ?? url.hostname, origin, now: context.now, signIn }
   if (url.pathname === ucpProfilePath) return ucpProfile(origin, shopper)
+  // OAuth gets the agent budget too, per store and address, beside the Shop API's per-address limit (§7).
+  if (oauthPathSet.has(url.pathname) && !(await deps.allowAgentCall(`oauth:${shopper.context.storeId}:${context.facts.ip ?? 'none'}`))) {
+    return new Response(JSON.stringify({ error: 'slow_down', error_description: 'Too many requests to this shop. Wait a minute, then try again.' }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '60' } })
+  }
   if (url.pathname === oauthPaths.register) return handleRegister(request, oauth)
   if (url.pathname === oauthPaths.authorize) return handleAuthorize(request, url, oauth)
   if (url.pathname === oauthPaths.token) return handleToken(request, oauth)
@@ -71,7 +76,8 @@ export const handleAgentRequest = async (request: Request, url: URL, context: Sh
 
   const call: ShopCall = async (source, variables, cartToken) => {
     const orderTokenHash = cartToken && /^[0-9a-f]{64}$/.test(cartToken) ? await hashSessionId(cartToken) : null
-    const caller = { kind: 'shopper' as const, customerId: bearer?.customerId ?? null, orderTokenHash }
+    // The token stands for its customer only on the read-only account endpoint; `/mcp`'s writes stay a guest's.
+    const caller = { kind: 'shopper' as const, customerId: account ? (bearer?.customerId ?? null) : null, orderTokenHash }
     const scoped: ShopContext = { ...context, agent, shopper: { ...shopper, context: { ...shopper.context, caller } } }
     const result = await graphql({ schema: shopSchema as GraphQLSchema, source, variableValues: variables, contextValue: scoped })
     const error = result.errors?.[0]
