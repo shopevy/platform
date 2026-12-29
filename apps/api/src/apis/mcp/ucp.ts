@@ -170,7 +170,7 @@ export const ucpTools: readonly Tool[] = [
   },
   {
     name: 'complete_checkout',
-    description: 'UCP: place the order. Answers requires_escalation with continue_url, the payment provider’s page where the buyer pays; never charges. Unpaid after 30 minutes, the order is cancelled.',
+    description: 'UCP: place the order. Answers requires_escalation with continue_url, the payment provider’s page where the buyer pays; never charges. Unpaid by expires_at, the order is cancelled.',
     annotations: ucpAnnotations('Complete checkout', false),
     input: z.object({ meta, id: checkoutId, checkout: z.object({}).loose().optional() }),
     run: async (input, call) => {

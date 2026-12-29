@@ -75,6 +75,8 @@ const giftCardOption = { provider: giftCardMethod, kind: 'other', instructions: 
 
 /** The most orders one page of the shopper's order history holds (ui/store/FIRST-RELEASE, Shop API). */
 export const maxOrderHistoryPage = 50
+/** Stripe closes a Checkout Session within 24 hours: a link outlives its order by a minute only where that fits (docs/api/AGENTS.md §4). */
+const linkMaxMs = 23 * 3_600_000
 
 export const checkoutAudit = { placed: 'order.placed', retried: 'order.payment_retried', markedPaid: 'order.marked_paid', cancelled: 'order.cancelled' } as const
 
@@ -121,7 +123,7 @@ export interface PlacedOrder {
   instructions: string | null
   /** A card provider's payment, for the storefront to take; null for the ways paid later. */
   payment: PaymentStart | null
-  /** When an unpaid order is let go: a card's after 30 minutes, a transfer's after 3 days; null when nothing is due now. */
+  /** When an unpaid order is let go: a card's after a day, a transfer's after 3 days; null when nothing is due now. */
   payBy: Date | null
 }
 
@@ -226,7 +228,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
     try {
       const request = { attemptId, orderId, amount, customer, returnUrl: deps.returnUrl(orderId) }
       // A link outlives the order's due time by a minute, so the sweep closes it at the provider before letting the order go.
-      const linked = asLink && gateway.link ? await gateway.link(account, { ...request, title: deps.paymentTitle, expiresAt: new Date(now().getTime() + cardPaymentMs + 60_000) }) : null
+      const linked = asLink && gateway.link ? await gateway.link(account, { ...request, title: deps.paymentTitle, expiresAt: new Date(now().getTime() + Math.min(cardPaymentMs + 60_000, linkMaxMs)) }) : null
       const started: PaymentStart = linked
         ? { providerRef: linked.providerRef, publicKey: null, accountId: null, clientSecret: null, sessionId: null, redirectUrl: null, paymentUrl: linked.url }
         : await gateway.start(account, { ...request, ...(app ? { app: appOf(app, orderId) } : {}) })
@@ -318,8 +320,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
         if (locked.revision !== cart.revision) throw new Refused('CART_CHANGED')
         // A price or product changed by the merchant since it was priced: the same, so the order is never written at an old price.
         if ((await selectCatalogVersion(tx, storeId)) !== pricedAt) throw new Refused('CART_CHANGED')
-        // Every live order holds its stock as placed; an unpaid card order lets it go after `cardPaymentMs` (PLATFORM-PROMPT §5.4).
-        const holds = mode === 'live'
+        const holds = (covered || isManual(option.provider)) && mode === 'live'
         // Under the card's lock: two orders spending one card can't both take what only one can (the race test).
         if (gift) {
           const held = await lockUsableGiftCard(tx, storeId, gift.id, now())
@@ -379,7 +380,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
         await activity.record(tx, placedEntry(cart.id, number, options))
         if (mode === 'live') await queueStoreEvent(tx, storeId, 'order.placed', { object: 'order', id: cart.id, number }, cart.id, at)
         // Cash on delivery and a transfer go through as placed; a card's on payment (payments.ts).
-        if (holds && !card) await queueOrderUpdate(tx, storeId, { event: 'confirmed', orderId: cart.id }, `confirmed:${cart.id}`)
+        if (holds) await queueOrderUpdate(tx, storeId, { event: 'confirmed', orderId: cart.id }, `confirmed:${cart.id}`)
         // Paid in full by the card: paid as placed, and delivered as any paid order is.
         if (mode === 'live' && option.provider === 'cod') await createOwnDelivery(tx, activity, storeId, cart.id, at, placedEntry(cart.id, number))
         if (covered) {

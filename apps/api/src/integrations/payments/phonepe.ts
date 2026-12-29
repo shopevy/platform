@@ -107,7 +107,7 @@ export const phonepe = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {}
       return { valid: true, providerRef: event.success ? event.data.payload.merchantOrderId : null }
     },
   }
-  // PhonePe's own page, as the storefront's; it closes after `expireAfter`, before the order's 30 minutes (docs/api/AGENTS.md §4).
+  // PhonePe's own page, as the storefront's; it closes after `expireAfter`, well before the order is due (docs/api/AGENTS.md §4).
   gateway.link = async (account, { attemptId, orderId, amount, customer, returnUrl }) => {
     const started = await gateway.start(account, { attemptId, orderId, amount, customer, returnUrl })
     if (!started.redirectUrl) throw new PaymentRefused('no payment page')

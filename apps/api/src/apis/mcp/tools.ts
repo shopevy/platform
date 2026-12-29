@@ -312,7 +312,7 @@ export const tools: readonly Tool[] = [
   {
     name: 'create_checkout',
     description:
-      'Place the order from a ready cart and return a payment_url on the payment provider’s own page for the customer to pay. Never charges: the customer pays there. Unpaid after 30 minutes, the order is cancelled. Show the customer the total first.',
+      'Place the order from a ready cart and return a payment_url on the payment provider’s own page for the customer to pay. Never charges: the customer pays there. Unpaid by pay_by, the order is cancelled. Show the customer the total first.',
     annotations: writes('Create checkout'),
     input: z.object({ cart_token: token, payment_method: z.string().max(40).optional().describe('One of get_store_policies’ payment_methods; the first is used when left out'), age_confirmed: z.boolean().optional() }),
     run: async (input, call) => {

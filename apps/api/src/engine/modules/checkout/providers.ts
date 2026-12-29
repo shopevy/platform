@@ -37,9 +37,9 @@ export const providerLabels: Record<PaymentProvider, string> = {
   bank_transfer: 'Bank transfer',
 }
 
-/** A transfer is due in 3 days (decided 2026-10-05 on #284); a card payment not completed in 30 minutes lets its held stock go (decided 2026-12-29). */
+/** A transfer is due in 3 days (decided 2026-10-05 on #284); a card payment not completed in a day is let go (decided on #309). */
 export const transferDaysMs = 3 * 86_400_000
-export const cardPaymentMs = 30 * 60_000
+export const cardPaymentMs = 86_400_000
 
 /** The account as an adapter acts with it: the store's pasted keys opened only for the call (THIRD-PARTY-ACCESS §3.1). */
 export const openAccount = async (row: GatewayAccountRow, mode: PaymentMode, secrets: SecretBox | null): Promise<GatewayAccount | null> => {
