@@ -569,7 +569,7 @@ advice**: each must be confirmed by whoever owns compliance before the copy is f
       (Consumer Protection (E-Commerce) Rules, Legal Metrology).
     - **Canada**: bilingual (English/French) information for many consumer goods.
       **Australia**: country-of-origin labels for food. **Gulf states**: Arabic labelling for
-      many categories. India and the US are in scope at launch (decided 2026-10-04 on #184).
+      many categories. India and the US are in scope at launch (decided 2026-10-04 on #184). The UAE takes payments since #2165, but its labelling is not checked.
 46. **Category drives the rest.** The product's category (§3 fact 31) switches on the relevant
     sections:
     - **apparel**: fibre, care, size chart;

@@ -796,7 +796,7 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
 - **Stock reservation**: at payment; cash on delivery and bank transfer at placement (a transfer
   unpaid after 3 days is cancelled; decided 2026-10-05)
   (§5.4 Cart and checkout).
-- **Regions**: **India and the US**; a UAE store takes Stripe and bank transfer (decided 2026-12-29, #2165).
+- **Regions**: **India, the US and the UAE** (the UAE since 2026-12-29, #2165: Stripe and bank transfer).
 - **Payment providers**: Stripe, PayPal (US); Razorpay, Cashfree, PhonePe, cash on delivery
   (India); Stripe (UAE, #2165); bank transfer (all three). **US sales tax**: Stripe Tax, on the merchant's own Stripe account
   through Connect (decided 2026-10-05 on #284).

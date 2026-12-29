@@ -398,9 +398,9 @@ appear.
 
 Decided: the merchant's **own** accounts and keys
 ([../api/PLATFORM-PROMPT.md](../api/PLATFORM-PROMPT.md) §3.2, §5.4). **At launch (decided
-2026-10-04 on #184, PLATFORM-PROMPT §8):** India and the US, with **Stripe** and **PayPal** (US),
+2026-10-04 on #184, PLATFORM-PROMPT §8; the UAE added on 2026-12-29, #2165):** India, the US and the UAE, with **Stripe** (US, UAE), **PayPal** (US),
 **Razorpay**, **Cashfree**, **PhonePe** and **cash on delivery** (India), and **bank transfer**
-(both); and since 2026-12-29 (#2165) the UAE, with **Stripe** and **bank transfer**. `apps/api/src/integrations/payments` plans one adapter each. Klarna and the DE region stay
+(all three). `apps/api/src/integrations/payments` plans one adapter each. Klarna and the DE region stay
 in the Store prototype as a demo control only.
 
 The Platform prototype's provider list also has Adyen.
