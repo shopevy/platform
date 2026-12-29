@@ -72,7 +72,7 @@ export const handleRegister = async (request: Request, deps: OAuthDeps): Promise
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
-/** The sign-in and consent page: plain, labelled, keyboard-usable and never framed. English only until the API has the store's messages. */
+/** The sign-in and consent page: plain, labelled, keyboard-usable and never framed. English and plain colours are an approved exception (docs/api/AGENTS.md §3). */
 // `redirectTo` is the client's registered origin: browsers apply form-action to the 302 that ends a form post too.
 const page = (title: string, body: string, status = 200, redirectTo: string | null = null) =>
   new Response(

@@ -87,7 +87,7 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
   - The page states what is allowed: orders read for 30 days, never paying.
   - Registration is open, so the app's name is its own claim: the page says "an app calling itself …" and shows the host its code will be sent to.
   - It returns a one-time code bound to the S256 PKCE challenge, valid for 10 minutes.
-  - The page is never framed. Its form may post only to the store's host, plus, on the code step, the client's registered redirect origin, because browsers apply `form-action` to the redirect that ends the post. It is English only, with its own plain colours, until the API carries the store's messages and look: an exception to the UI rules for this one server-rendered page (on the card for a translated page).
+  - The page is never framed. Its form may post only to the store's host, plus, on the code step, the client's registered redirect origin, because browsers apply `form-action` to the redirect that ends the post. It is English only, with its own plain colours, until the API carries the store's messages and look: an exception to the UI rules for this one server-rendered page, approved by the user on 2026-12-29 (#2157).
 - **Token:** `/oauth/token` exchanges the code once for a 30-day bearer token.
 - **Storage:** codes and tokens are stored only as SHA-256 hashes (migration 0461: `agent_client`, `agent_grant`, `agent_token`, system scope only, as shopper sessions are: a token is looked up before any customer is known). Every query names the store the host resolved, so a token stands for its customer in its store only.
 - **Revoking** (decided 2026-12-29, Kshitij): a token lasts 30 days unless it is ended first.
