@@ -115,6 +115,7 @@ describe('buildInvoice', () => {
 })
 
 describe('renderInvoicePdf', () => {
+  // Real PDFs: 2 to 3 s each, and past the default 5 s on a slow runner (#2173).
   it('makes a one-page A4 PDF, with ₹ and characters the font lacks', async () => {
     const m = buildInvoice(source({ store_name: 'प्योररूट', legal_name: '' }), { number: '2026-27/0001', issuedAt: new Date('2026-12-02T05:00:00Z') }, w)
     const bytes = await renderInvoicePdf(m)
@@ -122,13 +123,13 @@ describe('renderInvoicePdf', () => {
     const doc = await PDFDocument.load(bytes)
     expect(doc.getPageCount()).toBe(1)
     expect(doc.getTitle()).toBe('Tax invoice (GST/VAT) 2026-27/0001')
-  })
+  }, 20_000)
 
   it('runs onto more pages for a long order', async () => {
     const lines = source().lines
     const m = buildInvoice(source({ lines: Array.from({ length: 30 }, () => lines).flat() }), { number: '2026-27/0002', issuedAt: new Date() }, w)
     expect((await PDFDocument.load(await renderInvoicePdf(m))).getPageCount()).toBeGreaterThan(1)
-  })
+  }, 20_000)
 })
 
 describe('invoice links', () => {
