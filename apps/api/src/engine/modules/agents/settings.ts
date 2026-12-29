@@ -1,3 +1,4 @@
+import type { ShopDomain } from '#core/shopHosts'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
@@ -40,7 +41,7 @@ export interface AgentSettingsDeps {
   sql: postgres.Sql
   context: TenantContext
   actor: { id: string; partnerId: string }
-  shopDomain: string | null
+  shopDomain: ShopDomain | null
   activity: ActivityLog
   facts: RequestFacts
 }

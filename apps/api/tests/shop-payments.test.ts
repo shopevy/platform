@@ -636,7 +636,7 @@ describe('a payment link for an agent (docs/api/AGENTS.md §4)', () => {
 describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
   let rpcId = 0
   const mcp = async (method: string, params: Record<string, unknown> = {}, opts: { path?: string; bearer?: string; origin?: string; agentCalls?: boolean } = {}) => {
-    const found = await resolveShopper(db.sql, new Request(`https://${live}/mcp`), live, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${live}/mcp`), live, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: 'Claude-User/1.0' }, couriers: null, payments: wiring, secrets: null, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
     const headers: Record<string, string> = { 'content-type': 'application/json', ...(opts.bearer ? { authorization: `Bearer ${opts.bearer}` } : {}), ...(opts.origin ? { origin: opts.origin } : {}) }
@@ -715,7 +715,7 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     const challenge = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
     const code = 'c'.repeat(64)
     await withSystemScope(db.sql, async (tx) => insertAgentGrant(tx, { codeHash: await hashSessionId(code), clientId: client.id, storeId: stores.us, customerId: customer?.id ?? '', redirectUri: 'https://claude.ai/api/mcp/auth_callback', codeChallenge: challenge, expiresAt: new Date(Date.now() + 60_000) }))
-    const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/token`), live, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/token`), live, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: null }, couriers: null, allowNewCart: async () => true, now: () => new Date() }
     const exchange = (body: Record<string, string>) => handleAgentRequest(new Request(`https://${live}/oauth/token`, { method: 'POST', body: new URLSearchParams(body) }), new URL(`https://${live}/oauth/token`), context, { allowAgentCall: async () => true })
@@ -756,7 +756,7 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
   })
 
   it('signs the customer in on the authorize page, binding the code to its client, address and PKCE challenge', async () => {
-    const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/authorize`), live, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/authorize`), live, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.11', userAgent: null }, couriers: null, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
     const client = await withSystemScope(db.sql, (tx) => insertAgentClient(tx, stores.us, 'Claude', ['https://agent.example/cb']))
@@ -809,7 +809,7 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
   })
 
   it('keeps OAuth under the agent budget, and clears clients a day old that hold no code or token', async () => {
-    const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/register`), live, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${live}/oauth/register`), live, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.9', userAgent: null }, couriers: null, allowNewCart: async () => true, now: () => new Date() }
     const register = (allowed: boolean) =>
@@ -882,7 +882,7 @@ describe('Settings › AI agents on the Store API (docs/api/AGENTS.md §2)', () 
 
 describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §9)', () => {
   const contextOf = async (path: string) => {
-    const found = await resolveShopper(db.sql, new Request(`https://${live}${path}`), live, 'shop.example')
+    const found = await resolveShopper(db.sql, new Request(`https://${live}${path}`), live, { domain: 'shop.example', suffix: '' })
     if (found.kind !== 'found') throw new Error('no store')
     const context: ShopContext = { sql: db.sql, shopper: found.shopper, origin: `https://${live}`, activity: activityLog, facts: { requestId: 'r', ip: '203.0.113.5', userAgent: 'ChatGPT-User/1.0' }, couriers: null, payments: wiring, secrets: null, allowAttempt: async () => true, allowNewCart: async () => true, now: () => new Date() }
     return context
@@ -933,12 +933,13 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
   })
 
   it('lists across stores only those that opted in, matched by GTIN, each naming its own MCP server', async () => {
-    const [search] = crossStoreTools(db.sql, 'shop.example')
+    const [search] = crossStoreTools(db.sql, { domain: 'shop.example', suffix: '' })
     const run = async () => ((await search?.run({ gtin: '0012345678905' }))?.structured['offers'] ?? []) as { variant_id: string; store_mcp: string | null }[]
     expect(await run()).toEqual([])
     await db.sql`update store set cross_store_listing = true where id = ${stores.us}`
     try {
       expect((await run()).map((o) => o.variant_id)).toEqual([mug])
+      expect((await run())[0]?.store_mcp).toBe(`https://${live}/mcp`)
       // Each condition of the read on its own hides the store's offer (§6).
       const product = (await db.sql<{ product_id: string }[]>`select product_id from product_version where id = ${mug}`)[0]?.product_id ?? ''
       const hides = async (change: () => Promise<unknown>, undo: () => Promise<unknown>) => {
