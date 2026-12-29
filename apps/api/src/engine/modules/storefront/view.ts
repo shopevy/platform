@@ -9,6 +9,8 @@ export interface ShopVersionView {
   id: string
   name: string | null
   sku: string | null
+  /** The merchant's GTIN (EAN, UPC or ISBN), checked when saved; null where none is set. */
+  gtin: string | null
   choices: { optionId: string; valueId: string }[]
   price: Money | null
   compareAt: Money | null
@@ -30,6 +32,9 @@ export interface ShopProductView {
   seoDescription: string | null
   warranty: string | null
   returns: string | null
+  brand: string | null
+  /** When the product itself last changed; its prices and stock are read live. */
+  updatedAt: Date
   sizeChartId: string | null
   /** What a download, a service or a gift card tells the shopper (CATALOG-DESIGN T14); null for a physical item. */
   kind: ShopKindView | null
@@ -88,6 +93,7 @@ export const productView = (row: ShopProductRow, f: ViewFacts): ShopProductView 
       id: v.id,
       name: v.name,
       sku: v.sku,
+      gtin: v.barcode,
       choices: v.choices.map((c) => ({ optionId: c.option_id, valueId: c.value_id })),
       price: price.amount === null ? null : { amount: price.amount, currency: f.currency },
       compareAt: price.amount !== null && price.compareAt !== null && price.compareAt > price.amount ? { amount: price.compareAt, currency: f.currency } : null,
@@ -127,6 +133,8 @@ export const productView = (row: ShopProductRow, f: ViewFacts): ShopProductView 
     seoDescription: row.seo_description,
     warranty: row.warranty_text,
     returns: row.returns_text,
+    brand: row.brand,
+    updatedAt: row.updated_at,
     sizeChartId: row.size_chart_id,
     kind: kindOf(row),
     price: cheapest?.price ?? null,

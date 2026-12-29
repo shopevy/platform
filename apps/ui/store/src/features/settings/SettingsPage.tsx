@@ -7,6 +7,7 @@ import { loadActivity } from '../../api/activity'
 import { loadStaffSeats } from '../../api/billing'
 import { loadApps } from '../../api/apps'
 import { loadCustomerAccounts } from '../../api/customerAccounts'
+import { loadAgentSettings } from '../../api/agents'
 import { loadApiKeyChoices, loadApiKeys, loadDeliveries, loadWebhookEvents, loadWebhooks } from '../../api/developers'
 import { loadAllMarkets } from '../../api/markets'
 import { loadFastrr, loadGateways } from '../../api/payments'
@@ -27,6 +28,7 @@ import { StoreInfoTab } from './StoreInfoTab'
 import { SupportAccessTab } from './SupportAccessTab'
 import { AppsTab } from './AppsTab'
 import { CustomerAccountsTab } from './CustomerAccountsTab'
+import { AgentsTab } from './AgentsTab'
 import { DevelopersTab } from './DevelopersTab'
 import { PaymentsTab } from './PaymentsTab'
 import { ShippingTab } from './ShippingTab'
@@ -58,7 +60,7 @@ interface Done {
 type Render = (done: Done, canEdit: boolean) => ReactNode
 type View = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; render: Render }
 
-const apiReads: SettingsReads = { storeInfo: loadStoreInfo, locale: loadLocale, people: loadPeople, staffSeats: loadStaffSeats, suppliers: loadSuppliers, approval: loadApproval, tax: loadTax, invoice: loadInvoiceSettings, markets: loadAllMarkets, catalogue: loadProductBasics, gateways: loadGateways, fastrr: loadFastrr, shipping: loadShipping, customerAccounts: loadCustomerAccounts, apiKeys: loadApiKeys, apiKeyChoices: loadApiKeyChoices, webhooks: loadWebhooks, webhookEvents: loadWebhookEvents, deliveries: loadDeliveries, apps: loadApps, supportAccess: loadSupportAccess, activity: loadActivity, riders: loadRiders, riderPlan: loadRiderPlan, mobileApps: loadMobileApps, places: loadPlaces }
+const apiReads: SettingsReads = { storeInfo: loadStoreInfo, locale: loadLocale, people: loadPeople, staffSeats: loadStaffSeats, suppliers: loadSuppliers, approval: loadApproval, tax: loadTax, invoice: loadInvoiceSettings, markets: loadAllMarkets, catalogue: loadProductBasics, gateways: loadGateways, fastrr: loadFastrr, shipping: loadShipping, customerAccounts: loadCustomerAccounts, agents: loadAgentSettings, apiKeys: loadApiKeys, apiKeyChoices: loadApiKeyChoices, webhooks: loadWebhooks, webhookEvents: loadWebhookEvents, deliveries: loadDeliveries, apps: loadApps, supportAccess: loadSupportAccess, activity: loadActivity, riders: loadRiders, riderPlan: loadRiderPlan, mobileApps: loadMobileApps, places: loadPlaces }
 
 /** What the Own delivery card checks against: the first page of riders and the locations. */
 const deliveryCurrency = async (reads: SettingsReads) => ((await reads.riderPlan()).ownDelivery ? (await reads.shipping()).currency : null)
@@ -122,6 +124,11 @@ const loaders = (reads: SettingsReads, seat: { planName: string | null; owner: b
   customers: async () => {
     const [accounts, info] = await Promise.all([reads.customerAccounts(), reads.storeInfo()])
     return (done, canEdit) => <CustomerAccountsTab accounts={accounts} country={info?.country ?? null} canEdit={canEdit} onSaved={done.toast} />
+  },
+  agents: async () => {
+    const settings = await reads.agents()
+    if (!settings) throw new Error('agent settings missing')
+    return (done, canEdit) => <AgentsTab settings={settings} canEdit={canEdit} onSaved={done.toast} />
   },
   // Each list reads itself again after a write, so a secret shown once survives it.
   developers: async () => {
@@ -245,7 +252,7 @@ export const SettingsPage = () => {
         <DetailTabs
           label={words.tabs.label}
           tabs={settingsTabs.filter((t) => (t !== 'riders' || (owner && listed.riders)) && (t !== 'mobile-apps' || (owner && listed.apps)))}
-          labels={{ 'mobile-apps': words.tabs.mobileApps, riders: words.tabs.riders, store: words.tabs.store, people: words.tabs.people, supplier: words.tabs.supplier, payments: words.tabs.payments, shipping: words.tabs.shipping, warehouse: words.tabs.warehouse, tax: words.tabs.tax, markets: words.tabs.markets, catalogue: words.tabs.catalogue, customers: words.tabs.customers, developers: words.tabs.developers, apps: words.tabs.apps, support: words.tabs.support, activity: words.tabs.activity }}
+          labels={{ 'mobile-apps': words.tabs.mobileApps, riders: words.tabs.riders, store: words.tabs.store, people: words.tabs.people, supplier: words.tabs.supplier, payments: words.tabs.payments, shipping: words.tabs.shipping, warehouse: words.tabs.warehouse, tax: words.tabs.tax, markets: words.tabs.markets, catalogue: words.tabs.catalogue, customers: words.tabs.customers, agents: words.tabs.agents, developers: words.tabs.developers, apps: words.tabs.apps, support: words.tabs.support, activity: words.tabs.activity }}
           current={tab}
           link={(target, props) => <Link to="/settings" search={target === 'store' ? {} : { tab: target }} activeOptions={{ exact: true }} {...props} />}
         />

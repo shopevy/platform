@@ -8,6 +8,10 @@ import type { ScopedSql } from './index'
 export interface StorefrontRow {
   store_id: string
   partner_id: string
+  name: string | null
+  tax_inclusive: boolean
+  /** Settings › Agents: whether AI agents may shop here (docs/api/AGENTS.md §2); on unless the merchant turned it off. */
+  agent_access: boolean
   status: 'trial' | 'active' | 'past_due' | 'suspended' | 'cancelled' | 'closed'
   catalog_version: string
   main_language: string
@@ -25,7 +29,7 @@ export interface StorefrontRow {
 }
 
 const storefrontColumns = (tx: ScopedSql) => tx`
-  s.id as store_id, s.partner_id, s.status,
+  s.id as store_id, s.partner_id, s.name, s.tax_inclusive, s.agent_access, s.status,
   (s.status = 'cancelled' and exists (select 1 from store_subscription x where x.store_id = s.id and x.cancel_at > now())) as selling_out,
   -- A store converting prices shows a new rate's prices: the rate's date moves its version too, as it has no store to touch.
   f.catalog_version::text || case when exists (select 1 from store_currency c where c.store_id = s.id and c.mode = 'convert' and c.status = 'active')

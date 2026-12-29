@@ -377,6 +377,7 @@ export const registerProducts = (builder: StoreBuilder) => {
       }),
       warrantyText: t.exposeString('warranty_text', { nullable: true }),
       returnsText: t.exposeString('returns_text', { nullable: true }),
+      brand: t.exposeString('brand', { nullable: true }),
       seoTitle: t.exposeString('seo_title', { nullable: true }),
       seoDescription: t.exposeString('seo_description', { nullable: true }),
       revision: t.exposeInt('revision'),
@@ -525,6 +526,8 @@ export const registerProducts = (builder: StoreBuilder) => {
       visible: t.boolean(),
       warrantyText: t.string(),
       returnsText: t.string(),
+      // Left out keeps the product's brand; null clears it (docs/api/AGENTS.md §5).
+      brand: t.string(),
       seoTitle: t.string(),
       seoDescription: t.string(),
       options: t.field({ type: [OptionInput], required: true }),

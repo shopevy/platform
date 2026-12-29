@@ -82,6 +82,8 @@ export const route = async (request: Request, env: Env, deps: Deps | null): Prom
   const url = new URL(request.url)
   if (isOwnHost(url.hostname, env.OWN_ZONE)) return listOf(env.OWN_ZONE_PORTALS).includes(url.hostname) ? portal(request, url, env) : fetch(request)
   if (env.DEV_PROXY && isDevHost(url.hostname)) return env.DEV_PROXY.fetch(request)
+  // The cross-store MCP server on the shop domain's own address (docs/api/AGENTS.md §6); nothing else answers there.
+  if (env.SHOP_DOMAIN && url.hostname === env.SHOP_DOMAIN && deps) return url.pathname === '/mcp' ? deps.api.fetch(request) : page('missing', 404)
   if (!deps) return portal(request, url, env)
   try {
     const response = await serveStorefront(request, url, env, deps)

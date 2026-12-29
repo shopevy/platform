@@ -355,7 +355,7 @@ describe('holding stock and placing safely', () => {
       },
     })
     const { shopper } = found
-    const checkout = createCheckout({ sql: racing, context: shopper.context, language: shopper.language, currency: shopper.currency, marketId: shopper.marketId, features: shopper.features, couriers: null, activity: activityLog, facts: { requestId: 'r', ip: null, userAgent: null }, now: () => new Date(), country: shopper.country, mode: 'live', gateways: {}, secrets: null, returnUrl: () => '' })
+    const checkout = createCheckout({ sql: racing, context: shopper.context, language: shopper.language, currency: shopper.currency, marketId: shopper.marketId, features: shopper.features, couriers: null, activity: activityLog, facts: { requestId: 'r', ip: null, userAgent: null }, now: () => new Date(), country: shopper.country, mode: 'live', gateways: {}, secrets: null, returnUrl: () => '', paymentTitle: 'Jaipur Prints', catalogVersion: shopper.catalogVersion.split('.')[0] ?? null })
     expect(await checkout.place('cod')).toMatchObject({ ok: false, reason: 'CART_CHANGED' })
     expect((await shop('{ cart { id } }', token)).data?.['cart']).not.toBeNull()
   })
@@ -402,5 +402,29 @@ describe('a placed line’s version (#1347)', () => {
     const [line] = await db.sql<{ version_name: string }[]>`select version_name from order_line where order_id = ${placed?.orderId ?? ''}`
     expect([...(line?.version_name ?? '')]).toHaveLength(255)
     expect(line?.version_name).toMatch(new RegExp(`^${long('Size')}: ${long('M')} · .*…$`))
+  })
+})
+
+describe('what an agent asks of the Shop API (docs/api/AGENTS.md §3, §5)', () => {
+  beforeAll(async () => {
+    await db.sql`update stock_level set on_hand = on_hand + 10 where version_id = ${kurta}`
+  })
+
+  it('quotes delivery and today’s prices to a pincode with no cart, writing nothing', async () => {
+    const carts = (await db.sql<{ n: number }[]>`select count(*)::int as n from "order" where state = 'cart'`)[0]?.n
+    const quote = (await shop(`{ deliveryQuote(lines: [{ versionId: "${kurta}", quantity: 2 }], country: "IN", postalCode: "411001") { subtotal { amount } deliverable pricesIncludeTax lines { quantity unitPrice { amount } problem } options { id amount { amount } } } }`)).data?.['deliveryQuote']
+    expect(quote).toEqual({ subtotal: { amount: '200000' }, deliverable: true, pricesIncludeTax: true, lines: [{ quantity: 2, unitPrice: { amount: '100000' }, problem: null }], options: expect.arrayContaining([{ id: 'flat', amount: { amount: '5000' } }]) })
+    expect((await db.sql<{ n: number }[]>`select count(*)::int as n from "order" where state = 'cart'`)[0]?.n).toBe(carts)
+    expect((await shop(`{ deliveryQuote(lines: [], country: "IN") { deliverable } }`)).code).toBe('INVALID_INPUT')
+  })
+
+  it('finds a product by the id it kept, as by its web address, with its brand and GTIN', async () => {
+    const [p] = await db.sql<{ product_id: string }[]>`select product_id from product_version where id = ${kurta}`
+    await db.sql`update product set brand = 'Bagru Blocks' where id = ${p?.product_id ?? ''}`
+    await db.sql`update product_version set barcode = '8901234567893' where id = ${kurta}`
+    const byId = (await shop(`{ product(id: "${p?.product_id ?? ''}") { slug brand versions { gtin } } }`)).data?.['product']
+    expect(byId).toEqual({ slug: 'kurta', brand: 'Bagru Blocks', versions: [{ gtin: '8901234567893' }] })
+    expect((await shop('{ product(slug: "kurta", id: "x") { slug } }')).code).toBe('INVALID_INPUT')
+    expect((await shop(`{ product(id: "${crypto.randomUUID()}") { slug } }`)).data?.['product']).toBeNull()
   })
 })

@@ -76,7 +76,7 @@ export type OrderReturn = z.infer<typeof returnSchema>
 const refundSchema = z.object({ id: z.string(), returnId: z.string().nullable(), amount: moneySchema, lines: quantitiesSchema })
 export type OrderRefund = z.infer<typeof refundSchema>
 
-export const eventSchema = z.object({ id: z.string(), action: z.string(), at: z.string(), actorName: z.string().nullable(), note: z.string().nullable() })
+export const eventSchema = z.object({ id: z.string(), action: z.string(), at: z.string(), actorKind: z.string().optional(), actorName: z.string().nullable(), note: z.string().nullable() })
 export type OrderEvent = z.infer<typeof eventSchema>
 
 export const addressSchema = z.object({ name: z.string(), line1: z.string(), line2: z.string().nullable(), city: z.string(), region: z.string().nullable(), postalCode: z.string().nullable(), country: z.string() })
@@ -138,7 +138,7 @@ const money = '{ amount currency }'
 const orderFields = `id number state placedAt customerName
   shippingAddress { name line1 line2 city region postalCode country }
   parts { id supplierId supplierName shippingMode state lines { id name versionName quantity unitPrice ${money} amount ${money} total ${money} fulfilledQuantity returnedQuantity sentToStoreQuantity ${answerFields(true)} } }
-  history { id action at actorName note }
+  history { id action at actorKind actorName note }
   shipments { id kind supplierId warehouseName courierName trackingNumber trackingUrl shippedAt pickupRequestedAt lines ${quantities} }
   returns { id number state reason startedAt lines ${quantities} }
   refunds { id returnId amount ${money} lines ${quantities} }

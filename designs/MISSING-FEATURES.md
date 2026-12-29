@@ -4,7 +4,7 @@ This compares the DF Store merchant portal, as designed in this folder, with **S
 **Wix eCommerce** and the **first Shopevy platform**, which was built on a third-party
 commerce framework and has since been removed from the workspace.
 
-Last updated: 2026-11-12 (#1404: a shopper can add or change their mobile number). Before: 2026-11-09 (#1367: customising a product is specified, so it leaves §2.2). Before: 2026-10-28 (#852: the admin store's Delivery app tab, §4). Before: 2026-10-27 (#846: what an order's Delivery panel draws but the first release doesn't have, §4). Before: 2026-10-23 (#854: what the shop app drawing shows but the first release doesn't have, §5). Before: 2026-10-23 (#837: the delivery app and own-delivery drawings, §4). Earlier: 2026-10-05.
+Last updated: 2026-12-29 (#2157: Settings › AI agents has no prototype screen, §2.8). Before: 2026-11-12 (#1404: a shopper can add or change their mobile number). Before: 2026-11-09 (#1367: customising a product is specified, so it leaves §2.2). Before: 2026-10-28 (#852: the admin store's Delivery app tab, §4). Before: 2026-10-27 (#846: what an order's Delivery panel draws but the first release doesn't have, §4). Before: 2026-10-23 (#854: what the shop app drawing shows but the first release doesn't have, §5). Before: 2026-10-23 (#837: the delivery app and own-delivery drawings, §4). Earlier: 2026-10-05.
 
 "Missing" means DF Store has no screen or flow for the feature at all. When something is
 started but not finished, it is in [INCOMPLETE-FEATURES.md](INCOMPLETE-FEATURES.md).
@@ -182,6 +182,7 @@ docs describe its behaviour instead of a prototype.
 | Webhooks | ✓ | ✓ | ~ | — |
 | Automation (Shopify Flow style: "when X, do Y") | ✓ | ✓ | — | — |
 | Accounting export (Tally, QuickBooks, Xero) | ~ app | ~ | — | — |
+| Settings › AI agents: let AI agents shop, the store’s MCP address, cross-store comparison, return policy | not checked | not checked | — | — (built on #2157 from docs/api/AGENTS.md §2, with no prototype screen) |
 
 ### 2.9 Notifications
 
