@@ -1,4 +1,4 @@
-import { createOwnDelivery } from '#engine/modules/ownDelivery/index'
+import { cancelOrderDelivery, createOwnDelivery } from '#engine/modules/ownDelivery/index'
 import type postgres from 'postgres'
 import { z } from 'zod'
 import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
@@ -464,13 +464,13 @@ export const createCheckout = (deps: CheckoutDeps) => {
     })
   }
 
+  const shopperActor = (by: { agent?: string | null }) => ({ actorKind: by.agent ? ('agent' as const) : customerId ? ('customer' as const) : ('anonymous' as const), actorId: by.agent ? null : customerId, actorLabel: by.agent ?? null })
+
   const shopperEntry = (action: string, target: { id: string; number: string }, reason: string | null, by: { agent?: string | null }): ActivityEntry => ({
     category: 'write',
     action,
     result: 'success',
-    actorKind: by.agent ? 'agent' : customerId ? 'customer' : 'anonymous',
-    actorId: by.agent ? null : customerId,
-    actorLabel: by.agent ?? null,
+    ...shopperActor(by),
     partnerId: context.partnerId,
     storeId,
     customerId,
@@ -509,6 +509,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
       if (!locked || locked.state !== 'placed' || locked.payment_state !== 'pending' || (await anythingShipped(tx, mine.id))) return { ok: false, reason: 'NOT_PENDING' }
       const at = now()
       await releaseStock(tx, storeId, mine.id)
+      // As the store's own cancel does: a rider is told, and never sent for an order that is gone (DELIVERY §3).
+      await cancelOrderDelivery(tx, { storeId, partnerId: context.partnerId, activity, now: at, actor: shopperActor(by), facts, api: by.agent ? 'mcp' : 'shop' }, mine.id)
       await cancelOrder(tx, storeId, mine.id, 'shopper', at)
       await activity.record(tx, shopperEntry(checkoutAudit.cancelled, { id: mine.id, number: mine.number }, 'shopper', by))
       if (mode === 'live') await queueStoreEvent(tx, storeId, 'order.cancelled', { object: 'order', id: mine.id, number: mine.number }, mine.id, at)
