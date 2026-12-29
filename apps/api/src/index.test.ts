@@ -405,7 +405,8 @@ describe('the outbox wake', () => {
 })
 
 // Every query fails here, so each job that runs logs its own failure event: the events name the jobs that ran.
-const unreachable = { ...env, HYPERDRIVE: { connectionString: 'postgres://u:p@127.0.0.1:1/none?connect_timeout=1' } }
+// `backoff=0`: postgres.js otherwise waits three times longer after each refusal, past the time-out once a cron group has 12 jobs.
+const unreachable = { ...env, HYPERDRIVE: { connectionString: 'postgres://u:p@127.0.0.1:1/none?connect_timeout=1&backoff=0' } }
 
 describe('the outbox wake consumer', () => {
   const batchOf = (n: number) => {
@@ -478,7 +479,6 @@ describe('the cron', () => {
     expect(await failures('* * * * *')).toEqual({ events: ['dispatch_sweep_failed', 'sms_expiry_failed', 'whatsapp_expiry_failed', 'core_rollout_failed'], threw: true })
   })
 
-  // 25 jobs, each waiting on a refused connection: about 5 s on Windows, past the default timeout.
   it('runs every job of a group although each one fails', async () => {
     expect(await failures('*/5 * * * *')).toEqual({
       events: ['domain_checks_failed', 'courier_tracking_failed', 'exports_purge_failed', 'unpaid_orders_failed', 'plan_moves_failed', 'trial_end_failed', 'dunning_failed', 'abandoned_carts_failed', 'cart_reminders_failed', 'wishlist_reminders_failed', 'storefront_auto_publish_failed', 'agent_addresses_failed'],
