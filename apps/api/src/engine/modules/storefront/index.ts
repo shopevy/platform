@@ -18,6 +18,7 @@ import {
   selectShopPriceBounds,
   selectShopPricing,
   selectShopProductExtras,
+  selectShopProductById,
   selectShopProductId,
   selectShopProductRows,
   selectShopProducts,
@@ -88,6 +89,8 @@ export interface ProductRequest extends PageRequest {
   /** In the cart currency's minor units; either end may be left open. */
   minPrice?: string | null | undefined
   maxPrice?: string | null | undefined
+  /** Only products with a version that can be bought now. */
+  inStock?: boolean | null | undefined
 }
 
 /** A product page: the product, its sections by Settings › Catalogue, and whether this market sells it here and now. */
@@ -257,7 +260,7 @@ export const createStorefrontCatalog = ({ sql, context, language, currency, mark
       if ((request.after && !after) || (request.before && !before) || (after && !valueFits(sort, after.value)) || (before && !valueFits(sort, before.value))) return { ok: false, reason: 'INVALID_CURSOR' }
       const sortWindow = { limit: window.window.limit, after, before }
       const query: ShopProductQuery = { ...facts.query, collectionId: clean.collection?.id ?? null, filterValueIds: clean.filters, search: clean.search }
-      const rows = await selectShopProducts(tx, storeId, query, sort, sortWindow, clean.price)
+      const rows = await selectShopProducts(tx, storeId, query, sort, sortWindow, clean.price, request.inStock === true)
       const page = pageWith(rows, sortWindow, (r) => encodeValueCursor({ sort, value: r.sort_key, id: r.id }))
       return { ok: true, value: { nodes: await viewsOf(tx, page.nodes.map((r) => r.id), facts), pageInfo: page.pageInfo } }
     })
@@ -282,10 +285,10 @@ export const createStorefrontCatalog = ({ sql, context, language, currency, mark
     })
 
   /** By its web address in the shopper's language or the main one; null for one shoppers can't see. */
-  const product = (slug: string): Promise<ShopProductPage | null> =>
+  const product = (ref: string | { id: string }): Promise<ShopProductPage | null> =>
     inScope(async (tx) => {
-      const clean = slug.trim().toLowerCase()
-      const id = clean === '' || clean.length > 120 ? null : await selectShopProductId(tx, storeId, language, clean)
+      const clean = (typeof ref === 'string' ? ref : ref.id).trim().toLowerCase()
+      const id = typeof ref !== 'string' ? (isUuid(clean) ? await selectShopProductById(tx, storeId, clean) : null) : clean === '' || clean.length > 120 ? null : await selectShopProductId(tx, storeId, language, clean)
       const facts = await pricingIn(tx)
       const extras = id ? await selectShopProductExtras(tx, id, language) : null
       if (!id || !facts || !extras) return null

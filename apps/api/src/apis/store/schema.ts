@@ -19,6 +19,7 @@ import { registerApproval } from './approval'
 import { registerMarkets } from './markets'
 import { registerTranslations } from './translations'
 import { registerStoreInfo } from './storeInfo'
+import { registerAgents } from './agents'
 import { registerTax } from './tax'
 import { registerShipping } from './shipping'
 import { registerRiders } from './riders'
@@ -77,6 +78,7 @@ registerApproval(builder)
 registerMarkets(builder)
 registerTranslations(builder)
 const storeAddress = registerStoreInfo(builder)
+registerAgents(builder)
 registerCatalogExports(builder)
 registerCatalogImports(builder)
 registerShopify(builder)

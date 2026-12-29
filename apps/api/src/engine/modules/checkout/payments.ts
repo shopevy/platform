@@ -12,6 +12,7 @@ import {
   deferUnpaid,
   forgetStripeAccount,
   holdForMerchant,
+  lockPaymentById,
   lockPaymentByRef,
   markOrderPaid,
   markPaymentCaptured,
@@ -232,11 +233,14 @@ export const releaseUnpaidOrders = async (deps: SettleDeps, now: Date): Promise<
 
 export type MerchantEventOutcome = 'handled' | 'ignored' | 'unplaced'
 
+/** A card field's PaymentIntent, or a payment link's Checkout Session (docs/api/AGENTS.md §4). */
+const isPaymentEvent = (type: string) => type.startsWith('payment_intent.') || type.startsWith('checkout.session.')
+
 /** A merchant account's event on the one Stripe endpoint (THIRD-PARTY-ACCESS §3.1); null when no store holds the account. */
 export const handleMerchantStripeEvent = async (deps: SettleDeps, event: { type: string; account: string; objectId: string }): Promise<MerchantEventOutcome | null> => {
   const store = await withSystemScope(deps.sql, (tx) => selectStoreByStripeAccount(tx, event.account))
   // A merchant's kind of event from an account no store holds (disconnected since): answered, never billing's.
-  if (!store) return event.type.startsWith('payment_intent.') || event.type === 'account.application.deauthorized' ? 'unplaced' : null
+  if (!store) return isPaymentEvent(event.type) || event.type === 'account.application.deauthorized' ? 'unplaced' : null
   if (event.type === 'account.application.deauthorized') {
     await withSystemScope(deps.sql, async (tx) => {
       if ((await forgetStripeAccount(tx, event.account, deps.now())) > 0) {
@@ -245,7 +249,7 @@ export const handleMerchantStripeEvent = async (deps: SettleDeps, event: { type:
     })
     return 'handled'
   }
-  if (!event.type.startsWith('payment_intent.')) return 'ignored'
+  if (!isPaymentEvent(event.type)) return 'ignored'
   const payment = await withSystemScope(deps.sql, async (tx) => (await lockPaymentByRef(tx, 'stripe', event.objectId)) ?? null)
   // Not one of ours, or another store's: a payment the merchant took outside Shopevy.
   if (!payment || payment.store_id !== store.store_id) return 'unplaced'
@@ -274,9 +278,8 @@ export const settleFromWebhook = async (deps: SettleDeps, provider: CardProvider
     throw error
   }
   if (!reading.valid) return 'invalid'
-  if (!reading.providerRef) return 'ignored'
-  const providerRef = reading.providerRef
-  const payment = await withSystemScope(deps.sql, (tx) => lockPaymentByRef(tx, provider, providerRef))
+  const { providerRef, attemptId } = reading
+  const payment = await withSystemScope(deps.sql, async (tx) => (providerRef ? await lockPaymentByRef(tx, provider, providerRef) : null) ?? (attemptId ? await lockPaymentById(tx, provider, attemptId) : null))
   // Started outside Shopevy, or through another of the store's accounts: not this address's to settle.
   if (!payment || payment.provider_account_id !== row.id) return 'ignored'
   await settlePayment(deps, payment)

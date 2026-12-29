@@ -25,7 +25,12 @@ const phoneFor = (phone: string) => (/^\+91[6-9]\d{9}$/.test(phone) ? phone.slic
 const orderSchema = z.object({ order_id: z.string(), payment_session_id: z.string().min(1) }).loose()
 const statusSchema = z.object({ order_status: z.string(), order_amount: z.union([z.number(), z.string()]), order_currency: z.string() }).loose()
 const closedStatuses: ReadonlySet<string> = new Set(['EXPIRED', 'TERMINATED'])
-const eventSchema = z.object({ data: z.object({ order: z.object({ order_id: z.string() }).loose() }).loose() }).loose()
+const eventSchema = z.object({ data: z.object({ link_id: z.string().optional(), order: z.object({ order_id: z.string() }).loose().optional() }).loose() }).loose()
+
+// A Payment Link (docs/api/AGENTS.md §4): Cashfree's own page; our id for it is `dl_` and the attempt's id.
+const linkPattern = /^dl_[0-9a-f]{32}$/
+const linkSchema = z.object({ link_id: z.string(), link_url: z.string().url().nullish(), link_status: z.string(), link_amount_paid: z.union([z.number(), z.string()]).nullish(), link_currency: z.string() }).loose()
+const linkOrdersSchema = z.array(z.object({ order_id: z.string(), order_status: z.string() }).loose())
 
 const paymentsSchema = z.array(z.object({ payment_status: z.string(), cf_payment_id: z.union([z.string(), z.number()]) }).loose())
 
@@ -71,7 +76,39 @@ export const cashfree = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {
     )
     return { providerRef: order.order_id, publicKey: null, accountId: null, clientSecret: null, sessionId: order.payment_session_id, redirectUrl: null }
   },
+  link: async (account, request) => {
+    if (!request.customer.phone) throw new PaymentNeedsPhone('cashfree needs a phone')
+    const linkId = `dl_${request.attemptId.replaceAll('-', '')}`
+    const amountToken = `df-amount-${request.attemptId}`
+    const link = await callProvider(
+      fetchImpl,
+      `${baseFor(account.mode)}/links`,
+      {
+        method: 'POST',
+        headers: { ...headersOf(account), 'content-type': 'application/json', 'x-idempotency-key': request.attemptId },
+        body: JSON.stringify({
+          link_id: linkId,
+          link_amount: amountToken,
+          link_currency: request.amount.currency,
+          link_purpose: request.title,
+          customer_details: { customer_phone: phoneFor(request.customer.phone), ...(request.customer.email ? { customer_email: request.customer.email } : {}) },
+          link_expiry_time: request.expiresAt.toISOString(),
+          link_notify: { send_sms: false, send_email: false },
+          link_meta: { return_url: request.returnUrl },
+          link_notes: { df_order_id: request.orderId },
+        }).replace(`"${amountToken}"`, toMajor(request.amount)),
+      },
+      linkSchema,
+    )
+    if (!link.link_url) throw new PaymentRefused('no link page')
+    return { providerRef: linkId, url: link.link_url }
+  },
   cancel: async (account, providerRef) => {
+    if (linkPattern.test(providerRef)) {
+      // Cashfree refuses to cancel a paid link, which the caller reads as paid.
+      await callProvider(fetchImpl, `${baseFor(account.mode)}/links/${providerRef}/cancel`, { method: 'POST', headers: headersOf(account) }, linkSchema)
+      return
+    }
     if (!/^df_[0-9a-f]{32}$/.test(providerRef)) return
     const url = `${baseFor(account.mode)}/orders/${providerRef}`
     let order = await callProvider(fetchImpl, url, { headers: headersOf(account) }, statusSchema)
@@ -82,6 +119,14 @@ export const cashfree = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {
     if (!closedStatuses.has(order.order_status)) throw new PaymentRefused('order not closed')
   },
   outcome: async (account, providerRef): Promise<PaymentOutcome> => {
+    if (linkPattern.test(providerRef)) {
+      const link = await callProvider(fetchImpl, `${baseFor(account.mode)}/links/${providerRef}`, { headers: headersOf(account) }, linkSchema)
+      if (link.link_status === 'PAID' && link.link_amount_paid != null) {
+        const amount = fromDecimalRounded(String(link.link_amount_paid), link.link_currency)
+        return amount ? { state: 'captured', amount } : { state: 'pending' }
+      }
+      return link.link_status === 'EXPIRED' || link.link_status === 'CANCELLED' ? { state: 'failed' } : { state: 'pending' }
+    }
     if (!/^df_[0-9a-f]{32}$/.test(providerRef)) return { state: 'failed' }
     const order = await callProvider(fetchImpl, `${baseFor(account.mode)}/orders/${providerRef}`, { headers: headersOf(account) }, statusSchema)
     if (order.order_status === 'PAID') {
@@ -93,8 +138,13 @@ export const cashfree = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {
     return closedStatuses.has(order.order_status) ? { state: 'failed' } : { state: 'pending' }
   },
   // Our refund id is Cashfree's, so a second call with it is the same refund; the amount as its exact decimal.
-  refund: async (account, providerRef, request) => {
-    if (!/^df_[0-9a-f]{32}$/.test(providerRef)) throw new PaymentRefused('not our order')
+  refund: async (account, linkOrOrder, request) => {
+    // A link is paid through an order Cashfree makes for it; that order is the one refunded.
+    const providerRef = linkPattern.test(linkOrOrder)
+      ? (await callProvider(fetchImpl, `${baseFor(account.mode)}/links/${linkOrOrder}/orders`, { headers: headersOf(account) }, linkOrdersSchema)).find((o) => o.order_status === 'PAID')?.order_id
+      : linkOrOrder
+    if (!providerRef || !/^[A-Za-z0-9_-]{1,50}$/.test(providerRef)) throw new PaymentRefused('not our order')
+    if (!linkPattern.test(linkOrOrder) && !/^df_[0-9a-f]{32}$/.test(providerRef)) throw new PaymentRefused('not our order')
     const reference = referenceOf(request.refundId)
     const amountToken = `df-amount-${request.refundId}`
     const refund = await callProvider(
@@ -124,6 +174,6 @@ export const cashfree = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {
       return { valid: false }
     }
     const event = eventSchema.safeParse(json)
-    return { valid: true, providerRef: event.success ? event.data.data.order.order_id : null }
+    return { valid: true, providerRef: event.success ? (event.data.data.link_id ?? event.data.data.order?.order_id ?? null) : null }
   },
 })

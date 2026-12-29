@@ -35,6 +35,11 @@ const demoTemplateOf = (request: Request): string | null => {
 
 export interface Shopper {
   context: TenantContext
+  storeName: string | null
+  /** Whether the store's prices include tax (Settings › Tax). */
+  taxInclusive: boolean
+  /** Whether the store lets AI agents shop here (docs/api/AGENTS.md §2). */
+  agentAccess: boolean
   /** What the store's storefronts may show: past due keeps selling (FIRST-RELEASE §1), as a cancelled one does until its paid period ends; suspended and closed don't. */
   available: boolean
   catalogVersion: string
@@ -67,6 +72,9 @@ const shopperOf = (row: StorefrontRow, request: Request, orderTokenHash: string 
   const currency = [currencyAsked, market?.currency ?? ''].find((c) => currencies.includes(c)) ?? row.pricing_currency
   return {
     context: { caller: { kind: 'shopper', customerId, orderTokenHash }, partnerId: row.partner_id, storeId: row.store_id, sellerScope: { kind: 'all' }, subscription: row.status === 'closed' ? 'cancelled' : row.status },
+    storeName: row.name,
+    taxInclusive: row.tax_inclusive,
+    agentAccess: row.agent_access,
     available: row.status === 'trial' || row.status === 'active' || row.status === 'past_due' || row.selling_out,
     catalogVersion: row.catalog_version,
     mainLanguage: row.main_language,

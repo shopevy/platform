@@ -145,6 +145,8 @@ describe('what an order page works out', () => {
   it('words the history: a note as written, a cancellation’s reason, and who did it', () => {
     expect(eventText({ id: '1', action: 'order.note_added', at: '', actorKind: 'person', actorName: 'Farhan Ali', note: 'Gift wrap' })).toBe('Note · Gift wrap · Farhan Ali')
     expect(eventText({ id: '1', action: 'order.cancelled', at: '', actorKind: 'system', actorName: 'Unpaid transfer', note: 'unpaid_transfer' })).toBe('Cancelled · Transfer not paid in time · Unpaid transfer')
+    // An agent's name is its own claim: said to be an agent's, even one named like the team.
+    expect(eventText({ id: '1', action: 'order.placed', at: '', actorKind: 'agent', actorName: 'Farhan Ali', note: null })).toBe('Order placed · AI agent “Farhan Ali”')
     expect(eventText({ id: '1', action: 'something.new', at: '', actorKind: 'system', actorName: null, note: 'x' })).toBe(messages.orders.history.actions.other)
   })
 })

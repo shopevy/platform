@@ -53,7 +53,8 @@ export const eventText = (event: OrderEvent, transactionId: string | null = null
   const action = event.action in words.history.actions ? words.history.actions[event.action as keyof typeof words.history.actions] : words.history.actions.other
   const detail = event.action === 'order.note_added' ? event.note : event.action === 'order.cancelled' && event.note ? (cancelWords[event.note] ?? null) : null
   const what = detail ? fill(words.history.withDetail, { action, detail }) : action
-  const line = event.actorName ? fill(words.history.by, { what, name: event.actorName }) : what
+  // An agent names itself, so it never reads as one of the team (docs/api/AGENTS.md §7).
+  const line = event.actorName ? fill(event.actorKind === 'agent' ? words.history.byAgent : words.history.by, { what, name: event.actorName }) : what
   return event.action === 'order.paid' && transactionId ? fill(words.history.withTransaction, { line, id: transactionId }) : line
 }
 

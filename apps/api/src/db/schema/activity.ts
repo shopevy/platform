@@ -20,6 +20,8 @@ export const actorKinds = [
   'job',
   'provider',
   'anonymous',
+  // An AI agent acting for a guest, through the MCP server (migration 0461; docs/api/AGENTS.md §7).
+  'agent',
 ] as const
 export type ActorKind = (typeof actorKinds)[number]
 
@@ -29,7 +31,7 @@ export type AgentKind = (typeof agentKinds)[number]
 export const accessKinds = ['impersonation', 'setup_session', 'support_session'] as const
 export type AccessKind = (typeof accessKinds)[number]
 
-export const activityApis = ['admin', 'platform', 'store', 'shop', 'delivery', 'system'] as const
+export const activityApis = ['admin', 'platform', 'store', 'shop', 'delivery', 'system', 'mcp'] as const
 export type ActivityApi = (typeof activityApis)[number]
 
 /** The lowest audience allowed to see the entry (LOGGING.md §4, §6). */

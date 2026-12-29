@@ -122,6 +122,15 @@ export const lockPaymentByRef = async (tx: ScopedSql, provider: string, provider
     `
   )[0] ?? null
 
+export const lockPaymentById = async (tx: ScopedSql, provider: string, id: string): Promise<PaymentToSettleRow | null> =>
+  (
+    await tx<PaymentToSettleRow[]>`
+      select ${settleColumns(tx)} from payment p join "order" o on o.id = p.order_id join store s on s.id = p.store_id
+      where p.provider = ${provider} and p.id = ${id}
+      for update of p, o
+    `
+  )[0] ?? null
+
 /** The order's latest payment started with a provider: the one a return or a retry is about. */
 export const selectLatestPayment = async (tx: ScopedSql, storeId: string, orderId: string): Promise<PaymentToSettleRow | null> =>
   (

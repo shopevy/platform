@@ -1,5 +1,5 @@
 import { GraphQLError } from 'graphql'
-import { createCartService, type AnswerInput, type CartAddress, type CartGift, type CartChange, type CartLineView, type CartRefusal, type CartResult, type CartView, type CustomisationQuote, type PricedAnswer } from '#engine/modules/cart/index'
+import { createCartService, type AnswerInput, type CartAddress, type CartGift, type CartChange, type CartLineView, type CartRefusal, type CartResult, type CartView, type CustomisationQuote, type DeliveryQuoteView, type PricedAnswer } from '#engine/modules/cart/index'
 import { findGiftCard, type GiftCardView } from '#engine/modules/giftCards/index'
 import type { AvailableOffer } from '#engine/modules/promotions/index'
 import type { DeliveryOption } from '#engine/modules/shipping/index'
@@ -284,8 +284,41 @@ export const registerCart = ({ builder, money: Money_ }: ShopBuilder) => {
     if (values.some((v) => (v?.length ?? 0) > 300)) throw new GraphQLError(words.INVALID_INPUT, { extensions: { code: 'INVALID_INPUT' } })
   }
 
+  const QuoteLine = builder.objectRef<DeliveryQuoteView['lines'][number]>('ShopDeliveryQuoteLine').implement({
+    fields: (t) => ({
+      versionId: t.exposeID('versionId'),
+      quantity: t.exposeInt('quantity'),
+      unitPrice: t.field({ type: Money_, nullable: true, resolve: (l) => l.unitPrice }),
+      lineTotal: t.field({ type: Money_, nullable: true, resolve: (l) => l.lineTotal }),
+      // As a cart line's: unavailable, not_sold_here, not_priced or short; null when it can be bought.
+      problem: t.exposeString('problem', { nullable: true }),
+    }),
+  })
+  const DeliveryQuote = builder.objectRef<DeliveryQuoteView>('ShopDeliveryQuote').implement({
+    fields: (t) => ({
+      lines: t.field({ type: [QuoteLine], resolve: (q) => q.lines }),
+      // Before offers and, where prices exclude it, tax: both are worked out in a cart.
+      subtotal: t.field({ type: Money_, resolve: (q) => q.subtotal }),
+      deliverable: t.exposeBoolean('deliverable'),
+      options: t.field({ type: [Option], resolve: (q) => q.options }),
+      pricesIncludeTax: t.boolean({ resolve: (_, __, ctx) => shopOf(ctx).shopper.taxInclusive }),
+    }),
+  })
+  const QuoteLineInput = builder.inputType('ShopQuoteLineInput', { fields: (t) => ({ versionId: t.id({ required: true }), quantity: t.int({ required: true }) }) })
+
   builder.queryFields((t) => ({
     cart: t.field({ type: Cart, nullable: true, extensions: { access: read }, resolve: async (_, __, ctx) => (await cartOf(ctx)).cart() }),
+    // Delivery and today's prices to an address with no cart (docs/api/AGENTS.md §3): for an agent before it builds one.
+    deliveryQuote: t.field({
+      type: DeliveryQuote,
+      args: { lines: t.arg({ type: [QuoteLineInput], required: true }), country: t.arg.string({ required: true }), postalCode: t.arg.string(), region: t.arg.string() },
+      extensions: { access: read },
+      resolve: async (_, args, ctx) => {
+        if (args.country.length > 2 || (args.postalCode?.length ?? 0) > 20 || (args.region?.length ?? 0) > 100) throw new GraphQLError(words.INVALID_INPUT, { extensions: { code: 'INVALID_INPUT' } })
+        const lines = args.lines.map((l) => ({ versionId: String(l.versionId), quantity: l.quantity }))
+        return answered(await (await cartOf(ctx)).deliveryQuote(lines, { country: args.country, postal: args.postalCode ?? null, region: args.region ?? null }))
+      },
+    }),
     // The customisation modal's live total (storefront ARCHITECTURE §3.5): priced by the engine, never cached, writing nothing.
     customisationQuote: t.field({
       type: Quote,

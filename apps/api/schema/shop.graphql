@@ -13,7 +13,7 @@ type Mutation {
   confirmPhone(code: String!, to: String!): Boolean
   deleteAddress(id: ID!): Boolean
   payOrder(app: ShopAppPaymentInput, orderId: ID!): ShopPaymentStart
-  placeOrder(ageConfirmed: Boolean, app: ShopAppPaymentInput, provider: String!): ShopPlacedOrder
+  placeOrder(ageConfirmed: Boolean, app: ShopAppPaymentInput, paymentLink: Boolean, provider: String!): ShopPlacedOrder
   registerPushDevice(orderId: ID, platform: ShopPushPlatform!, token: String!): Boolean
   removeCode(code: String!): ShopCartChange
   removeFromWishlist(productId: ID!): Boolean
@@ -55,6 +55,7 @@ type Query {
   contentPage(slug: String!): ShopContentPage
   contentPages(after: String, before: String, first: Int, inMenu: Boolean): ShopContentPagePage
   customisationQuote(answers: [ShopAnswerInput!]!, quantity: Int!, versionId: ID!): ShopCustomisationQuote
+  deliveryQuote(country: String!, lines: [ShopQuoteLineInput!]!, postalCode: String, region: String): ShopDeliveryQuote
   fastrrCheckout: ShopFastrr
   giftCardBalance(number: String!): ShopGiftCardBalance
   health: String
@@ -63,8 +64,9 @@ type Query {
   order(id: ID!): ShopOrder
   orderHistory(after: String, first: Int): ShopOrderSummaryPage
   paymentOptions: [ShopPaymentOption!]
-  product(slug: String!): ShopProduct
-  products(after: String, before: String, collection: String, filters: [ID!], first: Int, maxPrice: String, minPrice: String, search: String, sort: ShopProductSort): ShopProductPage
+  product(id: ID, slug: String): ShopProduct
+  products(after: String, before: String, collection: String, filters: [ID!], first: Int, inStock: Boolean, maxPrice: String, minPrice: String, search: String, sort: ShopProductSort): ShopProductPage
+  returnPolicy: ShopReturnPolicy
   search(after: String, before: String, first: Int, query: String!): ShopProductPage
   shopAsset(id: ID!): Image
   signInOptions: ShopSignInOptions
@@ -367,6 +369,22 @@ type ShopDeliveryPosition {
   reportedAt: String
 }
 
+type ShopDeliveryQuote {
+  deliverable: Boolean
+  lines: [ShopDeliveryQuoteLine!]
+  options: [ShopDeliveryOption!]
+  pricesIncludeTax: Boolean
+  subtotal: ShopMoney
+}
+
+type ShopDeliveryQuoteLine {
+  lineTotal: ShopMoney
+  problem: String
+  quantity: Int
+  unitPrice: ShopMoney
+  versionId: ID
+}
+
 type ShopDeliveryRider {
   firstName: String
   phone: String
@@ -611,6 +629,7 @@ type ShopOrderLicenceKey {
 type ShopOrderLine {
   answers: [ShopOrderAnswer!]
   gift: ShopOrderGift
+  id: ID
   lineTotal: ShopMoney
   name: String
   quantity: Int
@@ -651,6 +670,7 @@ type ShopPaymentStart {
   ephemeralKeySecret: String
   mode: String
   payWithinSeconds: Int
+  paymentUrl: String
   providerOrderId: String
   providerRef: String
   publicKey: String
@@ -670,6 +690,7 @@ type ShopPlacedOrder {
   instructions: String
   number: String
   orderId: ID
+  payBy: String
   payment: ShopPaymentStart
   provider: String
   total: ShopMoney
@@ -682,6 +703,7 @@ type ShopPriceBounds {
 
 type ShopProduct {
   badges: [ShopBadge!]
+  brand: String
   compareAt: ShopMoney
   compliance: [ShopCompliance!]
   customiseDisplay: String
@@ -702,6 +724,7 @@ type ShopProduct {
   productType: String
   questions: [ShopQuestion!]
   related: [ShopProductSummary!]
+  returnPolicy: ShopReturnPolicy
   returns: String
   seoDescription: String
   seoTitle: String
@@ -712,6 +735,7 @@ type ShopProduct {
   specs: [ShopSpec!]
   story: [ShopStoryModule!]
   storyTemplate: String
+  updatedAt: String
   versions: [ShopVersion!]
   video: ShopVideo
   warranty: String
@@ -785,10 +809,22 @@ type ShopQuestionCondition {
   questionId: ID
 }
 
+input ShopQuoteLineInput {
+  quantity: Int!
+  versionId: ID!
+}
+
 type ShopRestoredCart {
   cart: ShopCart
   cartToken: String
   signInRequired: Boolean
+}
+
+type ShopReturnPolicy {
+  accepted: Boolean
+  refundMethod: String
+  shippingPaidBy: String
+  windowDays: Int
 }
 
 type ShopSavedAddress {
@@ -946,6 +982,7 @@ type ShopVersion {
   available: Int
   choices: [ShopVersionChoice!]
   compareAt: ShopMoney
+  gtin: String
   id: ID
   inStock: Boolean
   name: String

@@ -20,7 +20,19 @@ export type SeoInput = {
   /** The same page in each language, `x-default` among them (ARCHITECTURE §8 "hreflang"). */
   alternates?: readonly { language: string; url: string }[] | undefined
   preview: boolean
-  product?: { name: string; price: Money; available: boolean; description?: string | null | undefined; image?: string | null | undefined; images?: readonly string[] | undefined } | undefined
+  /** `variants`: each priced version, so a product of several is an AggregateOffer with its range (docs/api/AGENTS.md §8). */
+  product?:
+    | {
+        name: string
+        price: Money
+        available: boolean
+        description?: string | null | undefined
+        image?: string | null | undefined
+        images?: readonly string[] | undefined
+        brand?: string | null | undefined
+        variants?: readonly { sku: string | null; gtin: string | null; price: Money; available: boolean }[] | undefined
+      }
+    | undefined
   breadcrumbs?: readonly Link[] | undefined
   /** A collection's products, in the order its page lists them. */
   items?: readonly Link[] | undefined
@@ -75,21 +87,36 @@ export const seoFor = (p: SeoInput): Seo => {
   }
   const images = p.product?.images ?? (p.product?.image ? [p.product.image] : [])
   const productText = textOfRichText(p.product?.description ?? '')
-  if (p.product)
+  if (p.product) {
+    const availability = (available: boolean) => (available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock')
+    const variants = (p.product.variants ?? []).filter((v) => v.price.currency === p.product?.price.currency)
+    const [only] = variants.length === 1 ? variants : []
+    const pick = (lower: boolean) => variants.reduce((a, b) => ((BigInt(b.price.amount) < BigInt(a.price.amount)) === lower ? b : a)).price
+    // One price for one version; a range across several, never a price no version carries (AGENTS.md "No invented data").
+    const offers =
+      variants.length > 1
+        ? {
+            '@type': 'AggregateOffer',
+            url: p.url,
+            lowPrice: toDecimal(pick(true)),
+            highPrice: toDecimal(pick(false)),
+            offerCount: variants.length,
+            priceCurrency: p.product.price.currency,
+            availability: availability(p.product.available),
+          }
+        : { '@type': 'Offer', url: p.url, price: toDecimal(p.product.price), priceCurrency: p.product.price.currency, availability: availability(p.product.available) }
     jsonLd.push({
       '@context': context,
       '@type': 'Product',
       name: p.product.name,
       ...(productText ? { description: productText } : {}),
       ...(images.length ? { image: images } : {}),
-      offers: {
-        '@type': 'Offer',
-        url: p.url,
-        price: toDecimal(p.product.price),
-        priceCurrency: p.product.price.currency,
-        availability: p.product.available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      },
+      ...(p.product.brand ? { brand: { '@type': 'Brand', name: p.product.brand } } : {}),
+      ...(only?.sku ? { sku: only.sku } : {}),
+      ...(only?.gtin ? { gtin: only.gtin } : {}),
+      offers,
     })
+  }
   if (p.breadcrumbs?.length) jsonLd.push({ '@context': context, '@type': 'BreadcrumbList', itemListElement: listOf(p.breadcrumbs) })
   if (p.items?.length) jsonLd.push({ '@context': context, '@type': 'ItemList', itemListElement: listOf(p.items) })
   if (p.article)

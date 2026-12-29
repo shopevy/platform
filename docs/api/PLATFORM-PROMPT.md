@@ -411,7 +411,9 @@ Design each module's responsibilities, tables, public API, events and invariants
   pays it ("reserved" is sold and not yet shipped, Inventory above). A card order unpaid
   **30 minutes** after placing is cancelled and its stock, codes and gift card go back (decided
   2026-12-29 on #2163, replacing "reserved at payment", 2026-10-04 on #184, and "a card order
-  unpaid for a day", #309). **Orders paid later** (cash on delivery, bank transfer; decided
+  unpaid for a day", #309). Placing is refused as `CART_CHANGED` if a catalogue change made
+  since the cart was priced alters what it costs or holds, checked under the cart's lock; an edit
+  to anything else lets it through (decided 2026-12-29). **Orders paid later** (cash on delivery, bank transfer; decided
   2026-10-05 on #284): the order is accepted when placed, so it reserves then, after the same
   re-check; cancelling it releases the stock, and so does a bank transfer left unpaid for **3
   days**, a system cancellation logged with the system as actor (LOGGING §3); "Mark as paid"
