@@ -50,14 +50,17 @@ export const handleAgentRequest = async (request: Request, url: URL, context: Sh
   if (!shopper.agentAccess || !shopper.available) {
     return new Response(JSON.stringify({ error: 'agents_off', message: 'This shop does not take AI agents. Open its website instead.' }), { status: 403, headers: { 'content-type': 'application/json' } })
   }
+  // Every limit below is per address, so a caller without one is refused, never pooled (as handleShop does).
+  const address = context.facts.ip
+  if (!address) return new Response(null, { status: 429, headers: { 'retry-after': '60' } })
   const signIn: OAuthDeps['signIn'] = async (source, variables) => {
     const result = await graphql({ schema: shopSchema as GraphQLSchema, source, variableValues: variables, contextValue: { ...context } })
     return { data: (result.data as Record<string, unknown> | null | undefined) ?? null, code: (result.errors?.[0]?.extensions['code'] as string | undefined) ?? (result.errors ? 'FAILED' : null) }
   }
-  const oauth: OAuthDeps = { sql, storeId: shopper.context.storeId, storeName: shopper.storeName ?? url.hostname, origin, address: context.facts.ip ?? 'none', now: context.now, signIn }
+  const oauth: OAuthDeps = { sql, storeId: shopper.context.storeId, storeName: shopper.storeName ?? url.hostname, origin, address, now: context.now, signIn }
   if (url.pathname === ucpProfilePath) return ucpProfile(origin, shopper)
   // OAuth gets the agent budget too, per store and address, beside the Shop API's per-address limit (§7).
-  if (oauthPathSet.has(url.pathname) && !(await deps.allowAgentCall(`oauth:${shopper.context.storeId}:${context.facts.ip ?? 'none'}`))) {
+  if (oauthPathSet.has(url.pathname) && !(await deps.allowAgentCall(`oauth:${shopper.context.storeId}:${address}`))) {
     return new Response(JSON.stringify({ error: 'slow_down', error_description: 'Too many requests to this shop. Wait a minute, then try again.' }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '60' } })
   }
   if (url.pathname === oauthPaths.register) return handleRegister(request, oauth)
@@ -73,7 +76,7 @@ export const handleAgentRequest = async (request: Request, url: URL, context: Sh
   if (account && !bearer) return signInRequired(origin)
   const agent = bearer?.agent ?? agentLabelOf(context.facts.userAgent)
   // Keyed on the address too: a label from the User-Agent is the caller's own to vary, and one shared would pool strangers.
-  if (!(await deps.allowAgentCall(`mcp:${shopper.context.storeId}:${agent}:${context.facts.ip ?? 'none'}`))) return rpc(null, { error: { code: -32000, message: 'Too many requests to this shop. Wait a minute, then try again.' } }, 429)
+  if (!(await deps.allowAgentCall(`mcp:${shopper.context.storeId}:${agent}:${address}`))) return rpc(null, { error: { code: -32000, message: 'Too many requests to this shop. Wait a minute, then try again.' } }, 429)
 
   const call: ShopCall = async (source, variables, cartToken) => {
     const orderTokenHash = cartToken && /^[0-9a-f]{64}$/.test(cartToken) ? await hashSessionId(cartToken) : null

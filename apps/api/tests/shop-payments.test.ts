@@ -815,6 +815,11 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     const register = (allowed: boolean) =>
       handleAgentRequest(new Request(`https://${live}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Budget', redirect_uris: ['https://agent.example/cb'] }) }), new URL(`https://${live}/oauth/register`), context, { allowAgentCall: async () => allowed })
     expect((await register(false)).status).toBe(429)
+    // Without an address there is no limit of its own to hold it to, so it is refused.
+    const { facts } = context
+    context.facts = { ...facts, ip: null }
+    expect((await register(true)).status).toBe(429)
+    context.facts = facts
     const registered = await register(true)
     expect(registered.status).toBe(201)
     const clientId = ((await registered.json()) as { client_id: string }).client_id

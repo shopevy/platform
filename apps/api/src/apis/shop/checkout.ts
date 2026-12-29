@@ -136,7 +136,7 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
       instructions: t.exposeString('instructions', { nullable: true }),
       // A card provider's payment to take now; null for the ways paid later.
       payment: t.field({ type: Start, nullable: true, resolve: (p) => p.payment }),
-      // When the order is let go unpaid: 30 minutes for a card, 3 days for a transfer; null when nothing is due now.
+      // When the order is let go unpaid: a day for a card, 3 days for a transfer; null when nothing is due now.
       payBy: t.string({ nullable: true, resolve: (p) => p.payBy?.toISOString() ?? null }),
     }),
   })
