@@ -17,6 +17,10 @@ export const insertAgentClient = async (tx: ScopedSql, storeId: string, name: st
   return row
 }
 
+/** How many clients registered in this store since a time: registration is capped per store and hour. */
+export const countAgentClientsSince = async (tx: ScopedSql, storeId: string, since: Date): Promise<number> =>
+  (await tx<{ n: number }[]>`select count(*)::int as n from agent_client where store_id = ${storeId} and created_at > ${since}`)[0]?.n ?? 0
+
 export const selectAgentClient = async (tx: ScopedSql, storeId: string, id: string): Promise<AgentClientRow | null> =>
   (await tx<AgentClientRow[]>`select id, client_name, redirect_uris from agent_client where id = ${id} and store_id = ${storeId}`)[0] ?? null
 

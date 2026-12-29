@@ -23,9 +23,17 @@ export interface CrossStoreOfferRow {
   updated_at: Date
 }
 
+/** Where the last page ended, in the read's own order: currency, price, store, version. */
+export interface CrossStoreAfter {
+  currency: string
+  amount: string
+  storeId: string
+  versionId: string
+}
+
 export const selectCrossStoreOffers = (
   tx: ScopedSql,
-  q: { search: string | null; gtin: string | null; brand: string | null; country: string | null; limit: number },
+  q: { search: string | null; gtin: string | null; brand: string | null; country: string | null; after: CrossStoreAfter | null; limit: number },
   shopDomain: string | null,
 ): Promise<CrossStoreOfferRow[]> => tx<CrossStoreOfferRow[]>`
   select s.id as store_id, s.name as store_name, ${primaryHostOf(tx, shopDomain)} as store_host, s.country,
@@ -43,6 +51,7 @@ export const selectCrossStoreOffers = (
     and ${q.country ? tx`s.country = ${q.country}` : tx`true`}
     and ${q.gtin ? tx`v.barcode = ${q.gtin}` : tx`true`}
     and ${q.brand ? tx`lower(p.brand) = lower(${q.brand})` : tx`true`}
+    and ${q.after ? tx`(vp.currency, vp.amount, s.id, v.id) > (${q.after.currency}, ${q.after.amount}::bigint, ${q.after.storeId}::uuid, ${q.after.versionId}::uuid)` : tx`true`}
     and ${q.search ? tx`(p.search @@ plainto_tsquery('simple', ${q.search}) or p.name ilike ${`%${q.search.replaceAll(/[\\%_]/g, (c) => `\\${c}`)}%`})` : tx`true`}
   order by vp.currency, vp.amount, s.id, v.id
   limit ${q.limit}

@@ -736,6 +736,16 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     await withSystemScope(db.sql, async (tx) => insertAgentGrant(tx, { codeHash: await hashSessionId(another), clientId: client.id, storeId: stores.us, customerId: customer?.id ?? '', redirectUri: form.redirect_uri, codeChallenge: challenge, expiresAt: new Date(Date.now() + 60_000) }))
     expect(await withSystemScope(db.sql, async (tx) => takeAgentGrant(tx, stores.other, await hashSessionId(another), new Date()))).toBeNull()
     expect(await withSystemScope(db.sql, async (tx) => takeAgentGrant(tx, stores.us, await hashSessionId(another), new Date()))).toMatchObject({ client_id: client.id })
+    // On /mcp the token stands for nobody: no account tools, and writes stay a guest's.
+    expect(((await mcp('tools/list', {}, { bearer: accessToken })).body?.result?.tools ?? []).map((t) => t.name)).not.toContain('list_my_orders')
+    // An expired code is never exchanged, and an expired token stands for nobody.
+    const stale = 'f'.repeat(64)
+    await withSystemScope(db.sql, async (tx) => insertAgentGrant(tx, { codeHash: await hashSessionId(stale), clientId: client.id, storeId: stores.us, customerId: customer?.id ?? '', redirectUri: form.redirect_uri, codeChallenge: challenge, expiresAt: new Date(Date.now() - 1_000) }))
+    expect((await exchange({ ...form, code: stale, code_verifier: verifier })).status).toBe(400)
+    const expired = '9'.repeat(64)
+    await withSystemScope(db.sql, async (tx) => insertAgentToken(tx, { tokenHash: await hashSessionId(expired), clientId: client.id, storeId: stores.us, customerId: customer?.id ?? '', expiresAt: new Date(Date.now() - 1_000) }))
+    expect(await resolveAgentBearer(db.sql, stores.us, new Request(`https://${live}/mcp/account`, { headers: { authorization: `Bearer ${expired}` } }), new Date())).toBeNull()
+    expect((await mcp('tools/list', {}, { path: '/mcp/account', bearer: expired })).status).toBe(401)
   })
 
   it('keeps OAuth under the agent budget, and clears clients a day old that hold no code or token', async () => {
@@ -745,7 +755,24 @@ describe('the store’s MCP server (docs/api/AGENTS.md §3, §4)', () => {
     const register = (allowed: boolean) =>
       handleAgentRequest(new Request(`https://${live}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Budget', redirect_uris: ['https://agent.example/cb'] }) }), new URL(`https://${live}/oauth/register`), context, { allowAgentCall: async () => allowed })
     expect((await register(false)).status).toBe(429)
-    expect((await register(true)).status).toBe(201)
+    const registered = await register(true)
+    expect(registered.status).toBe(201)
+    const clientId = ((await registered.json()) as { client_id: string }).client_id
+
+    // The code step's form may end in a redirect to the client, so its CSP allows that origin and no other.
+    const authorize = await handleAgentRequest(
+      new Request(`https://${live}/oauth/authorize`, { method: 'POST', body: new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: 'https://agent.example/cb', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256', step: 'send', to: 'buyer@example.com' }) }),
+      new URL(`https://${live}/oauth/authorize`), context, { allowAgentCall: async () => true },
+    )
+    expect(authorize.headers.get('content-security-policy')).toContain("form-action 'self' https://agent.example;")
+
+    // A store takes at most 100 new clients an hour.
+    await db.sql`insert into agent_client (store_id, client_name, redirect_uris) select ${stores.us}, 'Flood', '{https://agent.example/cb}' from generate_series(1, 100)`
+    try {
+      expect((await register(true)).status).toBe(429)
+    } finally {
+      await db.sql`delete from agent_client where store_id = ${stores.us} and client_name = 'Flood'`
+    }
 
     const old = new Date(Date.now() - 2 * 86_400_000)
     const [idle] = await db.sql<{ id: string }[]>`insert into agent_client (store_id, client_name, redirect_uris, created_at) values (${stores.us}, 'Idle', '{https://agent.example/cb}', ${old}) returning id`
@@ -835,6 +862,22 @@ describe('UCP, feeds and cross-store comparison (docs/api/AGENTS.md §6, §8, §
       await hides(() => db.sql`update product set approval_status = 'pending' where id = ${product}`, () => db.sql`update product set approval_status = null where id = ${product}`)
       await hides(() => db.sql`update product set is_sample = true where id = ${product}`, () => db.sql`update product set is_sample = false where id = ${product}`)
       await hides(() => db.sql`update product_version set visibility = 'hidden' where id = ${mug}`, () => db.sql`update product_version set visibility = 'visible' where id = ${mug}`)
+
+      // Pages: a second store's offer for the same GTIN comes on the next page, through the cursor.
+      const [p2] = await db.sql<{ id: string }[]>`insert into product (store_id, name, slug, visibility) values (${stores.other}, 'Mug', 'mug', 'visible') returning id`
+      const [v2] = await db.sql<{ id: string }[]>`insert into product_version (store_id, product_id, sku, position, track_stock, barcode) values (${stores.other}, ${p2?.id ?? ''}, 'M1', 0, false, '0012345678905') returning id`
+      await db.sql`insert into version_price (version_id, store_id, currency, amount) values (${v2?.id ?? ''}, ${stores.other}, 'USD', 2500)`
+      await db.sql`update store set cross_store_listing = true where id = ${stores.other}`
+      try {
+        const first = (await search?.run({ gtin: '0012345678905', limit: 1 }))?.structured as { offers: { variant_id: string }[]; next_cursor: string | null }
+        expect(first.offers.map((o) => o.variant_id)).toEqual([mug])
+        const second = (await search?.run({ gtin: '0012345678905', limit: 1, cursor: first.next_cursor ?? '' }))?.structured as { offers: { variant_id: string }[]; next_cursor: string | null }
+        expect(second).toEqual({ offers: [expect.objectContaining({ variant_id: v2?.id })], next_cursor: null })
+        expect((await search?.run({ gtin: '0012345678905', cursor: 'not-a-cursor' }))?.isError).toBe(true)
+      } finally {
+        await db.sql`update store set cross_store_listing = false where id = ${stores.other}`
+        await db.sql`update product set deleted_at = now() where id = ${p2?.id ?? ''}`
+      }
     } finally {
       await db.sql`update store set cross_store_listing = false where id = ${stores.us}`
     }

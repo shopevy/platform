@@ -1,7 +1,7 @@
 import type postgres from 'postgres'
 import { z } from 'zod'
 import { toMajor } from '#core/money'
-import { selectCrossStoreOffers, type CrossStoreOfferRow } from '#db/scoped/crossStore'
+import { selectCrossStoreOffers, type CrossStoreAfter, type CrossStoreOfferRow } from '#db/scoped/crossStore'
 import { withSystemScope } from '#db/scoped/index'
 import { answerRpc, type RpcTool } from './rpc'
 
@@ -27,6 +27,23 @@ const offersOut = (rows: CrossStoreOfferRow[]) =>
     updated_at: r.updated_at,
   }))
 
+const after = z.object({ currency: z.string().length(3), amount: z.string().regex(/^[0-9]{1,18}$/), storeId: z.uuid(), versionId: z.uuid() })
+const cursorOf = (row: CrossStoreOfferRow): string => btoa(JSON.stringify({ currency: row.currency, amount: row.amount, storeId: row.store_id, versionId: row.version_id }))
+const afterOf = (cursor: string | undefined): CrossStoreAfter | null | 'bad' => {
+  if (!cursor) return null
+  const parsed = after.safeParse((() => { try { return JSON.parse(atob(cursor)) as unknown } catch { return null } })())
+  return parsed.success ? parsed.data : 'bad'
+}
+const badCursor = { structured: { error: 'INVALID_INPUT', message: 'That cursor is not one this server gave. Search again without it.' }, isError: true }
+
+/** One page and where the next starts: a row past the page says there is one. */
+const paged = async (read: (limit: number) => Promise<CrossStoreOfferRow[]>, limit: number) => {
+  const rows = await read(limit + 1)
+  const page = rows.slice(0, limit)
+  const last = page.at(-1)
+  return { offers: offersOut(page), next_cursor: rows.length > limit && last ? cursorOf(last) : null }
+}
+
 const readOnly = (title: string) => ({ title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false })
 
 export const crossStoreTools = (sql: postgres.Sql, shopDomain: string | null): RpcTool[] => [
@@ -34,24 +51,28 @@ export const crossStoreTools = (sql: postgres.Sql, shopDomain: string | null): R
     name: 'search_across_stores',
     description: 'Find a product across the stores on this platform that list themselves for comparison. Each offer gives its store’s own MCP address: use it for delivery quotes, cart and checkout.',
     annotations: readOnly('Search across stores'),
-    input: z.object({ query: z.string().min(2).max(100).optional(), brand: z.string().max(120).optional(), gtin: gtin.optional(), country: z.string().length(2).optional(), limit: z.number().int().min(1).max(50).optional() }),
+    input: z.object({ query: z.string().min(2).max(100).optional(), brand: z.string().max(120).optional(), gtin: gtin.optional(), country: z.string().length(2).optional(), limit: z.number().int().min(1).max(50).optional(), cursor: z.string().max(400).optional() }),
     run: async (input) => {
-      const i = input as { query?: string; brand?: string; gtin?: string; country?: string; limit?: number }
+      const i = input as { query?: string; brand?: string; gtin?: string; country?: string; limit?: number; cursor?: string }
       if (!i.query && !i.gtin && !i.brand) return { structured: { error: 'INVALID_INPUT', message: 'Give a query, a brand or a GTIN.' }, isError: true }
-      const rows = await withSystemScope(sql, (tx) => selectCrossStoreOffers(tx, { search: i.query?.trim() ?? null, gtin: i.gtin ?? null, brand: i.brand ?? null, country: i.country?.toUpperCase() ?? null, limit: i.limit ?? 20 }, shopDomain))
-      return { structured: { offers: offersOut(rows) }, isError: false }
+      const from = afterOf(i.cursor)
+      if (from === 'bad') return badCursor
+      const page = await paged((limit) => withSystemScope(sql, (tx) => selectCrossStoreOffers(tx, { search: i.query?.trim() ?? null, gtin: i.gtin ?? null, brand: i.brand ?? null, country: i.country?.toUpperCase() ?? null, after: from, limit }, shopDomain)), i.limit ?? 20)
+      return { structured: page, isError: false }
     },
   },
   {
     name: 'compare_offers',
     description: 'Every listed store’s offer for one product, matched by GTIN (barcode), or by brand and model words, cheapest first in each currency. Prices exclude delivery: call get_delivery_quote on each store_mcp for the landed price.',
     annotations: readOnly('Compare offers'),
-    input: z.object({ gtin: gtin.optional(), brand: z.string().max(120).optional(), model: z.string().max(100).optional(), country: z.string().length(2).optional() }),
+    input: z.object({ gtin: gtin.optional(), brand: z.string().max(120).optional(), model: z.string().max(100).optional(), country: z.string().length(2).optional(), cursor: z.string().max(400).optional() }),
     run: async (input) => {
-      const i = input as { gtin?: string; brand?: string; model?: string; country?: string }
+      const i = input as { gtin?: string; brand?: string; model?: string; country?: string; cursor?: string }
       if (!i.gtin && !(i.brand && i.model)) return { structured: { error: 'INVALID_INPUT', message: 'Give a GTIN, or a brand and a model.' }, isError: true }
-      const rows = await withSystemScope(sql, (tx) => selectCrossStoreOffers(tx, { search: i.gtin ? null : (i.model ?? null), gtin: i.gtin ?? null, brand: i.gtin ? null : (i.brand ?? null), country: i.country?.toUpperCase() ?? null, limit: 50 }, shopDomain))
-      return { structured: { matched_by: i.gtin ? 'gtin' : 'brand_and_model', offers: offersOut(rows) }, isError: false }
+      const from = afterOf(i.cursor)
+      if (from === 'bad') return badCursor
+      const page = await paged((limit) => withSystemScope(sql, (tx) => selectCrossStoreOffers(tx, { search: i.gtin ? null : (i.model ?? null), gtin: i.gtin ?? null, brand: i.gtin ? null : (i.brand ?? null), country: i.country?.toUpperCase() ?? null, after: from, limit }, shopDomain)), 50)
+      return { structured: { matched_by: i.gtin ? 'gtin' : 'brand_and_model', ...page }, isError: false }
     },
   },
 ]

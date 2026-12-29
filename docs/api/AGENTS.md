@@ -6,7 +6,7 @@ This document is the specification. Each decision cites the audit item it closes
 
 This is not the repo-root `AGENTS.md`, which holds the rules for coding agents working on this repo.
 
-Last updated: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit and client clean-up, checks validated in 0462). Before: 2026-12-29 (first version, decided with the user on 2026-12-29).
+Last updated: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, client cap and clean-up, checks validated in 0462, cross-store cursor, budget keyed by address). Before: 2026-12-29 (first version, decided with the user on 2026-12-29).
 
 ---
 
@@ -87,7 +87,7 @@ Streamable HTTP, stateless, JSON answers only (`apps/api/src/apis/mcp`).
   - The customer gives an email or mobile number and receives the storefront's own sign-in code (Shop API `requestSignInCode` and `verifySignInCode`, with their limits and log).
   - The page states what is allowed: orders read for 30 days, never paying.
   - It returns a one-time code bound to the S256 PKCE challenge, valid for 10 minutes.
-  - The page is never framed. It is English only, with its own plain colours, until the API carries the store's messages and look: an exception to the UI rules for this one server-rendered page (on the card for a translated page).
+  - The page is never framed. Its form may post only to the store's host, plus, on the code step, the client's registered redirect origin, because browsers apply `form-action` to the redirect that ends the post. It is English only, with its own plain colours, until the API carries the store's messages and look: an exception to the UI rules for this one server-rendered page (on the card for a translated page).
 - **Token:** `/oauth/token` exchanges the code once for a 30-day bearer token.
 - **Storage:** codes and tokens are stored only as SHA-256 hashes (migration 0461: `agent_client`, `agent_grant`, `agent_token`, system scope only, as shopper sessions are: a token is looked up before any customer is known). Every query names the store the host resolved, so a token stands for its customer in its store only.
 - **Revoking:** a token lasts 30 days; turning agents off in Settings refuses every token at once. A revoke endpoint is not built.
@@ -156,6 +156,8 @@ Both shopper actions follow storefront ARCHITECTURE §2.1's proposal on #285, wh
 - `search_across_stores`: words, brand or GTIN.
 - `compare_offers`: a GTIN, or brand and model.
 
+Both are paged: up to 20 offers (search, `limit` up to 50) or 50 (compare) a page, cheapest first in each currency, and a `next_cursor` to pass back as `cursor` for the next page.
+
 **Which stores are included:** only stores that opted in, whose partner allows it, that take agents and are open. Only products and versions a shopper can see there, priced in the store's own currency.
 
 **What each offer carries:** its store's own MCP address and the product's URL, so delivery quotes, carts and payment links are made there. Landed price is item plus that store's `get_delivery_quote`. Each offer's `updated_at` is the product's or version's last change; prices and stock are read live.
@@ -171,8 +173,9 @@ Both shopper actions follow storefront ARCHITECTURE §2.1's proposal on #285, wh
 - **Activity log:** an agent's placing, cancelling and return request are logged with actor kind `agent`, the label, and API `mcp` (LOGGING §4). Carts and searches are not logged, as for shoppers (LOGGING §3).
 - **Limits:**
   - Each agent path is under the Shop API's per-address limit.
-  - It is also under a budget per store and agent: `API_RATE_LIMITER`, key `mcp:{store}:{agent}`, 1,200 a minute.
+  - It is also under a budget per store, agent and address: `API_RATE_LIMITER`, key `mcp:{store}:{agent}:{address}`, 1,200 a minute. The address is part of it because an anonymous agent's label comes from its User-Agent, which it can vary.
   - The OAuth paths (register, authorize, token) share that budget per store and address: key `oauth:{store}:{address}`.
+  - A store takes at most 100 new client registrations an hour; past that, `/oauth/register` answers 429.
   - New carts keep `CART_RATE_LIMITER` per store and address.
 
 ---

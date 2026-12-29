@@ -72,7 +72,8 @@ export const handleAgentRequest = async (request: Request, url: URL, context: Sh
   const bearer = await resolveAgentBearer(sql, shopper.context.storeId, request, context.now())
   if (account && !bearer) return signInRequired(origin)
   const agent = bearer?.agent ?? agentLabelOf(context.facts.userAgent)
-  if (!(await deps.allowAgentCall(`mcp:${shopper.context.storeId}:${agent}`))) return rpc(null, { error: { code: -32000, message: 'Too many requests to this shop. Wait a minute, then try again.' } }, 429)
+  // Keyed on the address too: a label from the User-Agent is the caller's own to vary, and one shared would pool strangers.
+  if (!(await deps.allowAgentCall(`mcp:${shopper.context.storeId}:${agent}:${context.facts.ip ?? 'none'}`))) return rpc(null, { error: { code: -32000, message: 'Too many requests to this shop. Wait a minute, then try again.' } }, 429)
 
   const call: ShopCall = async (source, variables, cartToken) => {
     const orderTokenHash = cartToken && /^[0-9a-f]{64}$/.test(cartToken) ? await hashSessionId(cartToken) : null

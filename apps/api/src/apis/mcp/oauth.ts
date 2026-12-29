@@ -2,7 +2,7 @@ import type postgres from 'postgres'
 import { z } from 'zod'
 import { hashSessionId, newSessionId } from '#auth/session'
 import { resolveShopperSession } from '#auth/shopperAuth'
-import { insertAgentClient, insertAgentGrant, insertAgentToken, selectAgentClient, selectAgentToken, takeAgentGrant } from '#db/scoped/agentAuth'
+import { countAgentClientsSince, insertAgentClient, insertAgentGrant, insertAgentToken, selectAgentClient, selectAgentToken, takeAgentGrant } from '#db/scoped/agentAuth'
 import { withSystemScope } from '#db/scoped/index'
 
 // OAuth 2.1 for agents acting for a store's signed-in customer (docs/api/AGENTS.md §3; MCP's authorization spec): the
@@ -16,6 +16,8 @@ export const authorizationServerPath = '/.well-known/oauth-authorization-server'
 
 const codeMs = 10 * 60_000
 const tokenMs = 30 * 86_400_000
+/** New clients a store takes in an hour; a real agent registers once (§7). */
+export const clientsPerHour = 100
 const scope = 'orders.read'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -69,19 +71,22 @@ export const handleRegister = async (request: Request, deps: OAuthDeps): Promise
   const parsed = registration.safeParse(body)
   if (!parsed.success) return oauthError(400, 'invalid_client_metadata', 'redirect_uris must be https addresses (or loopback http).')
   const name = parsed.data.client_name ?? 'AI agent'
-  const client = await withSystemScope(deps.sql, (tx) => insertAgentClient(tx, deps.storeId, name, parsed.data.redirect_uris))
+  const since = new Date(deps.now().getTime() - 3_600_000)
+  const client = await withSystemScope(deps.sql, async (tx) => ((await countAgentClientsSince(tx, deps.storeId, since)) >= clientsPerHour ? null : insertAgentClient(tx, deps.storeId, name, parsed.data.redirect_uris)))
+  if (!client) return oauthError(429, 'slow_down', 'Too many apps registered at this shop in the last hour. Try again later.')
   return json(201, { client_id: client.id, client_name: client.client_name, redirect_uris: client.redirect_uris, token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'] })
 }
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** The sign-in and consent page: plain, labelled, keyboard-usable and never framed. English only until the API has the store's messages. */
-const page = (title: string, body: string, status = 200) =>
+// `redirectTo` is the client's registered origin: browsers apply form-action to the 302 that ends a form post too.
+const page = (title: string, body: string, status = 200, redirectTo: string | null = null) =>
   new Response(
     `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title>
 <style>body{font:16px system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1rem;color:#1d2430}label{display:block;margin:1rem 0 .25rem;font-weight:600}input{width:100%;padding:.6rem;font:inherit;box-sizing:border-box}button{margin-top:1.25rem;padding:.7rem 1.2rem;font:inherit;font-weight:600}p.err{color:#a4161a}</style>
 </head><body><main>${body}</main></body></html>`,
-    { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'", 'x-frame-options': 'DENY' } },
+    { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'${redirectTo ? ` ${redirectTo}` : ''}; frame-ancestors 'none'`, 'x-frame-options': 'DENY' } },
   )
 
 const authorizeParams = z.object({
@@ -114,6 +119,7 @@ export const handleAuthorize = async (request: Request, url: URL, deps: OAuthDep
   const who = escape(client.client_name)
   const step = typeof form['step'] === 'string' ? form['step'] : 'start'
   const to = typeof form['to'] === 'string' ? form['to'].trim().slice(0, 254) : ''
+  const redirectTo = new URL(p.redirect_uri).origin
 
   if (request.method === 'GET' || step === 'start') {
     return page(`Sign in to ${deps.storeName}`, `<h1>Sign in to ${store}</h1><p>${who} wants to see your orders at ${store}. We’ll send you a code to confirm it’s you.</p>
@@ -124,7 +130,7 @@ export const handleAuthorize = async (request: Request, url: URL, deps: OAuthDep
     const failed = sent.code ? '<p class="err" role="alert">We couldn’t send a code there. Check it and try again.</p>' : ''
     return page(`Enter your code`, `<h1>Enter the code we sent</h1>${failed}<p>Sent to ${escape(to)}.</p>
 <form method="post">${hidden(p)}<input type="hidden" name="step" value="verify"><input type="hidden" name="to" value="${escape(to)}"><label for="code">Code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="10">
-<p>By continuing you allow ${who} to see your orders at ${store} for 30 days. It can never pay for you.</p><button type="submit">Allow</button></form>`)
+<p>By continuing you allow ${who} to see your orders at ${store} for 30 days. It can never pay for you.</p><button type="submit">Allow</button></form>`, 200, redirectTo)
   }
   const code = typeof form['code'] === 'string' ? form['code'].trim().slice(0, 10) : ''
   const verified = await deps.signIn('mutation V($c: ShopSignInChannel!, $to: String!, $code: String!) { verifySignInCode(channel: $c, to: $to, code: $code) { sessionToken } }', { c: channelOf(to), to, code })
@@ -132,7 +138,7 @@ export const handleAuthorize = async (request: Request, url: URL, deps: OAuthDep
   const customerId = session ? await resolveShopperSession(deps.sql, deps.storeId, session, deps.now()) : null
   if (!customerId) {
     return page('Enter your code', `<h1>That code didn’t work</h1><p class="err" role="alert">Check it, or start again for a new one.</p>
-<form method="post">${hidden(p)}<input type="hidden" name="step" value="verify"><input type="hidden" name="to" value="${escape(to)}"><label for="code">Code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="10"><button type="submit">Allow</button></form>`, 400)
+<form method="post">${hidden(p)}<input type="hidden" name="step" value="verify"><input type="hidden" name="to" value="${escape(to)}"><label for="code">Code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="10"><button type="submit">Allow</button></form>`, 400, redirectTo)
   }
   const grant = newSessionId()
   await withSystemScope(deps.sql, async (tx) =>
