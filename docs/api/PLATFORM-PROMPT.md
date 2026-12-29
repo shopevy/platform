@@ -858,7 +858,8 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
 
 **Commerce scope for the first release**
 - ~~Which regions at launch? Which payment providers and couriers?~~ ~~US sales tax?~~ **Decided
-  2026-10-04 on #184** (§8): India and the US, the providers and couriers listed there, Stripe Tax.
+  2026-10-04 on #184** (§8): India and the US, the providers and couriers listed there, Stripe Tax;
+  the UAE added on 2026-12-29 (#2165).
 - ~~Vendor payouts: does Shopevy or the merchant pay vendors (Stripe Connect, Razorpay
   Route), or is it outside the platform?~~ **Settled 2026-10-02**: outside, from a per-store
   supplier ledger (§5.4 Payments); in-platform payouts later.

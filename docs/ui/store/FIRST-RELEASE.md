@@ -41,7 +41,7 @@ packs) is taken from the prototype as drawn.
 | Abandoned carts | **In**; reminder email through **Amazon SES** |
 | A+ content (CATALOG-DESIGN Q) | **In** |
 | Product kinds (PLATFORM-PROMPT §10) | **Physical, digital, services and gift cards**, drawn in `CatEditor` (SUI 1, #286) |
-| Regions and payment providers (PLATFORM-PROMPT §10) | **India and the US.** Stripe (US) and Razorpay (India), plus **PayPal** (US), **Cashfree and PhonePe** (India), **cash on delivery** (India) and **bank transfer** (both) |
+| Regions and payment providers (PLATFORM-PROMPT §10) | **India and the US.** Stripe (US) and Razorpay (India), plus **PayPal** (US), **Cashfree and PhonePe** (India), **cash on delivery** (India) and **bank transfer** (both); since 2026-12-29 (#2165) also the **UAE**, with **Stripe** and **bank transfer** |
 | US sales tax (PLATFORM-PROMPT §5.4, §10) | **Stripe Tax**, on the merchant's own Stripe account through Connect (decided 2026-10-05); India's GST from the store's own rates (CATALOG-DESIGN T) |
 | Couriers | **Shiprocket** (India); the US carriers (USPS, UPS, FedEx) **through one aggregator** (**EasyPost**, decided 2026-10-05 on #337) |
 | API keys, webhooks, apps, own storefront (PLATFORM-PROMPT §5.5, §10; DESIGN-BRIEF 75–77) | API keys, webhooks and apps **in**, drawn in `SetDev` (SUI 1, #286); the **own storefront is out** of the first release (decided 2026-10-08 on #470): every store uses the template and the studio |
@@ -1270,7 +1270,7 @@ ledger wording, the identical sign-up answer, Staff exports, and the screens tha
 | Abandoned-cart reminders by WhatsApp in India (MISSING-FEATURES) | WhatsApp reminders ship with email (decided 2026-10-05 on #337), through Meta's Cloud API since #1504 | scope, decided |
 | Payment setup pastes one "API key" for every gateway, Stripe included | Stripe by OAuth (decided on #337); every other provider its own named keys for live or test (#315) | rule |
 | Shipping's "What the shopper pays" is a choice of one, and a courier connects with a pasted account key | Any of the courier's rate, a flat rate and collection at once (#337); Shiprocket connects with the store's own API user: its email and password, checked with Shiprocket before they are kept, the password never shown again (#1489); the US carriers on the partner's EasyPost account, not connectable yet (THIRD-PARTY-ACCESS §3.2, §4) | rule |
-| Payment setup offers PayPal and Klarna for Germany | The launch regions are India and the US (§1); the DE region stays a prototype control | scope |
+| Payment setup offers PayPal and Klarna for Germany | The launch regions are India and the US, and the UAE since #2165 (§1); the DE region stays a prototype control | scope |
 | The sandbox's stock-reason values | The list #183 settled is what DATA-MODEL stores | behaviour, decided |
 | Home shows Staff the returning customers, and a Manager the approval queue | Staff get no returning customers and a Manager no approval queue, withheld by the API (§20 SAPI 18, ACCESS §5.1 `reports.read`, `approve`; #322) | rule |
 | The sign-in and sign-up footer reads Privacy · Help, and every Terms and Privacy link goes to Shopevy's pages | The partner's Privacy, Terms and Help pages from its brand (SAAS §3.4), Terms added to the footer; a page the partner hasn't set is left out, and named without a link in the sign-up and invitation agreement | rule |
