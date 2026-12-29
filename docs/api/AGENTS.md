@@ -6,7 +6,7 @@ This document is the specification. Each decision cites the audit item it closes
 
 This is not the repo-root `AGENTS.md`, which holds the rules for coding agents working on this repo.
 
-Last updated: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, client cap and clean-up, checks validated in 0462, cross-store cursor, budget keyed by address). Before: 2026-12-29 (first version, decided with the user on 2026-12-29).
+Last updated: 2026-12-29 (#2166: cancelling and returns approved, §5). Before: 2026-12-29 (#2157 review: `/mcp/account` read-only, OAuth limit, client cap and clean-up, checks validated in 0462, cross-store cursor, budget keyed by address). Before: 2026-12-29 (first version, decided with the user on 2026-12-29).
 
 ---
 
@@ -149,9 +149,9 @@ A signed order link is a follow-up.
   - `created_by` is the signed-in customer's id, or for a guest the order's own id.
 - **Cancelling by the shopper:** a shopper may cancel only an unpaid, unshipped order. Its stock, codes and gift card go back.
 
-Both shopper actions follow storefront ARCHITECTURE §2.1's proposal on #285, which still awaits approval.
+Both shopper actions follow storefront ARCHITECTURE §2.1, approved as built on 2026-12-29 (Kshitij, #2166).
 
-What is built differs from that proposal in four ways, for its approver to weigh:
+That approval covers four differences from what #285 first proposed:
 - **Only unpaid orders** can be cancelled; the proposal says any order until it ships. A paid one is the store's to cancel, since it has to be refunded.
 - **A product's own returns rule** is not applied. It is free text on the product, so nothing can compare it with a date; it needs fields of its own first.
 - **A market's legal minimum** is not applied: no document or table gives one yet.

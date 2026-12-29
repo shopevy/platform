@@ -506,7 +506,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
   })
 
   /**
-   * The shopper's own unpaid order cancelled before it ships (storefront ARCHITECTURE §2.1, proposed on #285): stock, codes
+   * The shopper's own unpaid order cancelled before it ships (storefront ARCHITECTURE §2.1): stock, codes
    * and gift card back, and a card attempt closed at its provider first. A paid order is the store's to cancel and refund.
    */
   const cancelOwn = async (orderId: string, by: { agent?: string | null } = {}): Promise<CheckoutResult<true>> => {
@@ -542,7 +542,7 @@ export const createCheckout = (deps: CheckoutDeps) => {
   }
 
   /**
-   * A return asked for on shipped lines, within the store's window (docs/api/AGENTS.md §5; proposed on #285): recorded as
+   * A return asked for on shipped lines, within the store's window (docs/api/AGENTS.md §5): recorded as
    * `requested` for the store, which receives and refunds it. `created_by` is the customer's id, or a guest's order's own.
    */
   const requestReturn = async (input: { orderId: string; lines: readonly { lineId: string; quantity: number }[]; reason: string; note: string | null }, by: { agent?: string | null } = {}): Promise<CheckoutResult<{ number: string }>> => {

@@ -343,7 +343,7 @@ export const registerCheckout = (shop: ShopBuilder, Address: ReturnType<typeof r
       extensions: { access: { ...access, audit: checkoutAudit.retried } },
       resolve: async (_, args, ctx) => answered(ctx, 'payOrder', await (await checkoutOf(ctx)).pay(String(args.orderId), appPaymentOf(ctx, 'payOrder', args.app))),
     }),
-    // The shopper's own order, cancelled while unpaid and unshipped (storefront ARCHITECTURE §2.1, proposed on #285); a paid one is the store's.
+    // The shopper's own order, cancelled while unpaid and unshipped (storefront ARCHITECTURE §2.1); a paid one is the store's.
     cancelMyOrder: t.boolean({
       args: { orderId: t.arg.id({ required: true }) },
       extensions: { access: { ...access, audit: checkoutAudit.cancelled } },
