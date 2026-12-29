@@ -638,6 +638,59 @@ describe('a shopper cancelling their own card order (#2166)', () => {
     expect(await stateOf(id)).toEqual({ state: 'placed', payment_state: 'pending' })
   })
 
+  const signedIn = async (email: string) => {
+    const [c] = await db.sql<{ id: string }[]>`insert into customer (store_id, email, email_verified_at, status) values (${stores.us}, ${email}, now(), 'active') returning id`
+    const session = crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
+    await db.sql`insert into customer_session (id_hash, store_id, customer_id, created_at, last_seen_at, expires_at) values (${await hashSessionId(session)}, ${stores.us}, ${c?.id ?? ''}, now(), now(), now() + interval '1 day')`
+    return { id: c?.id ?? '', session }
+  }
+  const ship = async (id: string, deliveredAt: Date | null = null) => {
+    await db.sql`
+      insert into fulfilment (order_part_id, order_id, store_id, kind, warehouse_id, courier_name, tracking_number, tracking_url, shipped_at, delivered_at, created_by)
+      select p.id, p.order_id, p.store_id, 'manual', w.id, 'UPS', 'X1', 'https://track.example/X1', ${deliveredAt ?? new Date()}, ${deliveredAt}, ${people.owner}
+      from order_part p join warehouse w on w.store_id = p.store_id and w.is_default where p.order_id = ${id}`
+    await db.sql`update order_line set fulfilled_quantity = quantity where order_id = ${id}`
+  }
+
+  it('refuses a shipped order before touching its payment, so it can still be paid', async () => {
+    const token = await readyCart(1)
+    const { placed } = await placeStripe(token)
+    await ship(placed?.orderId ?? '')
+    expect((await cancel(placed?.orderId ?? '', token)).code).toBe('NOT_PENDING')
+    expect(cancelled).not.toContain(placed?.payment?.providerRef)
+  })
+
+  it('takes a return from the signed-in customer whose order it is, in this store only, within the window from delivery', async () => {
+    const owner = await signedIn('return-owner@example.com')
+    const other = await signedIn('return-other@example.com')
+    const id = (await placeStripe(await readyCart(2))).placed?.orderId ?? ''
+    await db.sql`update "order" set customer_id = ${owner.id}, payment_state = 'paid', paid_at = now(), payment_due_by = null where id = ${id}`
+    await ship(id, new Date(Date.now() - 20 * 86_400_000))
+    const line = (await db.sql<{ id: string }[]>`select id from order_line where order_id = ${id}`)[0]?.id ?? ''
+    const ask = (session: string, host = live) => shop(`mutation { requestReturn(orderId: "${id}", lines: [{ lineId: "${line}", quantity: 1 }], reason: "damaged") }`, null, host, session)
+    try {
+      expect((await ask(other.session)).code).toBe('NOT_FOUND')
+      expect((await ask(owner.session, 'dayton.shop.example')).code).toBe('NOT_FOUND')
+      // Delivered 20 days ago: past a window of 14, inside one of 30.
+      await db.sql`update store set returns_accepted = true, return_window_days = 14 where id = ${stores.us}`
+      expect((await ask(owner.session)).code).toBe('RETURNS_CLOSED')
+      await db.sql`update store set return_window_days = 30 where id = ${stores.us}`
+      // No location to send it back to: said as the shop's to sort out, never as an unfinished checkout.
+      const homes = await db.sql<{ id: string }[]>`update warehouse set is_default = false where store_id = ${stores.us} and is_default returning id`
+      try {
+        expect((await ask(owner.session)).code).toBe('RETURNS_CLOSED')
+      } finally {
+        for (const home of homes) await db.sql`update warehouse set is_default = true where id = ${home.id}`
+      }
+      expect(await db.sql`select 1 from "return" where order_id = ${id}`).toHaveLength(0)
+      expect((await ask(owner.session)).code).toBeUndefined()
+      expect(await db.sql`select created_by from "return" where order_id = ${id}`).toEqual([{ created_by: owner.id }])
+      expect(await db.sql`select actor_kind, actor_id from activity_log where action = 'order.return_requested' and target_id = ${id}`).toEqual([{ actor_kind: 'customer', actor_id: owner.id }])
+    } finally {
+      await db.sql`update store set returns_accepted = null, return_window_days = null where id = ${stores.us}`
+    }
+  })
+
   it('finds no order for another guest, another customer or another store', async () => {
     const token = await readyCart(1)
     const id = (await placeStripe(token)).placed?.orderId ?? ''
@@ -645,12 +698,6 @@ describe('a shopper cancelling their own card order (#2166)', () => {
     expect((await cancel(id, await readyCart(1))).code).toBe('NOT_FOUND')
     expect((await cancel(id, token, 'dayton.shop.example')).code).toBe('NOT_FOUND')
 
-    const signedIn = async (email: string) => {
-      const [c] = await db.sql<{ id: string }[]>`insert into customer (store_id, email, email_verified_at, status) values (${stores.us}, ${email}, now(), 'active') returning id`
-      const session = crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
-      await db.sql`insert into customer_session (id_hash, store_id, customer_id, created_at, last_seen_at, expires_at) values (${await hashSessionId(session)}, ${stores.us}, ${c?.id ?? ''}, now(), now(), now() + interval '1 day')`
-      return { id: c?.id ?? '', session }
-    }
     const owner = await signedIn('cancel-owner@example.com')
     const other = await signedIn('cancel-other@example.com')
     await db.sql`update "order" set customer_id = ${owner.id} where id = ${id}`

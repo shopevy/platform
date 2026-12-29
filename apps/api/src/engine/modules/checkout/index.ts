@@ -488,7 +488,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
   const cancelOwn = async (orderId: string, by: { agent?: string | null } = {}): Promise<CheckoutResult<true>> => {
     const mine = await order(orderId)
     if (!mine) return { ok: false, reason: 'NOT_FOUND' }
-    if (mine.state !== 'placed' || mine.payment_state !== 'pending') return { ok: false, reason: 'NOT_PENDING' }
+    // Asked before the payment is closed, so a refusal leaves the order payable; asked again under the lock below.
+    if (mine.state !== 'placed' || mine.payment_state !== 'pending' || (await withSystemScope(sql, (tx) => anythingShipped(tx, mine.id)))) return { ok: false, reason: 'NOT_PENDING' }
     if (mine.payment_method && isCardProvider(mine.payment_method)) {
       try {
         // Read back first, as a retry does: Razorpay and PhonePe have nothing to close that would say it was paid.
@@ -545,7 +546,8 @@ export const createCheckout = (deps: CheckoutDeps) => {
       }
       const homes = await defaultWarehousesOf(tx, storeId, picked.map((p) => (p.line.shipping_mode === 'to-shopper' ? p.line.seller_id : null)))
       const lines = picked.map((p) => ({ lineId: p.line.id, sellerId: p.line.seller_id, quantity: p.quantity, destination: homes.get(p.line.shipping_mode === 'to-shopper' ? p.line.seller_id : null) ?? '' }))
-      if (lines.some((l) => l.destination === '')) return { ok: false, reason: 'NOT_READY' }
+      // Nowhere to send it back to is the store's to put right, so the shopper is told to contact it.
+      if (lines.some((l) => l.destination === '')) return { ok: false, reason: 'RETURNS_CLOSED' }
       const made = await insertReturn(tx, { storeId, orderId: mine.id, orderNumber: mine.number, reason: input.reason, note, createdBy: customerId ?? mine.id }, lines)
       await activity.record(tx, shopperEntry(returnRequestedAudit, { id: mine.id, number: mine.number }, input.reason, by))
       return { ok: true, value: { number: made.number } }
