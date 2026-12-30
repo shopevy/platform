@@ -31,9 +31,9 @@ const whenText = (s: OrderShipment, timeZone: string) => {
   return fill(words.shipped, { time, place: s.warehouseName })
 }
 
-/** What has left: each shipment's items and tracking, and adding tracking to one sent without it (`addTracking`). */
 const sentOnly = (s: OrderShipment) => s.courier !== null && takesOrdersOnly(s.courier)
 
+/** What has left: each shipment's items and tracking, and adding tracking to one sent without it (`addTracking`). */
 export const OrderShipments = ({ order, timeZone, canTrack, busy, error, onFormChange, onTrack, onPickup, onLabel }: OrderShipmentsProps) => {
   const [open, setOpenId] = useState<string | null>(null)
   const setOpen = (id: string | null) => {
