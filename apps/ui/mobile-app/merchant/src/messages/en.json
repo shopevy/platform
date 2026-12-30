@@ -2173,7 +2173,11 @@
       "descPortalOrdersOnly": "Connect Shipping Xpress in the web portal, under Settings › Shipping: it needs your own API token.",
       "descFailedOrdersOnly": "Its API token was rejected or is missing, so orders can’t be sent. Fix it in the web portal, under Settings › Shipping.",
       "disconnectOrdersOnly": "You can’t send orders to it, and tracking stops updating on the ones already sent.",
-      "testOrdersOnlyOk": "{name}: accepted your API token in {seconds} s",
+      "testOrdersOnly": {
+        "ok": "{name}: accepted your API token in {seconds} s",
+        "rejected": "{name}: your API token was rejected. Connect it again in the web portal with a new one.",
+        "unavailable": "{name}: didn’t answer. Try again in a minute."
+      },
       "descPortalOnly": "Connect Shiprocket in the web portal, under Settings › Shipping: it needs your own Shiprocket API user.",
       "lastTested": "Last tested {time}",
       "pickupModes": {

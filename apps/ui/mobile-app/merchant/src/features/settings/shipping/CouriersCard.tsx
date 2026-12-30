@@ -119,7 +119,7 @@ export function CouriersCard({ couriers, labelSizes, timeZone, client, canEdit, 
             kind={failed > 0 ? 'error' : 'success'}
             text={[
               tests.length === 0 ? t('settings.shipping.testNone') : failed > 0 ? t('settings.shipping.testSome', { bad: failed, count: tests.length }) : t('settings.shipping.testAllOk', { count: tests.length }),
-              ...tests.map((test) => t(takesOrdersOnly(test.provider) && test.result === 'ok' ? 'settings.shipping.testOrdersOnlyOk' : `settings.shipping.testResults.${test.result}`, { name: nameOf(test.provider), seconds: new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(test.ms / 1000) })),
+              ...tests.map((test) => t(test.result !== 'unserved' && takesOrdersOnly(test.provider) ? `settings.shipping.testOrdersOnly.${test.result}` : `settings.shipping.testResults.${test.result}`, { name: nameOf(test.provider), seconds: new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(test.ms / 1000) })),
             ].join('\n')}
           />
         </View>
