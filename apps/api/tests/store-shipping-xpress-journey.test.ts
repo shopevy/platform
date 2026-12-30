@@ -71,8 +71,8 @@ const track = async (at: Date) => {
 }
 const shipment = async () => (await db.sql<{ tracking_number: string | null; courier_name: string | null; tracking_status: string | null }[]>`select tracking_number, courier_name, tracking_status from fulfilment where id = ${fulfilmentId}`)[0]
 /** Another parcel sent to Shipping Xpress, never asked about. */
-const alsoSent = (ref: string) => db.sql`insert into fulfilment (order_part_id, order_id, store_id, kind, warehouse_id, courier_name, shipped_at, courier_provider, provider_ref, booked_at)
-  select order_part_id, order_id, store_id, kind, warehouse_id, courier_name, shipped_at, courier_provider, ${ref}, booked_at from fulfilment where id = ${fulfilmentId}`
+const alsoSent = (ref: string) => db.sql`insert into fulfilment (order_part_id, order_id, store_id, kind, warehouse_id, courier_name, shipped_at, created_by, courier_provider, provider_ref, booked_at)
+  select order_part_id, order_id, store_id, kind, warehouse_id, courier_name, shipped_at, created_by, courier_provider, ${ref}, booked_at from fulfilment where id = ${fulfilmentId}`
 const told = async () => (await db.sql<{ event: string }[]>`select payload->>'event' as event from outbox where payload->>'fulfilmentId' = ${fulfilmentId} order by created_at`).map((r) => r.event)
 
 beforeAll(async () => {

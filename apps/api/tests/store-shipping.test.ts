@@ -195,7 +195,7 @@ describe('an Indian store', () => {
     loginAnswer.now = 'rejected'
     const refused = await courier('india', 'connectCourier', 'shiprocket', login)
     expect(refused.code).toBe('LOGIN_REFUSED')
-    expect(refused.errors?.[0]?.message).toBe('Shiprocket didn’t accept that login. Check the API user’s email and password.')
+    expect(refused.errors?.[0]?.message).toBe('The courier didn’t accept that login. Check what you entered.')
     loginAnswer.now = 'unavailable'
     expect((await courier('india', 'connectCourier', 'shiprocket', login)).code).toBe('COURIER_UNAVAILABLE')
     loginAnswer.now = 'ok'
