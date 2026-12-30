@@ -416,3 +416,24 @@ describe('a cash-on-delivery label', () => {
     expect(courier.booked[0]?.request.collect).toEqual({ amount: 1000n, currency: 'INR' })
   })
 })
+
+describe('a parcel whose label is printed at the courier', () => {
+  it('keeps the shipment and tells the shopper, with no file and no document', async () => {
+    const id = await order('L-1006', [{ version: versions.house, seller: null, quantity: 1, heldAt: places.main }])
+    const house = await lineOf(id, versions.house)
+    const filesBefore = kept.size
+    const noLabel: CourierDirectory = {
+      ...couriers,
+      forStore: async (storeId) => {
+        const store = await couriers.forStore(storeId)
+        return { ...store, gateway: { ...store.gateway, book: async (_, request) => ({ ...label(request), label: null }) } }
+      },
+    }
+    const made = await book('owner', id, places.main, [{ id: house, quantity: 1 }], 'shiprocket', { couriers: noLabel })
+    expect(made.code).toBeUndefined()
+    const shipment = String(made.data?.['bookLabel'])
+    expect(await shipments('owner', id)).toMatchObject([{ id: shipment, kind: 'booked', labelDocumentId: null, trackingNumber: `AWB${shipment.slice(0, 8)}` }])
+    expect(kept.size).toBe(filesBefore)
+    expect(await db.sql`select 1 from outbox where idempotency_key like ${`order.notify:%:shipped:${shipment}`}`).toHaveLength(1)
+  })
+})

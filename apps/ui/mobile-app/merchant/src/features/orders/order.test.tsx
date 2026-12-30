@@ -585,6 +585,14 @@ describe('shipments', () => {
     expect(pressablesNamed(renderer, 'Add tracking')).toEqual([])
   })
 
+  it('names Shipping Xpress only on a shipment with no label, and asks a pickup only of a booked one', async () => {
+    const labelled = await show(serving({ current: baseOrder({ shipments: [sent({ kind: 'booked', labelDocumentId: 'd1', courierName: 'Shiprocket' })] }) }, owner))
+    expect(hasText(labelled.renderer, 'No tracking yet')).toBe(true)
+    expect(hasText(labelled.renderer, 'Waiting for a tracking number: pick a courier in Shipping Xpress')).toBe(false)
+    const byHand = await show(serving({ current: baseOrder({ shipments: [sent({ labelDocumentId: 'd1' })] }) }, owner))
+    expect(pressablesNamed(byHand.renderer, 'Ask the courier to collect it')).toEqual([])
+  })
+
   it('shows the refusal of a pickup on the screen, by its code', async () => {
     const { renderer } = await show(
       serving({ current: baseOrder({ shipments: [sent({ kind: 'booked', labelDocumentId: 'd1', trackingNumber: 'SR1' })] }) }, owner, {
