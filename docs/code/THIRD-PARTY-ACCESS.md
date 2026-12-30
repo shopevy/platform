@@ -566,10 +566,12 @@ by asking for an order that can't exist, and sealed in `courier_account` with no
 - **Disconnect** deletes the token, so orders already sent are no longer asked about and their shoppers hear nothing more; the
   dialog says so. Connecting again within 60 days of a send picks its tracking up where it stopped.
 - **Not covered**: it never prices checkout, and cash it collects is marked paid by hand, as no call says when it is paid out.
-- **To check with one real order**: the answer of `/order/store` isn't documented (its `order_id` is kept when given, ours
-  otherwise), nor whether `/order/details` finds an order by the id we sent (duplicates are ruled out only if so), whether `items[].amount` is per unit (taken so), or how a refused token answers (401, 403 or a
-  message naming the token are read as one; only an answer about the order counts as a working token, so an unfamiliar
-  "not found" wording would stop a good one connecting). `/order/details` and `/order/tracking` were read from a live account on 2026-12-30.
+- **Seen on a live account** (2026-12-30, read only): `/order/details` finds an order by its order id, the field we send, not by
+  Shipping Xpress's internal one, and answers 404 "order not found!" for an unknown id, as the lookup before a send needs. The wallet's history
+  has a charge only when a courier is assigned ("ship now"), none for an order made; a cancelled one got its charge back.
+- **Not seen yet**: what `/order/store` answers (its `status` is read, and our own id is kept whatever it says), whether
+  `items[].amount` is per unit (taken so; its dashboard shows a unit price), and how a refused token answers (401, 403 or a
+  message naming the token are read as one).
 
 **Warehouse pins (#815)**: a pinned location's coordinates go to Shiprocket's add-pickup call as `lat` and `long`
 (optional strings; confirmed from a client library and an integration, as its own docs page wouldn't render, so the card's

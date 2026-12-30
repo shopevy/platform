@@ -41,7 +41,7 @@ afterEach(() => vi.restoreAllMocks())
 describe('a Shipping Xpress token', () => {
   it('works when an order that can’t exist is simply not found', async () => {
     const seen: Sent[] = []
-    expect(await shippingXpressCheck({ token, fetchImpl: answering([no('Order not found')], seen) })).toBe('ok')
+    expect(await shippingXpressCheck({ token, fetchImpl: answering([{ status: 404, body: { status: false, message: 'order not found!' } }], seen) })).toBe('ok')
     expect(seen).toEqual([{ path: '/ship/api/order/details', bearer: `Bearer ${token}`, body: { order_id: 'connection-check' } }])
   })
 
@@ -62,9 +62,9 @@ describe('a Shipping Xpress token', () => {
 })
 
 describe('an order sent to Shipping Xpress', () => {
-  it('goes with national phones, kilograms and rupees, and has no tracking number or label yet', async () => {
+  it('goes with national phones, kilograms and rupees, is kept by our own id, and has no tracking number or label yet', async () => {
     const seen: Sent[] = []
-    expect(await shippingXpressSend({ token, fetchImpl: answering([no('Order not found'), ok({ order_id: 5512 })], seen) }, order)).toEqual({ providerRef: '5512', trackingNumber: null, trackingUrl: null, courierName: 'Shipping Xpress', label: null, pickup: null })
+    expect(await shippingXpressSend({ token, fetchImpl: answering([no('Order not found'), ok({ order_id: 5512 })], seen) }, order)).toEqual({ providerRef: order.reference, trackingNumber: null, trackingUrl: null, courierName: 'Shipping Xpress', label: null, pickup: null })
     expect(seen.map((s) => s.path)).toEqual(['/ship/api/order/details', '/ship/api/order/store'])
     expect(seen[0]?.body).toEqual({ order_id: order.reference })
     expect(seen[1]?.body).toMatchObject({
@@ -104,7 +104,7 @@ describe('an order sent to Shipping Xpress', () => {
   })
 
   it.each(['Order not found', 'No order found', 'This order does not exist', 'Order doesn’t exist'])('is sent when the lookup says "%s"', async (message) => {
-    expect(await shippingXpressSend({ token, fetchImpl: answering([no(message), ok({ order_id: 5512 })]) }, order)).toMatchObject({ providerRef: '5512' })
+    expect(await shippingXpressSend({ token, fetchImpl: answering([no(message), ok({ order_id: 5512 })]) }, order)).toMatchObject({ providerRef: order.reference })
   })
 
   it('is not sent while the lookup can’t say whether it is there already', async () => {

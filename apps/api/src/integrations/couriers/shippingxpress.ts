@@ -90,8 +90,9 @@ export const shippingXpressSend = async (account: Account, request: LabelRequest
   const contact = indianPhone(from.phone)
   if (!mobile || !contact) return refused(mobile ? 'pickup_phone' : 'phone', 0)
   const [firstName = to.name, ...rest] = to.name.trim().split(/\s+/)
-  const sent = (ref: string, details: { awb_number: string; courier_name: string } | null): BookedLabel => ({
-    providerRef: ref.slice(0, 100),
+  const sent = (details: { awb_number: string; courier_name: string } | null): BookedLabel => ({
+    // Ours, never the id it answers: `details` finds an order by the id it was sent with (THIRD-PARTY-ACCESS §3.2).
+    providerRef: request.reference,
     trackingNumber: details?.awb_number.slice(0, 80) || null,
     trackingUrl: null,
     courierName: details?.courier_name.slice(0, 80) || 'Shipping Xpress',
@@ -105,7 +106,7 @@ export const shippingXpressSend = async (account: Account, request: LabelRequest
     throw new CourierUnavailable(`shippingxpress: details answered ${found.status}`)
   }
   const existing = readDetails(found)
-  if (existing) return sent(existing.order_id || request.reference, existing)
+  if (existing) return sent(existing)
   const answer = await ask(account, 'store', {
     customer: { first_name: firstName, last_name: rest.join(' '), email: to.email ?? '', mobile, address: [to.line1, to.line2].filter(Boolean).join(', '), country: 'India', state: to.region ?? '', city: to.city, zip_code: to.postal },
     // Named per location, since two of a store's locations share the store's name.
@@ -122,7 +123,7 @@ export const shippingXpressSend = async (account: Account, request: LabelRequest
   }, signal)
   if (answer.ok) {
     const made = detailsSchema.safeParse(answer.data)
-    return sent((made.success && made.data.order_id) || request.reference, made.success ? made.data : null)
+    return sent(made.success ? made.data : null)
   }
   return refused('order', answer.status, shapeOf(answer.json))
 }
