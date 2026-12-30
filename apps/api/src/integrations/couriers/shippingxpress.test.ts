@@ -91,10 +91,15 @@ describe('an order sent to Shipping Xpress', () => {
     expect(again.map((s) => s.path)).toEqual(['/ship/api/order/details'])
   })
 
+  it.each(['Order not found', 'No order found', 'This order does not exist', 'Order doesn’t exist'])('is sent when the lookup says "%s"', async (message) => {
+    expect(await shippingXpressSend({ token, fetchImpl: answering([no(message), ok({ order_id: 5512 })]) }, order)).toMatchObject({ providerRef: '5512' })
+  })
+
   it('is not sent while the lookup can’t say whether it is there already', async () => {
     const seen: Sent[] = []
     const down = { status: 500, body: { status: false, message: 'Order not found' } }
-    await expect(shippingXpressSend({ token, fetchImpl: answering([down, down, down], seen) }, order)).rejects.toBeInstanceOf(CourierUnavailable)
+    for (const answers of [[down, down, down], [ok({})], [ok([])], [no('Order id already exists')], [no('Order details could not be loaded')]])
+      await expect(shippingXpressSend({ token, fetchImpl: answering(answers, seen) }, order)).rejects.toBeInstanceOf(CourierUnavailable)
     expect(seen.some((s) => s.path.endsWith('/store'))).toBe(false)
   }, 20_000)
 

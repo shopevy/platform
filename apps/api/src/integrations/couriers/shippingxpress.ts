@@ -50,17 +50,20 @@ const readDetails = (answer: Answer) => {
   return read?.success ? read.data : null
 }
 
-/** Whether an answer is about the order asked for, found or not; any other refusal or an outage says nothing of it. */
-const aboutOrder = (answer: Answer): boolean => {
+/** Whether the order asked for is there. Any answer that says neither, an outage included, is `unknown`: its "not found" wording isn't documented. */
+const lookedUp = (answer: Answer): 'found' | 'missing' | 'unknown' => {
   const read = answerSchema.safeParse(answer.json)
-  return answer.status < 500 && read.success && (read.data.status || /order|record|not found|exist/i.test(read.data.message ?? ''))
+  if (answer.status >= 500 || !read.success) return 'unknown'
+  const details = readDetails(answer)
+  if (read.data.status) return details && (details.order_id || details.awb_number || details.shipment_status) ? 'found' : 'unknown'
+  return /\bno (such )?order\b|\border\b.*(\bnot found|\bnot exist|n['’]t exist)/i.test(read.data.message ?? '') ? 'missing' : 'unknown'
 }
 
 /** Whether a token works: an order that can't exist is asked for, so nothing is read or made. */
 export const shippingXpressCheck = async (account: Account, signal?: AbortSignal): Promise<LoginCheck> => {
   try {
     const answer = await ask(account, 'details', { order_id: 'connection-check' }, signal)
-    if (aboutOrder(answer)) return 'ok'
+    if (lookedUp(answer) !== 'unknown') return 'ok'
     logEvent({ event: 'courier_login_check', api: 'store', code: `shippingxpress:${answer.status}:${shapeOf(answer.json)}` })
     return 'unavailable'
   } catch (error) {
@@ -94,7 +97,10 @@ export const shippingXpressSend = async (account: Account, request: LabelRequest
   })
   // Asked for first, as a send whose answer was lost may have been made: nothing says a repeated order id is refused.
   const found = await ask(account, 'details', { order_id: request.reference }, signal)
-  if (!aboutOrder(found)) throw new CourierUnavailable(`shippingxpress: details answered ${found.status}`)
+  if (lookedUp(found) === 'unknown') {
+    logEvent({ event: 'courier_order_lookup', api: 'store', code: `shippingxpress:${found.status}:${shapeOf(found.json)}` })
+    throw new CourierUnavailable(`shippingxpress: details answered ${found.status}`)
+  }
   const existing = readDetails(found)
   if (existing) return sent(existing.order_id || request.reference, existing)
   const answer = await ask(account, 'store', {

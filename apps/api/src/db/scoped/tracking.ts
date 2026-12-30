@@ -50,12 +50,16 @@ export const setTrackingStatus = async (tx: ScopedSql, fulfilmentId: string, sta
   `
 }
 
-// A parcel still on its way at a courier asked for its tracking (migrations 0414, 0463): booked in the last 60 days, never delivered, returned or cancelled.
-const onItsWay = (tx: ScopedSql, since: Date, askedBefore: Date) => tx`
-  f.kind = 'booked' and f.courier_provider in ('shiprocket', 'shippingxpress') and f.delivered_at is null and f.booked_at > ${since}
+// A parcel still on its way at a courier asked for its tracking (migrations 0414, 0463): booked in the last 60 days, never
+// delivered, returned or cancelled. One courier at a time, so each reads its own index (0414's, and 0131's by courier).
+const onItsWayAt = (tx: ScopedSql, provider: 'shiprocket' | 'shippingxpress', since: Date, askedBefore: Date) => tx`
+  f.kind = 'booked' and f.courier_provider = ${provider === 'shiprocket' ? tx`'shiprocket'` : tx`'shippingxpress'`} and f.delivered_at is null and f.booked_at > ${since}
   and (f.tracking_status is null or f.tracking_status not in ('delivered', 'returned', 'cancelled'))
   and (f.tracking_polled_at is null or f.tracking_polled_at < ${askedBefore})
 `
+
+const onItsWay = (tx: ScopedSql, since: Date, askedBefore: Date) =>
+  tx`((${onItsWayAt(tx, 'shiprocket', since, askedBefore)}) or (${onItsWayAt(tx, 'shippingxpress', since, askedBefore)}))`
 
 // A delivered Shiprocket parcel whose order's cash on delivery is still owed, delivered in the last 60 days: asked about its
 // remittance (THIRD-PARTY-ACCESS §3.2); a returned one is never delivered, so never asked.

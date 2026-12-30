@@ -558,7 +558,7 @@ by asking for an order that can't exist, and sealed in `courier_account` with no
   picks the courier and prints the label **in Shipping Xpress's dashboard**, so the shipment has no label, pickup or tracking
   number here yet, and the shopper isn't told. The order id sent is the order's number and a digest of what is in the parcel,
   and a send is never retried by itself. `/order/details` is asked for that id before every send, so one tried again after a
-  lost answer finds the order already there and makes no second one.
+  lost answer finds the order already there and makes no second one; any answer but the order itself or "not found" sends nothing.
 - **Track**: `courier.track` asks `/order/details` for each sent order's `awb_number` and `courier_name`, saves them, records
   `order.tracking_added` and tells the shopper; from then on `/order/tracking` gives the status, at its newest
   `history[].event_time` (read as Indian time). Its couriers' words differ, so a status not in the adapter's list is left
