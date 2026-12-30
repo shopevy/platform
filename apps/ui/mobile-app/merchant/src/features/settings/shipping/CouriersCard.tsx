@@ -27,9 +27,10 @@ type Props = { couriers: readonly Courier[]; labelSizes: readonly string[]; time
 type Sheet = { kind: 'connect' | 'pricing' | 'manage' | 'disconnect'; courier: Courier }
 
 // Delivery partners: the partner's own accounts (THIRD-PARTY-ACCESS §4), so connecting asks for no key, except Shiprocket, which takes the store's
-// own API user and is connected in the web portal (#1489). A courier that was disconnected elsewhere answers NOT_CONNECTED; the list is read again
+// own API user, and Shipping Xpress, which takes an API token: both are connected in the web portal (#1489). A courier that was disconnected elsewhere answers NOT_CONNECTED; the list is read again
 // so it shows "Not connected" as it now is.
-const connectsInPortal = (courier: Courier) => courier.provider === 'shiprocket'
+const ordersOnly = (courier: Courier) => courier.provider === 'shippingxpress'
+const connectsInPortal = (courier: Courier) => courier.provider === 'shiprocket' || ordersOnly(courier)
 
 export function CouriersCard({ couriers, labelSizes, timeZone, client, canEdit, readBack }: Props) {
   const { colors } = useTheme()
@@ -74,13 +75,13 @@ export function CouriersCard({ couriers, labelSizes, timeZone, client, canEdit, 
       courier.status === 'off'
         ? courier.offered
           ? connectsInPortal(courier)
-            ? t('settings.shipping.descPortalOnly')
+            ? t(ordersOnly(courier) ? 'settings.shipping.descPortalOrdersOnly' : 'settings.shipping.descPortalOnly')
             : ''
           : t('settings.shipping.descNotOffered')
         : courier.status === 'failed'
-          ? t(connectsInPortal(courier) ? 'settings.shipping.descFailedPortal' : 'settings.shipping.descFailed')
+          ? t(ordersOnly(courier) ? 'settings.shipping.descFailedOrdersOnly' : connectsInPortal(courier) ? 'settings.shipping.descFailedPortal' : 'settings.shipping.descFailed')
           : courier.status === 'standby'
-            ? t('settings.shipping.descStandby')
+            ? t(ordersOnly(courier) ? 'settings.shipping.descOrdersOnly' : 'settings.shipping.descStandby')
             : t('settings.shipping.descPricing', { pickup: t(`settings.shipping.pickupModes.${courier.pickupMode}`), label: labelSizeOf(courier.labelSize) }),
       courier.status !== 'off' && courier.lastTestedAt ? t('settings.shipping.lastTested', { time: formatDateTime(courier.lastTestedAt, locale, timeZone) }) : '',
     ]
@@ -93,8 +94,8 @@ export function CouriersCard({ couriers, labelSizes, timeZone, client, canEdit, 
     feedback.menu({
       title: name,
       items: [
-        ...(courier.status === 'standby' ? [{ key: 'pricing', label: t('settings.shipping.usePricing'), onPress: () => setSheet({ kind: 'pricing', courier }) }] : []),
-        { key: 'manage', label: t('settings.shipping.manage'), onPress: () => setSheet({ kind: 'manage', courier }) },
+        ...(courier.status === 'standby' && !ordersOnly(courier) ? [{ key: 'pricing', label: t('settings.shipping.usePricing'), onPress: () => setSheet({ kind: 'pricing', courier }) }] : []),
+        ...(ordersOnly(courier) ? [] : [{ key: 'manage', label: t('settings.shipping.manage'), onPress: () => setSheet({ kind: 'manage', courier }) }]),
         { key: 'disconnect', label: t('settings.shipping.disconnect'), danger: true, onPress: () => setSheet({ kind: 'disconnect', courier }) },
       ],
     })
@@ -102,7 +103,8 @@ export function CouriersCard({ couriers, labelSizes, timeZone, client, canEdit, 
 
   const failed = tests ? tests.filter((test) => test.result !== 'ok').length : 0
   const disconnectBody = (courier: Courier): string => {
-    const left = couriers.filter((other) => other.provider !== courier.provider && other.status !== 'off')
+    if (ordersOnly(courier)) return t('settings.shipping.disconnectOrdersOnly')
+    const left = couriers.filter((other) => other.provider !== courier.provider && other.status !== 'off' && !ordersOnly(other))
     const next = courier.status === 'pricing' ? left.find((other) => other.status === 'standby') : undefined
     return left.length === 0 ? t('settings.shipping.disconnectLast') : next ? t('settings.shipping.disconnectTakesOver', { next: nameOf(next.provider) }) : t('settings.shipping.disconnectStandby')
   }
@@ -116,7 +118,7 @@ export function CouriersCard({ couriers, labelSizes, timeZone, client, canEdit, 
             kind={failed > 0 ? 'error' : 'success'}
             text={[
               tests.length === 0 ? t('settings.shipping.testNone') : failed > 0 ? t('settings.shipping.testSome', { bad: failed, count: tests.length }) : t('settings.shipping.testAllOk', { count: tests.length }),
-              ...tests.map((test) => t(`settings.shipping.testResults.${test.result}`, { name: nameOf(test.provider), seconds: new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(test.ms / 1000) })),
+              ...tests.map((test) => t(test.provider === 'shippingxpress' && test.result === 'ok' ? 'settings.shipping.testOrdersOnlyOk' : `settings.shipping.testResults.${test.result}`, { name: nameOf(test.provider), seconds: new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(test.ms / 1000) })),
             ].join('\n')}
           />
         </View>
@@ -129,7 +131,7 @@ export function CouriersCard({ couriers, labelSizes, timeZone, client, canEdit, 
             key={courier.provider}
             title={nameOf(courier.provider)}
             sub={describe(courier)}
-            status={t(`settings.shipping.status.${courier.status}`)}
+            status={t(courier.status === 'standby' && ordersOnly(courier) ? 'settings.shipping.statusOrdersOnly' : `settings.shipping.status.${courier.status}`)}
             tone={courier.status === 'pricing' ? 'ok' : courier.status === 'failed' ? 'wait' : 'off'}
             onPress={canEdit && (courier.status !== 'off' || (courier.offered && !connectsInPortal(courier))) ? () => choose(courier) : null}
             accessibilityLabel={t(courier.status === 'off' ? 'settings.shipping.connectName' : 'settings.shipping.manageName', { name: nameOf(courier.provider) })}

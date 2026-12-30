@@ -2151,6 +2151,7 @@
       "testing": "Testing…",
       "couriers": {
         "shiprocket": "Shiprocket",
+        "shippingxpress": "Shipping Xpress",
         "easypost": "EasyPost",
         "usps": "USPS",
         "ups": "UPS",
@@ -2167,6 +2168,12 @@
       "descFailed": "Its login was rejected at the last test. Orders fall back to the next partner.",
       "descNotOffered": "This courier isn’t set up on your platform yet. Ask your platform’s support to connect it.",
       "descFailedPortal": "Its login was rejected or is missing, so orders fall back to the next partner. Fix it in the web portal, under Settings › Shipping.",
+      "statusOrdersOnly": "Connected",
+      "descOrdersOnly": "Send orders to it from the order page in the web portal.",
+      "descPortalOrdersOnly": "Connect Shipping Xpress in the web portal, under Settings › Shipping: it needs your own API token.",
+      "descFailedOrdersOnly": "Its API token was rejected or is missing, so orders can’t be sent. Fix it in the web portal, under Settings › Shipping.",
+      "disconnectOrdersOnly": "You can’t send orders to it, and tracking stops updating on the ones already sent.",
+      "testOrdersOnlyOk": "{name}: accepted your API token in {seconds} s",
       "descPortalOnly": "Connect Shiprocket in the web portal, under Settings › Shipping: it needs your own Shiprocket API user.",
       "lastTested": "Last tested {time}",
       "pickupModes": {
@@ -3388,6 +3395,7 @@
     },
     "couriers": {
       "shiprocket": "Shiprocket",
+      "shippingxpress": "Shipping Xpress",
       "usps": "USPS",
       "ups": "UPS",
       "fedex": "FedEx"
@@ -3502,6 +3510,7 @@
         "trackingOnly": "Tracking {number}",
         "track": "Track the parcel",
         "noTracking": "No tracking yet",
+        "awaitingTracking": "Waiting for a tracking number: pick a courier in Shipping Xpress",
         "add": "Add tracking",
         "addTitle": "Add tracking",
         "addBody": "The shopper gets the tracking number by email.",

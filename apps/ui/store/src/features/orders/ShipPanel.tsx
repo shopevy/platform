@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { BookableCourier } from '../../api/order'
+import { takesOrdersOnly } from '../../api/shipping'
 import type { Warehouse } from '../../api/stock'
 import { RadioCards } from '../common/RadioCards'
 import { fill, formatCount, messages, plural } from '../../messages'
@@ -11,7 +12,7 @@ export type ShipKind = 'courier' | 'pickup' | 'toStore'
 
 export interface ShipForm {
   warehouseId: string
-  /** The courier to book a label with; null when the tracking is entered by hand. */
+  /** The courier to book a label with, or send the order to; null when the tracking is entered by hand. */
   book: string | null
   courierName: string | null
   trackingNumber: string | null
@@ -60,10 +61,11 @@ export const ShipPanel = ({ kind, count, warehouses, couriers, courierName, stor
     onShip({ warehouseId, book: booked?.provider ?? null, courierName: courierFields ? courier.trim() || null : null, trackingNumber: courierFields ? number || null : null, trackingUrl: courierFields ? url || null : null })
   }
 
-  const bookNote = booked && fill(booked.pickupMode === 'scheduled' ? words.noteBookScheduled : words.noteBookOnRequest, { courier: courierName(booked.provider) })
+  const sending = booked !== null && takesOrdersOnly(booked.provider)
+  const bookNote = booked && fill(sending ? words.noteSend : booked.pickupMode === 'scheduled' ? words.noteBookScheduled : words.noteBookOnRequest, { courier: courierName(booked.provider) })
   const note = kind === 'pickup' ? words.notePickup : kind === 'toStore' ? fill(words.noteToStore, { store }) : (bookNote ?? words.note)
-  const confirm = kind === 'pickup' ? words.confirmPickup : kind === 'toStore' ? words.confirmToStore : booked ? words.confirmBook : words.confirm
-  const ways = [...couriers.map((c) => ({ value: c.provider, label: fill(words.bookWith, { courier: courierName(c.provider) }) })), { value: own, label: words.own }]
+  const confirm = kind === 'pickup' ? words.confirmPickup : kind === 'toStore' ? words.confirmToStore : booked ? (sending ? fill(words.sendTo, { courier: courierName(booked.provider) }) : words.confirmBook) : words.confirm
+  const ways = [...couriers.map((c) => ({ value: c.provider, label: fill(takesOrdersOnly(c.provider) ? words.sendTo : words.bookWith, { courier: courierName(c.provider) }) })), { value: own, label: words.own }]
   const noLocation = warehouses !== null && warehouses.length === 0
 
   return (

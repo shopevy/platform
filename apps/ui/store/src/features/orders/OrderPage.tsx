@@ -17,6 +17,7 @@ import { OrderShipments } from './OrderShipments'
 import { OrderSide } from './OrderSide'
 import { RefundPanel, type RefundRequest } from './RefundPanel'
 import { ReturnPanel } from './ReturnPanel'
+import { takesOrdersOnly } from '../../api/shipping'
 import { ShipPanel, type ShipForm, type ShipKind } from './ShipPanel'
 import { orderSample, orderStates, sampleWarehouses } from './orderPageStates'
 import { ordersSeatOf } from './ordersAccess'
@@ -204,7 +205,7 @@ export const OrderPage = () => {
             : fill(plural(words.ship.doneShort, pickCount), count)
     if (sample) return closeForms()
     const { book, ...byHand } = form
-    if (book) return void run(() => bookLabel({ orderId: order.id, warehouseId: form.warehouseId, lines, courier: book }), fill(plural(words.ship.doneBooked, pickCount), { ...count, courier: courierName(book) }), setFormError)
+    if (book) return void run(() => bookLabel({ orderId: order.id, warehouseId: form.warehouseId, lines, courier: book }), fill(plural(takesOrdersOnly(book) ? words.ship.doneSent : words.ship.doneBooked, pickCount), { ...count, courier: courierName(book) }), setFormError)
     void run(() => shipItems({ orderId: order.id, ...byHand, lines }), done, setFormError)
   }
 

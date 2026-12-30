@@ -61,8 +61,8 @@ export const OrderShipments = ({ order, timeZone, canTrack, busy, error, onFormC
           ) : (
             s.kind !== 'pickup' && (
               <span className="df-order-sub">
-                {words.noTracking}
-                {canTrack(s) && open !== s.id && (
+                {s.kind === 'booked' ? words.awaitingTracking : words.noTracking}
+                {s.kind !== 'booked' && canTrack(s) && open !== s.id && (
                   <>
                     {' '}
                     <button type="button" className="df-link-button" onClick={() => setOpen(s.id)}>
@@ -73,13 +73,12 @@ export const OrderShipments = ({ order, timeZone, canTrack, busy, error, onFormC
               </span>
             )
           )}
-          {s.kind === 'booked' && (
+          {/* An order only sent to its courier has no label here, and its pickup is arranged there. */}
+          {s.kind === 'booked' && s.labelDocumentId && (
             <span className="df-order-sub">
-              {s.labelDocumentId && (
-                <button type="button" className="df-link-button" onClick={() => onLabel(s)}>
-                  {words.label}
-                </button>
-              )}
+              <button type="button" className="df-link-button" onClick={() => onLabel(s)}>
+                {words.label}
+              </button>
               {s.pickupRequestedAt ? (
                 <> · {s.pickupDate ? fill(words.pickupOn, { date: formatDay(s.pickupDate) }) : words.pickupRequested}</>
               ) : (
