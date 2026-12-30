@@ -301,14 +301,15 @@ export const createFulfilmentService = ({ sql, context, actor, activity, facts, 
           { storeId, orderId: order.id, partId, sellerId, kind: 'booked', warehouseId: input.warehouseId, courierName: booked.courierName, trackingNumber: booked.trackingNumber, trackingUrl: booked.trackingUrl, shippedAt, createdBy: actor.id, booking: { id, provider, providerRef: booked.providerRef, pickup: booked.pickup } },
           picked.map((p) => ({ lineId: p.line.id, quantity: p.quantity })),
         )
-        const key = `stores/${storeId}/assets/${crypto.randomUUID()}.${booked.label.mime === 'application/pdf' ? 'pdf' : 'png'}`
-        await insertLabel(tx, { storeId, orderId: order.id, sellerId, fulfilmentId: id, key, mime: booked.label.mime, bytes: booked.label.bytes.byteLength, checksum: await checksumOf(booked.label.bytes), createdBy: actor.id })
+        const { label } = booked
+        const key = `stores/${storeId}/assets/${crypto.randomUUID()}.${label?.mime === 'application/pdf' ? 'pdf' : 'png'}`
+        if (label) await insertLabel(tx, { storeId, orderId: order.id, sellerId, fulfilmentId: id, key, mime: label.mime, bytes: label.bytes.byteLength, checksum: await checksumOf(label.bytes), createdBy: actor.id })
         await record(tx, fulfilmentAudit.shipped, order, picked[0]?.line.seller_id ?? null, 'booked')
         await queueOrderUpdate(tx, storeId, { event: 'shipped', orderId: order.id, fulfilmentId: id }, `shipped:${id}`)
         await queueStoreEvent(tx, storeId, 'order.shipped', { object: 'order', id: order.id, number: order.number }, id, shippedAt)
         await settleShippingStates(tx, order.id, shippedAt, sellerId === null)
         // Last, as asset uploads are: a failed write rolls the shipment back.
-        await files.put(key, booked.label.bytes, { httpMetadata: { contentType: booked.label.mime } })
+        if (label) await files.put(key, label.bytes, { httpMetadata: { contentType: label.mime } })
         return { ok: true, value: id }
       })
     } catch (error) {

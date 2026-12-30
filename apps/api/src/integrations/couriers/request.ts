@@ -1,4 +1,4 @@
-import { CourierUnavailable, courierTimeoutMs, maxLabelBytes, type BookedLabel } from '#core/couriers'
+import { CourierUnavailable, courierTimeoutMs, maxLabelBytes, type LabelFile } from '#core/couriers'
 import { readCapped } from '#core/http'
 
 // What every courier call shares (AGENTS.md Reliability): a timeout on each call, and for calls that change nothing at
@@ -52,7 +52,7 @@ export const isLabelHost = (raw: string): boolean => {
 const startsWith = (bytes: Uint8Array, magic: readonly number[]) => magic.every((b, i) => bytes[i] === b)
 
 /** The label file a courier links to, checked by its bytes: a PDF or a PNG, within the cap. */
-export const fetchLabel = async (raw: string, o: Omit<CallOptions, 'retry'>): Promise<BookedLabel['label']> => {
+export const fetchLabel = async (raw: string, o: Omit<CallOptions, 'retry'>): Promise<LabelFile> => {
   if (!isLabelHost(raw)) throw new CourierUnavailable(`${o.name}: label link refused`)
   const response = await courierCall(raw, { redirect: 'manual' }, { ...o, retry: true })
   if (!response.ok) throw new CourierUnavailable(`${o.name}: label answered ${response.status}`)
@@ -61,4 +61,22 @@ export const fetchLabel = async (raw: string, o: Omit<CallOptions, 'retry'>): Pr
   if (startsWith(read.bytes, [0x25, 0x50, 0x44, 0x46])) return { bytes: read.bytes, mime: 'application/pdf' }
   if (startsWith(read.bytes, [0x89, 0x50, 0x4e, 0x47])) return { bytes: read.bytes, mime: 'image/png' }
   throw new CourierUnavailable(`${o.name}: label unreadable`)
+}
+
+// An answer's shape without its values, which echo the address: its keys and the courier's own status code.
+export const shapeOf = (body: unknown, depth = 1): string => {
+  if (Array.isArray(body)) return `[${body.length}]`
+  if (!body || typeof body !== 'object') return typeof body
+  const code = 'status_code' in body && typeof body.status_code === 'number' ? ` ${body.status_code}` : ''
+  const keys = Object.entries(body).filter(([k]) => /^[\w.]{1,40}$/.test(k)).slice(0, 10)
+  return `${keys.map(([k, v]) => (depth > 0 && v && typeof v === 'object' ? `${k}{${shapeOf(v, depth - 1)}}` : k)).join(',')}${code}`
+}
+
+/** An Indian courier's time, which it writes without a zone. */
+export const istTime = (raw: string | null | undefined): Date | null => {
+  const m = raw ? /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(raw.trim()) ?? /^(\d{2}) (\d{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(raw.trim()) : null
+  if (!m) return null
+  const [y, mo, d] = (m[1]?.length === 4 ? [m[1], m[2], m[3]] : [m[3], m[2], m[1]]) as [string, string, string]
+  const at = new Date(`${y}-${mo}-${d}T${m[4]}:${m[5]}:${m[6]}+05:30`)
+  return Number.isNaN(at.getTime()) ? null : at
 }

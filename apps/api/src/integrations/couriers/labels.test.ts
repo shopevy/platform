@@ -222,7 +222,7 @@ describe('the local stand-in', () => {
     const { gateway } = await localCouriers().forStore('s')
     const booked = await gateway.book('shiprocket', india)
     expect(booked).toMatchObject({ providerRef: `local-${india.reference}`, trackingNumber: 'LOCAL0B6C3C1E2F43', trackingUrl: 'https://track.localhost/LOCAL0B6C3C1E2F43', pickup: { ref: `local-pickup-${india.reference}`, date: null } })
-    expect(new TextDecoder().decode(booked?.label.bytes.slice(0, 5))).toBe('%PDF-')
+    expect(new TextDecoder().decode(booked?.label?.bytes.slice(0, 5))).toBe('%PDF-')
     expect(await gateway.book('usps', india)).toBeNull()
     expect(await gateway.pickup('usps', { providerRef: 'local-1', from: us.from })).toEqual({ ref: 'local-pickup-local-1', date: null })
   })

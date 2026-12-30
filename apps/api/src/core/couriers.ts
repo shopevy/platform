@@ -68,6 +68,11 @@ export interface PickupBooked {
   date: string | null
 }
 
+export interface LabelFile {
+  bytes: Uint8Array<ArrayBuffer>
+  mime: 'application/pdf' | 'image/png'
+}
+
 export interface BookedLabel {
   /** The courier's own id for the shipment, which its tracking and pickups name. */
   providerRef: string
@@ -75,7 +80,8 @@ export interface BookedLabel {
   trackingUrl: string | null
   /** The carrier and service as the shopper sees them, e.g. "Delhivery Surface" or "USPS Priority". */
   courierName: string
-  label: { bytes: Uint8Array<ArrayBuffer>; mime: 'application/pdf' | 'image/png' }
+  /** Null where the merchant prints it at the courier. */
+  label: LabelFile | null
   /** Asked for with the label when pickups are scheduled; null otherwise. */
   pickup: PickupBooked | null
 }
