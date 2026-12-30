@@ -76,8 +76,7 @@ export interface LabelFile {
 export interface BookedLabel {
   /** The courier's own id for the shipment, which its tracking and pickups name. */
   providerRef: string
-  /** Null from a courier that gives it later. */
-  trackingNumber: string | null
+  trackingNumber: string
   trackingUrl: string | null
   /** The carrier and service as the shopper sees them, e.g. "Delhivery Surface" or "USPS Priority". */
   courierName: string
