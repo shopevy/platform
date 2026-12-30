@@ -75,6 +75,19 @@ describe('an order sent to Shipping Xpress', () => {
     })
   })
 
+  it.each([
+    [7n, '0.07'],
+    [123456789n, '1234567.89'],
+    [999999999999n, '9999999999.99'],
+  ])('writes %s paise as exactly %s rupees', async (amount, text) => {
+    const bodies: string[] = []
+    const answers = answering([no('Order not found'), ok({})])
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => (bodies.push(String(init?.body)), answers(input, init))) as typeof fetch
+    await shippingXpressSend({ token, fetchImpl }, { ...order, value: { amount, currency: 'INR' }, items: [{ name: 'Kurta', sku: 'KU-1', quantity: 1, unitAmount: amount, hsCode: null }] })
+    expect(bodies[1]).toContain(`"total_amount":${text},`)
+    expect(bodies[1]).toContain(`"amount":${text},`)
+  })
+
   it('collects cash on delivery for what is due', async () => {
     const seen: Sent[] = []
     await shippingXpressSend({ token, fetchImpl: answering([no('Order not found'), ok({})], seen) }, { ...order, collect: { amount: 159900n, currency: 'INR' } })

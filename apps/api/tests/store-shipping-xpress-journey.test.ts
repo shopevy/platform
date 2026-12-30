@@ -7,6 +7,7 @@ import { resolveStoreStanding, storeHeader } from '#auth/storeCaller'
 import { createUserSession, storeCookieName } from '#auth/storeSession'
 import type { CourierDirectory } from '#core/couriers'
 import { withSystemScope } from '#db/scoped/index'
+import { selectShipmentsToTrack } from '#db/scoped/tracking'
 import type { AssetStore } from '#engine/modules/catalog/index'
 import { applyFollowed } from '#engine/modules/orders/index'
 import { storeCourierAccounts } from '#integrations/couriers/accounts'
@@ -69,6 +70,9 @@ const track = async (at: Date) => {
   await courierTrackDeliverer(db.sql, couriers(), activityLog, () => at).deliver({ id: crypto.randomUUID(), kind: courierTrackKind, idempotencyKey: crypto.randomUUID(), payload: {}, partnerId: t.partnerA, storeId: t.storeA1, attempt: 0 }, AbortSignal.timeout(20_000))
 }
 const shipment = async () => (await db.sql<{ tracking_number: string | null; courier_name: string | null; tracking_status: string | null }[]>`select tracking_number, courier_name, tracking_status from fulfilment where id = ${fulfilmentId}`)[0]
+/** Another parcel sent to Shipping Xpress, never asked about. */
+const alsoSent = (ref: string) => db.sql`insert into fulfilment (order_part_id, order_id, store_id, kind, warehouse_id, courier_name, shipped_at, courier_provider, provider_ref, booked_at)
+  select order_part_id, order_id, store_id, kind, warehouse_id, courier_name, shipped_at, courier_provider, ${ref}, booked_at from fulfilment where id = ${fulfilmentId}`
 const told = async () => (await db.sql<{ event: string }[]>`select payload->>'event' as event from outbox where payload->>'fulfilmentId' = ${fulfilmentId} order by created_at`).map((r) => r.event)
 
 beforeAll(async () => {
@@ -140,6 +144,9 @@ describe('a store connects Shipping Xpress and sends it an order', () => {
         for (const providerRef of [ref ?? '', 'someone-else'])
           await applyFollowed({ sql: db.sql, activity: activityLog }, scope, 'shippingxpress', [{ providerRef, trackingNumber, courierName: 'Other', event: { providerRef, trackingNumber, status: 'delivered', at: now } }])
     }
+    const toAsk = (storeId: string) => withSystemScope(db.sql, (tx) => selectShipmentsToTrack(tx, storeId, new Date(now.getTime() - 24 * hour), now, 40))
+    expect(await toAsk(t.storeA1)).toHaveLength(1)
+    for (const storeId of [t.storeA2, t.storeB1]) expect(await toAsk(storeId)).toEqual([])
     const before = await shipment()
     await attempt('STOLEN1')
     expect(await shipment()).toEqual(before)
@@ -171,9 +178,7 @@ describe('a store connects Shipping Xpress and sends it an order', () => {
 
   it('keeps the parcels an outage left unasked due, and not the one that got no answer', async () => {
     const refs = ['OUT-1', 'OUT-2', 'OUT-3']
-    for (const ref of refs)
-      await db.sql`insert into fulfilment (order_part_id, order_id, store_id, kind, warehouse_id, courier_name, shipped_at, courier_provider, provider_ref, booked_at)
-        select order_part_id, order_id, store_id, kind, warehouse_id, courier_name, shipped_at, courier_provider, ${ref}, booked_at from fulfilment where id = ${fulfilmentId}`
+    for (const ref of refs) await alsoSent(ref)
     const real = couriers()
     let asked: string[] = []
     const directory: CourierDirectory = {
@@ -212,6 +217,17 @@ describe('a store connects Shipping Xpress and sends it an order', () => {
       expect(await disconnect('shiprocket')).toEqual({ disconnectCourier: null })
       expect(await roles()).toEqual({ shiprocket: 'off', shippingxpress: 'standby' })
       expect(await courierRate()).toBe(false)
+    })
+
+    it('stops asking about parcels already sent once disconnected, and asks again when connected again', async () => {
+      await both()
+      await alsoSent('LEFT-1')
+      expect(await queueCourierTracking(db.sql, now)).toBe(1)
+      await disconnect('shippingxpress')
+      expect(await queueCourierTracking(db.sql, now)).toBe(0)
+      await both()
+      expect(await queueCourierTracking(db.sql, now)).toBe(1)
+      await db.sql`delete from fulfilment where provider_ref = 'LEFT-1'`
     })
 
     it('leaves Shiprocket pricing and its rate on when it goes itself', async () => {

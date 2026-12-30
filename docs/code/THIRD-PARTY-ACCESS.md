@@ -563,6 +563,8 @@ by asking for an order that can't exist, and sealed in `courier_account` with no
   `order.tracking_added` and tells the shopper; from then on `/order/tracking` gives the status, at its newest
   `history[].event_time` (read as Indian time). Its couriers' words differ, so a status not in the adapter's list is left
   unapplied, never guessed.
+- **Disconnect** deletes the token, so orders already sent are no longer asked about and their shoppers hear nothing more; the
+  dialog says so. Connecting again within 60 days of a send picks its tracking up where it stopped.
 - **Not covered**: it never prices checkout, and cash it collects is marked paid by hand, as no call says when it is paid out.
 - **To check with one real order**: the answer of `/order/store` isn't documented (its `order_id` is kept when given, ours
   otherwise), nor whether `/order/details` finds an order by the id we sent (duplicates are ruled out only if so), whether `items[].amount` is per unit (taken so), or how a refused token answers (401, 403 or a
