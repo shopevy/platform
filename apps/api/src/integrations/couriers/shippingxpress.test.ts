@@ -91,6 +91,18 @@ describe('an order sent to Shipping Xpress', () => {
     expect(again.map((s) => s.path)).toEqual(['/ship/api/order/details'])
   })
 
+  it.each([[10n, '0.1'], [1999n, '19.99'], [99999999999999n, '999999999999.99']])('sends %s paise as %s', async (amount, written) => {
+    const bodies: string[] = []
+    const answers = answering([no('Order not found'), ok({})])
+    const fetchImpl: typeof fetch = (url, init) => {
+      bodies.push(String(init?.body))
+      return answers(url, init)
+    }
+    await shippingXpressSend({ token, fetchImpl }, { ...order, value: { amount, currency: 'INR' }, items: order.items.map((i) => ({ ...i, unitAmount: amount })) })
+    expect(bodies[1]).toContain(`"total_amount":${written},`)
+    expect(bodies[1]).toContain(`"amount":${written},`)
+  })
+
   it.each(['Order not found', 'No order found', 'This order does not exist', 'Order doesn’t exist'])('is sent when the lookup says "%s"', async (message) => {
     expect(await shippingXpressSend({ token, fetchImpl: answering([no(message), ok({ order_id: 5512 })]) }, order)).toMatchObject({ providerRef: '5512' })
   })
@@ -132,6 +144,14 @@ describe('following sent orders', () => {
     const fetchImpl = answering([ok({ status: 'Delivered', history: [{ event_time: '2026-12-07 12:05:10' }, { event_time: '2026-12-06 09:00:00' }] })])
     const [found] = await shippingXpressFollow({ token, fetchImpl }, [{ providerRef: 'B', trackingNumber: '570434' }], undefined, now)
     expect(found?.event).toEqual({ providerRef: 'B', trackingNumber: '570434', status: 'delivered', at: new Date('2026-12-07T06:35:10Z') })
+  })
+
+  it('logs an order it can’t read or find, and not one still waiting for its courier', async () => {
+    const parcels = ['A', 'B', 'C'].map((providerRef) => ({ providerRef, trackingNumber: null }))
+    const answers = [ok({ order_id: 'A', awb_number: null, shipment_status: 'New' }), no('Order not found'), ok({ renamed: 'AWB9' })]
+    expect(await shippingXpressFollow({ token, fetchImpl: answering(answers) }, parcels, undefined, now)).toEqual([])
+    expect(logged.filter((line) => line.includes('courier_track_unread'))).toHaveLength(2)
+    expect(logged.join()).not.toContain('AWB9')
   })
 
   it('ends an order cancelled before it had a courier', async () => {

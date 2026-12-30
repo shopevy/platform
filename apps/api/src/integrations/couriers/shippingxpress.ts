@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { CourierRejected, CourierUnavailable, type BookedLabel, type FollowedParcel, type LabelRequest, type LoginCheck, type SentParcel, type TrackingStatus } from '#core/couriers'
 import { logEvent } from '#core/log'
-import { toMajor } from '#core/money'
+import { toMajor, type Money } from '#core/money'
 import { courierCall, istTime, shapeOf } from './request'
 import { indianPhone } from './shiprocket'
 
@@ -15,6 +15,9 @@ type Account = ShippingXpressCredentials & { fetchImpl?: typeof fetch }
 
 const base = 'https://shippingxpress.in/ship/api/order'
 const boxCm = 10
+
+// Its amounts are sent as JSON numbers, made only here; up to 15 digits, one is written exactly as `toMajor` gives it.
+const amountOf = (money: Money): number => Number(toMajor(money))
 
 const answerSchema = z.object({ status: z.boolean(), message: z.string().nullish(), data: z.unknown().optional() }).loose()
 const text = z.union([z.string(), z.number()]).nullish().transform((v) => (v == null ? '' : String(v).trim()))
@@ -111,11 +114,11 @@ export const shippingXpressSend = async (account: Account, request: LabelRequest
     order_date: new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10),
     order_id: request.reference,
     order_type: request.collect ? 'cod' : 'prepaid',
-    total_amount: Number(toMajor(request.collect ?? request.value)),
+    total_amount: amountOf(request.collect ?? request.value),
     weight: Math.max(request.weightGrams, 1) / 1000,
     length: boxCm, width: boxCm, height: boxCm,
     // `product_discription` is their spelling.
-    items: request.items.map((i) => ({ product_name: i.name, product_discription: i.sku ?? i.name, amount: Number(toMajor({ amount: i.unitAmount, currency: request.value.currency })), quantity: i.quantity })),
+    items: request.items.map((i) => ({ product_name: i.name, product_discription: i.sku ?? i.name, amount: amountOf({ amount: i.unitAmount, currency: request.value.currency }), quantity: i.quantity })),
   }, signal)
   if (answer.ok) {
     const made = detailsSchema.safeParse(answer.data)
@@ -145,8 +148,12 @@ const unread = (step: string, answer: Answer) => logEvent({ event: 'courier_trac
 const follow = async (account: Account, parcel: SentParcel, signal: AbortSignal | undefined, now: Date): Promise<FollowedParcel | null> => {
   const { providerRef } = parcel
   if (!parcel.trackingNumber) {
-    const details = readDetails(await ask(account, 'details', { order_id: providerRef }, signal))
-    if (!details) return null
+    const answer = await ask(account, 'details', { order_id: providerRef }, signal)
+    const details = readDetails(answer)
+    if (!details || lookedUp(answer) !== 'found') {
+      unread('details', answer)
+      return null
+    }
     if (details.awb_number) return { providerRef, trackingNumber: details.awb_number.slice(0, 80), courierName: details.courier_name.slice(0, 80) || null, event: null }
     // Cancelled before it had a courier: there is no tracking to give the time.
     return shippingXpressStatus(details.shipment_status) === 'cancelled' ? { providerRef, trackingNumber: null, courierName: null, event: { providerRef, trackingNumber: null, status: 'cancelled', at: now } } : null
