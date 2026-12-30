@@ -222,6 +222,23 @@ describe('Shipping', () => {
     expect(asked(calls, 'mutation ConnectCourier')).toHaveLength(0)
   })
 
+  it('leaves connecting Shipping Xpress to the web portal', async () => {
+    const { renderer } = await show(<SettingsTabScreen tab="shipping" />, ship({}, withCouriers([courier({ provider: 'shippingxpress', status: 'off' })])))
+    expect(hasText(renderer, 'Connect Shipping Xpress in the web portal, under Settings › Shipping: it needs your own API token.')).toBe(true)
+    expect(pressablesNamed(renderer, 'Connect Shipping Xpress')).toHaveLength(0)
+  })
+
+  it('tests and disconnects Shipping Xpress in its own words, with nothing to manage or price', async () => {
+    const { renderer } = await show(<SettingsTabScreen tab="shipping" />, ship({ 'mutation TestCouriers': () => ({ testCouriers: [{ provider: 'shippingxpress', result: 'ok', ms: 1200 }] }) }, withCouriers([courier({ provider: 'shippingxpress', status: 'standby' })])))
+    await click(renderer, 'Test all')
+    expect(hasText(renderer, 'Shipping Xpress: accepted your API token in 1.2 s')).toBe(true)
+    await click(renderer, 'Manage Shipping Xpress')
+    expect(pressablesNamed(renderer, 'Manage')).toHaveLength(0)
+    expect(pressablesNamed(renderer, 'Use for pricing')).toHaveLength(0)
+    await click(renderer, 'Disconnect')
+    expect(hasText(renderer, 'You can’t send orders to it, and tracking stops updating on the ones already sent.')).toBe(true)
+  })
+
   it('says where to fix a Shiprocket login that was rejected or lost: the web portal', async () => {
     const { renderer } = await show(<SettingsTabScreen tab="shipping" />, ship({}, withCouriers([courier({ status: 'failed' })])))
     expect(hasText(renderer, 'Its login was rejected or is missing, so orders fall back to the next partner. Fix it in the web portal, under Settings › Shipping.')).toBe(true)

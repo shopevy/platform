@@ -336,13 +336,32 @@ describe('delivery partners', () => {
     })
 
     it('never offers it for pricing, and manages only its tracking emails', async () => {
-      showing('standby')
+      ship.loadShipping.mockResolvedValue({ ...us, couriers: [courier({ provider: 'shippingxpress', status: 'standby', pickupMode: 'on_request' })] })
       await show()
       expect(screen.getByText(w.statusOrdersOnly)).toBeTruthy()
       expect(screen.queryByRole('button', { name: 'Use Shipping Xpress for pricing' })).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Manage Shipping Xpress' }))
       expect(dialog().getByText(w.trackingLabel)).toBeTruthy()
       expect(dialog().queryByText(w.labelLabel)).toBeNull()
+      fireEvent.change(dialog().getByLabelText(w.trackingLabel), { target: { value: 'off' } })
+      fireEvent.click(dialog().getByRole('button', { name: w.save }))
+      await settle()
+      expect(ship.saveCourierOptions).toHaveBeenCalledWith('shippingxpress', { pickupMode: 'on_request', labelSize: '4x6', trackingEmails: false })
+    })
+
+    it('says what stops when it is disconnected', async () => {
+      showing('standby')
+      await show()
+      fireEvent.click(screen.getByRole('button', { name: 'Disconnect Shipping Xpress' }))
+      expect(dialog().getByText(w.disconnectOrdersOnly)).toBeTruthy()
+    })
+
+    it('asks for a new token from Fix when the saved one was rejected', async () => {
+      showing('failed')
+      await show()
+      expect(screen.getByText(w.descFailedOrdersOnly)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Fix Shipping Xpress' }))
+      expect(dialog().getByLabelText(w.tokenLogin.token)).toBeTruthy()
     })
   })
 

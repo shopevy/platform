@@ -9,6 +9,7 @@ import {
   type Courier,
   type CourierTest,
 } from '../../../api/settingsShipping'
+import { takesOrdersOnly } from '../../../api/order'
 import { formatDateTime } from '@dripfunnel/mobile-shared/format'
 import { isApiError, type ApiClient } from '@dripfunnel/mobile-shared/graphql'
 import { locale, t } from '../../../messages'
@@ -29,7 +30,7 @@ type Sheet = { kind: 'connect' | 'pricing' | 'manage' | 'disconnect'; courier: C
 // Delivery partners: the partner's own accounts (THIRD-PARTY-ACCESS §4), so connecting asks for no key, except Shiprocket, which takes the store's
 // own API user, and Shipping Xpress, which takes an API token: both are connected in the web portal (#1489). A courier that was disconnected elsewhere answers NOT_CONNECTED; the list is read again
 // so it shows "Not connected" as it now is.
-const ordersOnly = (courier: Courier) => courier.provider === 'shippingxpress'
+const ordersOnly = (courier: Courier) => takesOrdersOnly(courier.provider)
 const connectsInPortal = (courier: Courier) => courier.provider === 'shiprocket' || ordersOnly(courier)
 
 export function CouriersCard({ couriers, labelSizes, timeZone, client, canEdit, readBack }: Props) {
@@ -118,7 +119,7 @@ export function CouriersCard({ couriers, labelSizes, timeZone, client, canEdit, 
             kind={failed > 0 ? 'error' : 'success'}
             text={[
               tests.length === 0 ? t('settings.shipping.testNone') : failed > 0 ? t('settings.shipping.testSome', { bad: failed, count: tests.length }) : t('settings.shipping.testAllOk', { count: tests.length }),
-              ...tests.map((test) => t(test.provider === 'shippingxpress' && test.result === 'ok' ? 'settings.shipping.testOrdersOnlyOk' : `settings.shipping.testResults.${test.result}`, { name: nameOf(test.provider), seconds: new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(test.ms / 1000) })),
+              ...tests.map((test) => t(takesOrdersOnly(test.provider) && test.result === 'ok' ? 'settings.shipping.testOrdersOnlyOk' : `settings.shipping.testResults.${test.result}`, { name: nameOf(test.provider), seconds: new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(test.ms / 1000) })),
             ].join('\n')}
           />
         </View>

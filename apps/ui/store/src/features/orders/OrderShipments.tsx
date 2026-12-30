@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Order, OrderShipment } from '../../api/order'
+import { takesOrdersOnly } from '../../api/shipping'
 import { fill, formatCount, formatDay, formatList, messages } from '../../messages'
 import { isHttps } from '@dripfunnel/shared/format'
 import { lineName } from './orderDetail'
@@ -31,6 +32,8 @@ const whenText = (s: OrderShipment, timeZone: string) => {
 }
 
 /** What has left: each shipment's items and tracking, and adding tracking to one sent without it (`addTracking`). */
+const sentOnly = (s: OrderShipment) => s.courier !== null && takesOrdersOnly(s.courier)
+
 export const OrderShipments = ({ order, timeZone, canTrack, busy, error, onFormChange, onTrack, onPickup, onLabel }: OrderShipmentsProps) => {
   const [open, setOpenId] = useState<string | null>(null)
   const setOpen = (id: string | null) => {
@@ -61,7 +64,7 @@ export const OrderShipments = ({ order, timeZone, canTrack, busy, error, onFormC
           ) : (
             s.kind !== 'pickup' && (
               <span className="df-order-sub">
-                {s.kind === 'booked' && !s.labelDocumentId ? words.awaitingTracking : words.noTracking}
+                {sentOnly(s) ? words.awaitingTracking : words.noTracking}
                 {s.kind !== 'booked' && canTrack(s) && open !== s.id && (
                   <>
                     {' '}
@@ -74,11 +77,13 @@ export const OrderShipments = ({ order, timeZone, canTrack, busy, error, onFormC
             )
           )}
           {/* An order only sent to its courier has no label here, and its pickup is arranged there. */}
-          {s.kind === 'booked' && s.labelDocumentId && (
+          {s.kind === 'booked' && !sentOnly(s) && (
             <span className="df-order-sub">
-              <button type="button" className="df-link-button" onClick={() => onLabel(s)}>
-                {words.label}
-              </button>
+              {s.labelDocumentId && (
+                <button type="button" className="df-link-button" onClick={() => onLabel(s)}>
+                  {words.label}
+                </button>
+              )}
               {s.pickupRequestedAt ? (
                 <> · {s.pickupDate ? fill(words.pickupOn, { date: formatDay(s.pickupDate) }) : words.pickupRequested}</>
               ) : (

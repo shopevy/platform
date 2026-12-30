@@ -55,6 +55,8 @@ const shipmentSchema = z.object({
   kind: z.string(),
   supplierId: z.string().nullable(),
   warehouseName: z.string(),
+  // The provider a booked one went through, whatever carrier `courierName` ends up naming.
+  courier: z.string().nullable(),
   courierName: z.string().nullable(),
   trackingNumber: z.string().nullable(),
   trackingUrl: z.string().nullable(),
@@ -157,7 +159,7 @@ const orderFields = `id number state placedAt customerName
   parts { id supplierId supplierName shippingMode state lines { id productId name versionName sku quantity unitPrice ${money} amount ${money} total ${money} fulfilledQuantity returnedQuantity refundedQuantity sentToStoreQuantity
     answers { question kind text per amount ${money} choices { label quantity free } files { id mime bytes url } } } }
   history { id action at actorKind actorName note }
-  shipments { id kind supplierId warehouseName courierName trackingNumber trackingUrl shippedAt labelDocumentId pickupRequestedAt pickupDate lines ${quantities} }
+  shipments { id kind supplierId warehouseName courier courierName trackingNumber trackingUrl shippedAt labelDocumentId pickupRequestedAt pickupDate lines ${quantities} }
   returns { id number state reason startedAt lines ${quantities} }
   refunds { id supplierId returnId amount ${money} lines ${quantities} }
   paymentState fulfilmentState paymentMethod payments { state transactionId } test customerId email phone marketName taxInclusive

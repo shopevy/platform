@@ -290,19 +290,20 @@ describe('an order’s page', () => {
   })
 
   it('waits for the tracking number of an order sent to its courier, with no label, pickup or tracking by hand', async () => {
-    const sent = { id: 'f1', kind: 'booked', supplierId: null, warehouseName: 'Main location', courierName: 'Shipping Xpress', trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: null, pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }
+    const sent = { id: 'f1', kind: 'booked', supplierId: null, warehouseName: 'Main location', courier: 'shippingxpress', courierName: 'Shipping Xpress', trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: null, pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }
     await show(owner, { ...placed, shipments: [sent] })
     const shipments = within(screen.getByRole('region', { name: words.shipments.title }))
     expect(shipments.getByText(words.shipments.awaitingTracking)).toBeTruthy()
     expect(shipments.queryAllByRole('button')).toEqual([])
   })
 
-  it('names Shipping Xpress only on a shipment with no label', async () => {
-    const booked = { id: 'f1', kind: 'booked', supplierId: null, warehouseName: 'Main location', courierName: 'Shiprocket', trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: 'd1', pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }
+  it('names Shipping Xpress only on its own shipments, keeping the pickup of another whose label is missing', async () => {
+    const booked = { id: 'f1', kind: 'booked', supplierId: null, warehouseName: 'Main location', courier: 'shiprocket', courierName: 'Shiprocket', trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: null, pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }
     await show(owner, { ...placed, shipments: [booked] })
     const shipments = within(screen.getByRole('region', { name: words.shipments.title }))
     expect(shipments.getByText(words.shipments.noTracking)).toBeTruthy()
     expect(shipments.queryByText(words.shipments.awaitingTracking)).toBeNull()
+    expect(shipments.getByRole('button', { name: words.shipments.requestPickup })).toBeTruthy()
   })
 
   it('says why a cash-on-delivery parcel can’t be booked in part', async () => {
@@ -317,7 +318,7 @@ describe('an order’s page', () => {
   })
 
   it('asks the courier to collect a booked label once, and shows the day it comes', async () => {
-    const booked = { id: 'f1', kind: 'booked', supplierId: null, warehouseName: 'Main location', courierName: 'Delhivery Surface', trackingNumber: 'AWB1', trackingUrl: 'https://shiprocket.co/tracking/AWB1', shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: 'd1', pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }
+    const booked = { id: 'f1', kind: 'booked', supplierId: null, warehouseName: 'Main location', courier: 'shiprocket', courierName: 'Delhivery Surface', trackingNumber: 'AWB1', trackingUrl: 'https://shiprocket.co/tracking/AWB1', shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: 'd1', pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }
     await show(owner, { ...placed, shipments: [booked, { ...booked, id: 'f2', pickupRequestedAt: '2026-10-10T09:00:00.000Z', pickupDate: '2026-10-11' }] })
     const shipments = within(screen.getByRole('region', { name: words.shipments.title }))
     expect(shipments.getAllByRole('button', { name: words.shipments.label })).toHaveLength(2)
@@ -419,7 +420,7 @@ describe('an order’s page', () => {
   it('keeps each refusal in its own form, and clears a dialog’s when it opens again', async () => {
     api.shipItems.mockRejectedValue(new ApiError('NOT_YOURS', 'no'))
     api.cancelOrder.mockRejectedValue(new ApiError('NOT_CANCELLABLE', 'no'))
-    await show(owner, { ...placed, shipments: [{ id: 'f1', kind: 'manual', supplierId: null, warehouseName: 'Main location', courierName: null, trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: null, pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }] })
+    await show(owner, { ...placed, shipments: [{ id: 'f1', kind: 'manual', supplierId: null, warehouseName: 'Main location', courier: null, courierName: null, trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: null, pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }] })
     fireEvent.click(button(words.actions.ship))
     await settle()
     fireEvent.click(button(words.ship.confirm))
@@ -478,14 +479,14 @@ describe('an order’s page', () => {
   })
 
   it('links tracking only when it is https, whatever a shipment carries', async () => {
-    const shipment = (id: string, trackingUrl: string) => ({ id, kind: 'manual', supplierId: 'v1', warehouseName: 'Northwind', courierName: 'Delhivery', trackingNumber: `DL-${id}`, trackingUrl, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: null, pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l3', quantity: 1 }] })
+    const shipment = (id: string, trackingUrl: string) => ({ id, kind: 'manual', supplierId: 'v1', warehouseName: 'Northwind', courier: null, courierName: 'Delhivery', trackingNumber: `DL-${id}`, trackingUrl, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: null, pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l3', quantity: 1 }] })
     await show(owner, { ...placed, shipments: [shipment('a', 'javascript:alert(1)'), shipment('b', 'http://track.example/b'), shipment('c', 'https://track.example/c')] })
     const links = within(screen.getByRole('region', { name: words.shipments.title })).getAllByRole('link', { name: words.shipments.track })
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['https://track.example/c'])
   })
 
   it('adds tracking to a shipment sent without it', async () => {
-    await show(owner, { ...placed, shipments: [{ id: 'f1', kind: 'manual', supplierId: null, warehouseName: 'Main location', courierName: 'Delhivery', trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: null, pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }] })
+    await show(owner, { ...placed, shipments: [{ id: 'f1', kind: 'manual', supplierId: null, warehouseName: 'Main location', courier: null, courierName: 'Delhivery', trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: null, pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }] })
     const shipments = within(screen.getByRole('region', { name: words.shipments.title }))
     expect(shipments.getByText('1× Mara Linen Shirt · M')).toBeTruthy()
     fireEvent.click(shipments.getByRole('button', { name: words.shipments.add }))

@@ -85,7 +85,7 @@ const shippedOrder = (over: Json = {}) =>
   baseOrder({
     fulfilmentState: 'fulfilled',
     parts: [ownPart([shirt({ fulfilledQuantity: 1 }), cushion({ fulfilledQuantity: 2 })], 'shipped')],
-    shipments: [{ id: 'f1', kind: 'manual', supplierId: null, warehouseName: 'Main location', courierName: 'Delhivery', trackingNumber: '1490 2210', trackingUrl: null, shippedAt: '2026-10-10T11:00:00Z', labelDocumentId: null, pickupRequestedAt: null, lines: [{ lineId: 'l1', quantity: 1 }, { lineId: 'l2', quantity: 2 }] }],
+    shipments: [{ id: 'f1', kind: 'manual', supplierId: null, warehouseName: 'Main location', courier: null, courierName: 'Delhivery', trackingNumber: '1490 2210', trackingUrl: null, shippedAt: '2026-10-10T11:00:00Z', pickupRequestedAt: null, lines: [{ lineId: 'l1', quantity: 1 }, { lineId: 'l2', quantity: 2 }] }],
     ...over,
   })
 
@@ -531,7 +531,7 @@ describe('Ship items', () => {
 })
 
 describe('shipments', () => {
-  const sent = (over: Json = {}) => ({ id: 'f1', kind: 'manual', supplierId: null, warehouseName: 'Main location', courierName: null, trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T11:00:00Z', labelDocumentId: null, pickupRequestedAt: null, lines: [{ lineId: 'l1', quantity: 1 }], ...over })
+  const sent = (over: Json = {}) => ({ id: 'f1', kind: 'manual', supplierId: null, warehouseName: 'Main location', courier: null, courierName: null, trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T11:00:00Z', pickupRequestedAt: null, lines: [{ lineId: 'l1', quantity: 1 }], ...over })
 
   it('adds tracking to a shipment sent without it, then reads the order again', async () => {
     const order = { current: baseOrder({ shipments: [sent()] }) }
@@ -560,11 +560,11 @@ describe('shipments', () => {
   })
 
   it('asks the courier to collect a label booked here, once', async () => {
-    const order = { current: baseOrder({ shipments: [sent({ kind: 'booked', labelDocumentId: 'd1', courierName: 'Shiprocket', trackingNumber: 'SR1' })] }) }
+    const order = { current: baseOrder({ shipments: [sent({ kind: 'booked', courierName: 'Shiprocket', trackingNumber: 'SR1' })] }) }
     const { renderer, calls } = await show(
       serving(order, owner, {
         requestPickup: () => {
-          order.current = baseOrder({ shipments: [sent({ kind: 'booked', labelDocumentId: 'd1', courierName: 'Shiprocket', trackingNumber: 'SR1', pickupRequestedAt: '2026-10-10T12:00:00Z' })] })
+          order.current = baseOrder({ shipments: [sent({ kind: 'booked', courierName: 'Shiprocket', trackingNumber: 'SR1', pickupRequestedAt: '2026-10-10T12:00:00Z' })] })
           return { requestPickup: true }
         },
       }),
@@ -579,23 +579,24 @@ describe('shipments', () => {
   })
 
   it('waits for the tracking number of an order sent to Shipping Xpress, with nothing to ask of it here', async () => {
-    const { renderer } = await show(serving({ current: baseOrder({ shipments: [sent({ kind: 'booked', courierName: 'Shipping Xpress' })] }) }, owner))
+    const { renderer } = await show(serving({ current: baseOrder({ shipments: [sent({ kind: 'booked', courier: 'shippingxpress', courierName: 'Shipping Xpress' })] }) }, owner))
     expect(hasText(renderer, 'Waiting for a tracking number: pick a courier in Shipping Xpress')).toBe(true)
     expect(pressablesNamed(renderer, 'Ask the courier to collect it')).toEqual([])
     expect(pressablesNamed(renderer, 'Add tracking')).toEqual([])
   })
 
-  it('names Shipping Xpress only on a shipment with no label, and asks a pickup only of a booked one', async () => {
-    const labelled = await show(serving({ current: baseOrder({ shipments: [sent({ kind: 'booked', labelDocumentId: 'd1', courierName: 'Shiprocket' })] }) }, owner))
+  it('names Shipping Xpress only on its own shipments, and asks a pickup only of a booked one', async () => {
+    const labelled = await show(serving({ current: baseOrder({ shipments: [sent({ kind: 'booked', courier: 'shiprocket', courierName: 'Shiprocket' })] }) }, owner))
     expect(hasText(labelled.renderer, 'No tracking yet')).toBe(true)
     expect(hasText(labelled.renderer, 'Waiting for a tracking number: pick a courier in Shipping Xpress')).toBe(false)
-    const byHand = await show(serving({ current: baseOrder({ shipments: [sent({ labelDocumentId: 'd1' })] }) }, owner))
+    expect(pressablesNamed(labelled.renderer, 'Ask the courier to collect it')).toHaveLength(1)
+    const byHand = await show(serving({ current: baseOrder({ shipments: [sent()] }) }, owner))
     expect(pressablesNamed(byHand.renderer, 'Ask the courier to collect it')).toEqual([])
   })
 
   it('shows the refusal of a pickup on the screen, by its code', async () => {
     const { renderer } = await show(
-      serving({ current: baseOrder({ shipments: [sent({ kind: 'booked', labelDocumentId: 'd1', trackingNumber: 'SR1' })] }) }, owner, {
+      serving({ current: baseOrder({ shipments: [sent({ kind: 'booked', trackingNumber: 'SR1' })] }) }, owner, {
         requestPickup: () => {
           throw new ApiError('PICKUP_ASKED', 'x')
         },
