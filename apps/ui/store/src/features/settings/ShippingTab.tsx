@@ -236,7 +236,7 @@ export const ShippingTab = ({ shipping, country, canEdit, onSaved, own = null, g
       ],
       onConfirm: (_, __, picks) =>
         void run('couriers', async () => {
-          await saveCourierOptions(c.provider, { pickupMode: picks['pickup'] === 'on_request' ? 'on_request' : 'scheduled', labelSize: picks['label'] ?? c.labelSize, trackingEmails: picks['tracking'] !== 'off' })
+          await saveCourierOptions(c.provider, { pickupMode: picks['pickup'] === undefined ? c.pickupMode : picks['pickup'] === 'on_request' ? 'on_request' : 'scheduled', labelSize: picks['label'] ?? c.labelSize, trackingEmails: picks['tracking'] !== 'off' })
           return fill(takesOrdersOnly(c.provider) ? words.trackingSaved : words.optionsSaved, { name: nameOf(c.provider) })
         }),
     })

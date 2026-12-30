@@ -53,12 +53,12 @@ export const shipmentSchema = z.object({
   kind: z.string(),
   supplierId: z.string().nullable(),
   warehouseName: z.string(),
+  /** The provider a booked one went through, whatever carrier `courierName` ends up naming. */
+  courier: z.string().nullable(),
   courierName: z.string().nullable(),
   trackingNumber: z.string().nullable(),
   trackingUrl: z.string().nullable(),
   shippedAt: z.string(),
-  /** Null for an order only sent to its courier, which has no label or pickup from here (THIRD-PARTY-ACCESS §3.2). */
-  labelDocumentId: z.string().nullable(),
   pickupRequestedAt: z.string().nullable(),
   lines: quantitiesSchema,
 })
@@ -141,7 +141,7 @@ const orderFields = `id number state placedAt customerName
   shippingAddress { name line1 line2 city region postalCode country }
   parts { id supplierId supplierName shippingMode state lines { id name versionName quantity unitPrice ${money} amount ${money} total ${money} fulfilledQuantity returnedQuantity sentToStoreQuantity ${answerFields(true)} } }
   history { id action at actorKind actorName note }
-  shipments { id kind supplierId warehouseName courierName trackingNumber trackingUrl shippedAt labelDocumentId pickupRequestedAt lines ${quantities} }
+  shipments { id kind supplierId warehouseName courier courierName trackingNumber trackingUrl shippedAt pickupRequestedAt lines ${quantities} }
   returns { id number state reason startedAt lines ${quantities} }
   refunds { id returnId amount ${money} lines ${quantities} }
   paymentState fulfilmentState paymentMethod test customerId email phone marketName taxInclusive
@@ -159,12 +159,15 @@ export type ShipFrom = { id: string; name: string; isDefault: boolean }
 export const loadShipFrom = async (client: ApiClient): Promise<ShipFrom[]> =>
   (await loadPlaces(client)).filter((place) => place.supplierId === null).map(({ id, name, isDefault }) => ({ id, name, isDefault }))
 
+/** Sent orders only: no checkout rate, label or pickup from here (THIRD-PARTY-ACCESS §3.2). */
+export const takesOrdersOnly = (provider: string | null): boolean => provider === 'shippingxpress'
+
 const courierSchema = z.object({ provider: z.string(), status: z.string() })
 
 /** The couriers the store has connected and can book a label with; orders go to Shipping Xpress from the web portal only (the Owner's `shippingSettings`, `shipping.configure`). */
 export const loadCouriers = async (client: ApiClient): Promise<string[]> =>
   (await typedQuery(client)('{ shippingSettings { couriers { provider status } } }', z.object({ shippingSettings: z.object({ couriers: z.array(courierSchema) }) })))
-    .shippingSettings.couriers.filter((courier) => (courier.status === 'pricing' || courier.status === 'standby') && courier.provider !== 'shippingxpress')
+    .shippingSettings.couriers.filter((courier) => (courier.status === 'pricing' || courier.status === 'standby') && !takesOrdersOnly(courier.provider))
     .map((courier) => courier.provider)
 
 export type LineQuantity = { lineId: string; quantity: number }

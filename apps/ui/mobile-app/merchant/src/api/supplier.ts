@@ -42,7 +42,7 @@ export type SupplierOrder = z.infer<typeof orderSchema>
 const orderFields = `id number state placedAt customerName
   shippingAddress { name line1 line2 city region postalCode country }
   parts { id shippingMode state lines { id name versionName quantity fulfilledQuantity sentToStoreQuantity ${answerFields(false)} } }
-  shipments { id kind supplierId warehouseName courierName trackingNumber trackingUrl shippedAt labelDocumentId pickupRequestedAt lines { lineId quantity } }`
+  shipments { id kind supplierId warehouseName courier courierName trackingNumber trackingUrl shippedAt pickupRequestedAt lines { lineId quantity } }`
 
 /** The supplier's part of the order, or null when it isn't there or isn't this supplier's: the two look the same (ACCESS.md §11). */
 export const loadSupplierOrder = async (client: ApiClient, id: string): Promise<SupplierOrder | null> =>
