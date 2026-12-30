@@ -34,11 +34,17 @@ describe('the local stand-ins', () => {
 
   it('quote couriers at a fixed tariff within their own country, a step per started 500 g', async () => {
     const couriers = await localCouriers().forStore('s')
-    expect([...couriers.accounts]).toEqual(['shiprocket', 'easypost'])
+    expect([...couriers.accounts]).toEqual(['shiprocket', 'shippingxpress', 'easypost'])
     const india = { from: { country: 'IN', postal: '302001' }, to: { country: 'IN', region: null, postal: '400001' }, weightGrams: 1200, value: { amount: 100n, currency: 'INR' } }
     expect(await couriers.gateway.quote('shiprocket', india)).toEqual({ amount: { amount: 8000n, currency: 'INR' }, service: 'Local surface', minDays: 3, maxDays: 5 })
     expect(await couriers.gateway.quote('usps', india)).toBeNull()
     expect(await couriers.gateway.quote('shiprocket', { ...india, to: { ...india.to, country: 'US' } })).toBeNull()
+  })
+
+  it('take an order for Shipping Xpress without a label, and give it a tracking number when next asked', async () => {
+    const { gateway } = await localCouriers().forStore('s')
+    expect(await gateway.follow('shippingxpress', [{ providerRef: 'KT-1-abcdef0123', trackingNumber: null }, { providerRef: 'KT-2', trackingNumber: 'LOCAL1' }])).toEqual([{ providerRef: 'KT-1-abcdef0123', trackingNumber: 'LOCALABCDEF0123', courierName: 'Local surface', event: null }])
+    expect(await gateway.quote('shippingxpress', { from: { country: 'IN', postal: '302001' }, to: { country: 'IN', region: null, postal: '400001' }, weightGrams: 500, value: { amount: 100n, currency: 'INR' } })).toBeNull()
   })
 
   it('sends every name but a .localhost one to the real resolver', async () => {

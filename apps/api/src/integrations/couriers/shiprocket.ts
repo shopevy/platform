@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { CourierBoughtUnfinished, CourierRejected, CourierUnavailable, type BookedLabel, type LoginCheck, type CourierHook, type CourierRate, type LabelAddress, type LabelRequest, type Parcel, type PickupBooked, type TrackingEvent, type TrackingStatus } from '#core/couriers'
+import { CourierBoughtUnfinished, CourierRejected, CourierUnavailable, type BookedLabel, type LoginCheck, type CourierHook, type CourierRate, type LabelAddress, type LabelFile, type LabelRequest, type Parcel, type PickupBooked, type TrackingEvent, type TrackingStatus } from '#core/couriers'
 import { logEvent } from '#core/log'
 import { fromDecimalRounded, toMajor } from '#core/money'
 import { sameSecret } from '#core/secrets'
-import { courierCall, fetchLabel } from './request'
+import { courierCall, fetchLabel, istTime, shapeOf } from './request'
 
 // A store's Shiprocket account (THIRD-PARTY-ACCESS §3.2, §4; #1489): a dedicated API user's email and password, exchanged
 // for a token on each quote, since the Worker keeps nothing between requests. Domestic India only.
@@ -108,15 +108,6 @@ const boxCm = 10
 const post = async (fetchImpl: typeof fetch, token: string, path: string, body: unknown, signal: AbortSignal | undefined): Promise<Response> =>
   call(fetchImpl, `${base}${path}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) }, signal)
 
-// An answer's shape without its values, which echo the address: its keys and Shiprocket's own status code.
-const shapeOf = (body: unknown, depth = 1): string => {
-  if (Array.isArray(body)) return `[${body.length}]`
-  if (!body || typeof body !== 'object') return typeof body
-  const code = 'status_code' in body && typeof body.status_code === 'number' ? ` ${body.status_code}` : ''
-  const keys = Object.entries(body).filter(([k]) => /^[\w.]{1,40}$/.test(k)).slice(0, 10)
-  return `${keys.map(([k, v]) => (depth > 0 && v && typeof v === 'object' ? `${k}{${shapeOf(v, depth - 1)}}` : k)).join(',')}${code}`
-}
-
 const read = async <T>(response: Response, schema: z.ZodType<T>, what: string): Promise<T> => {
   if (!response.ok) failed(response, what)
   const json: unknown = await response.json().catch(() => null)
@@ -204,7 +195,7 @@ export const shiprocketBook = async ({ fetchImpl = fetch, channelId, ...creds }:
   if (awb.awb_assign_status === 0 || assigned.awb_code == null || String(assigned.awb_code) === '' || !assigned.courier_name) return refused('awb', awbResponse.status, [], shipmentId)
   const trackingNumber = String(assigned.awb_code)
   // The courier is assigned and billed from here: a failure names the shipment, so it can be cancelled there.
-  let label: BookedLabel['label']
+  let label: LabelFile
   try {
     const labelLink = await read(await post(fetchImpl, token, '/courier/generate/label', { shipment_id: [Number(shipmentId)] }, signal), labelSchema, 'label')
     label = await fetchLabel(labelLink.label_url, { fetchImpl, signal, name: 'shiprocket' })
@@ -235,14 +226,6 @@ const statusOf = (raw: string): TrackingStatus | null => {
   if (['PICKED UP', 'SHIPPED', 'IN TRANSIT', 'REACHED AT DESTINATION HUB', 'REACHED DESTINATION HUB', 'DELAYED'].includes(s)) return 'in_transit'
   // Before the courier has it (manifested, pickup scheduled), nothing has moved.
   return null
-}
-
-const istTime = (raw: string | null | undefined): Date | null => {
-  const m = raw ? /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(raw.trim()) ?? /^(\d{2}) (\d{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(raw.trim()) : null
-  if (!m) return null
-  const [y, mo, d] = (m[1]?.length === 4 ? [m[1], m[2], m[3]] : [m[3], m[2], m[1]]) as [string, string, string]
-  const at = new Date(`${y}-${mo}-${d}T${m[4]}:${m[5]}:${m[6]}+05:30`)
-  return Number.isNaN(at.getTime()) ? null : at
 }
 
 export const shiprocketHook = async (token: string | null | undefined, hook: CourierHook): Promise<TrackingEvent[] | null> => {

@@ -113,7 +113,7 @@ describe('a store connects its own Shiprocket, and uses it from checkout to trac
   let fulfilmentId = ''
 
   it('starts with Shiprocket offered to connect and no login', async () => {
-    expect((await courierView()).couriers).toEqual([{ provider: 'shiprocket', status: 'off', offered: true, accountEmail: null, lastTestResult: null }])
+    expect((await courierView()).couriers).toEqual([{ provider: 'shiprocket', status: 'off', offered: true, accountEmail: null, lastTestResult: null }, { provider: 'shippingxpress', status: 'off', offered: true, accountEmail: null, lastTestResult: null }])
     expect(await accounts()).toEqual([])
   })
 

@@ -7,19 +7,20 @@ import { withSystemScope } from '#db/scoped/index'
 import { insertOutboxMany } from '#db/scoped/outbox'
 import { selectCashToSettle, selectShipmentsToTrack, selectStoresToTrack, setTrackingPolled } from '#db/scoped/tracking'
 import { markPaidIn } from '#engine/modules/checkout/index'
-import { applyTracking } from '#engine/modules/orders/index'
+import { applyFollowed, applyTracking } from '#engine/modules/orders/index'
 import { GiveUp, type Deliverer } from '../outbox-relay'
 
 // Shiprocket tracking asked every half hour, alongside its hook (THIRD-PARTY-ACCESS §3.2): one job per store, one login
 // for its parcels, applied as a hook's events are, so a status the hook already brought changes nothing. A delivered COD
 // parcel is asked about its remittance every six hours, and its order marked paid once Shiprocket has paid the cash out.
+// Shipping Xpress has no hook: its parcels are asked here only, first for their tracking number.
 
 export const courierTrackKind = 'courier.track'
 const intervalMs = 30 * 60 * 1000
 const cashIntervalMs = 6 * 60 * 60 * 1000
 const windowMs = 60 * 24 * 60 * 60 * 1000
 const storesPerRun = 200
-// Each parcel is one call to Shiprocket, each remittance two; the Worker's subrequests per run are limited.
+// Each parcel is one call to its courier, each remittance two; the Worker's subrequests per run are limited.
 const parcelsPerStore = 40
 const cashPerStore = 20
 
@@ -53,8 +54,14 @@ export const courierTrackDeliverer = (sql: postgres.Sql, couriers: CourierDirect
     ] as const)
     if (due.length === 0 && owed.length === 0) return
     const { gateway } = await couriers.forStore(storeId)
-    if (due.length > 0) {
-      const events = await orNull(gateway.track('shiprocket', due.map((d) => d.provider_ref), signal))
+    const sent = due.filter((d) => d.courier_provider === 'shippingxpress')
+    const booked = due.filter((d) => d.courier_provider === 'shiprocket')
+    if (sent.length > 0) {
+      const found = await orNull(gateway.follow('shippingxpress', sent.map((d) => ({ providerRef: d.provider_ref, trackingNumber: d.tracking_number })), signal))
+      if (found) await applyFollowed({ sql, activity }, { partnerId, storeId }, 'shippingxpress', found)
+    }
+    if (booked.length > 0) {
+      const events = await orNull(gateway.track('shiprocket', booked.map((d) => d.provider_ref), signal))
       if (events) await applyTracking({ sql, activity }, { partnerId, storeId }, 'shiprocket', events)
     }
     if (owed.length > 0) {

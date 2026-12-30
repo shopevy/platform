@@ -275,6 +275,28 @@ describe('an order’s page', () => {
     expect(screen.getByText('3 items shipped — Shiprocket label booked')).toBeTruthy()
   })
 
+  it('sends an order to Shipping Xpress, saying the courier is picked there', async () => {
+    api.loadBookableCouriers.mockResolvedValue([{ provider: 'shippingxpress', pickupMode: 'scheduled' }])
+    await show(owner, placed)
+    fireEvent.click(button(words.actions.ship))
+    await settle()
+    const form = within(screen.getByRole('region', { name: 'Ship 3 items' }))
+    expect((form.getByRole('radio', { name: 'Send to Shipping Xpress' }) as HTMLInputElement).checked).toBe(true)
+    expect(form.getByText(/where you pick the courier and print the label/)).toBeTruthy()
+    fireEvent.click(form.getByRole('button', { name: 'Send to Shipping Xpress' }))
+    await settle()
+    expect(api.bookLabel).toHaveBeenCalledWith(expect.objectContaining({ courier: 'shippingxpress' }))
+    expect(screen.getByText('3 items sent to Shipping Xpress. Pick their courier there.')).toBeTruthy()
+  })
+
+  it('waits for the tracking number of an order sent to its courier, with no label, pickup or tracking by hand', async () => {
+    const sent = { id: 'f1', kind: 'booked', supplierId: null, warehouseName: 'Main location', courierName: 'Shipping Xpress', trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: null, pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }
+    await show(owner, { ...placed, shipments: [sent] })
+    const shipments = within(screen.getByRole('region', { name: words.shipments.title }))
+    expect(shipments.getByText(words.shipments.awaitingTracking)).toBeTruthy()
+    expect(shipments.queryAllByRole('button')).toEqual([])
+  })
+
   it('says why a cash-on-delivery parcel can’t be booked in part', async () => {
     api.loadBookableCouriers.mockResolvedValue([{ provider: 'shiprocket', pickupMode: 'on_request' }])
     api.bookLabel.mockRejectedValue(new ApiError('COD_SPLIT', 'no'))

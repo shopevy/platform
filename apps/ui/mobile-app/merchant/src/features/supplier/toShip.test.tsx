@@ -261,7 +261,7 @@ describe('A supplier’s order', () => {
   })
 
   it('adds tracking to a shipment of its own that was sent without it', async () => {
-    const shipment = { id: 'f1', kind: 'manual', supplierId: 's-1', warehouseName: 'Northwind yard', courierName: null, trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T11:00:00Z', pickupRequestedAt: null, lines: [{ lineId: 'l1', quantity: 1 }] }
+    const shipment = { id: 'f1', kind: 'manual', supplierId: 's-1', warehouseName: 'Northwind yard', courierName: null, trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T11:00:00Z', labelDocumentId: null, pickupRequestedAt: null, lines: [{ lineId: 'l1', quantity: 1 }] }
     const { renderer, calls } = await showOrder({ value: toShopper({ shipments: [shipment] }) }, { addTracking: () => ({ addTracking: true }) })
 
     await click(renderer, 'Add tracking')
