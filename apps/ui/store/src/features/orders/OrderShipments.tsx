@@ -61,7 +61,7 @@ export const OrderShipments = ({ order, timeZone, canTrack, busy, error, onFormC
           ) : (
             s.kind !== 'pickup' && (
               <span className="df-order-sub">
-                {s.kind === 'booked' ? words.awaitingTracking : words.noTracking}
+                {s.kind === 'booked' && !s.labelDocumentId ? words.awaitingTracking : words.noTracking}
                 {s.kind !== 'booked' && canTrack(s) && open !== s.id && (
                   <>
                     {' '}

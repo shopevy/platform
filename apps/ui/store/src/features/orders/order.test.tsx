@@ -297,6 +297,14 @@ describe('an order’s page', () => {
     expect(shipments.queryAllByRole('button')).toEqual([])
   })
 
+  it('names Shipping Xpress only on a shipment with no label', async () => {
+    const booked = { id: 'f1', kind: 'booked', supplierId: null, warehouseName: 'Main location', courierName: 'Shiprocket', trackingNumber: null, trackingUrl: null, shippedAt: '2026-10-10T08:00:00.000Z', labelDocumentId: 'd1', pickupRequestedAt: null, pickupDate: null, lines: [{ lineId: 'l1', quantity: 1 }] }
+    await show(owner, { ...placed, shipments: [booked] })
+    const shipments = within(screen.getByRole('region', { name: words.shipments.title }))
+    expect(shipments.getByText(words.shipments.noTracking)).toBeTruthy()
+    expect(shipments.queryByText(words.shipments.awaitingTracking)).toBeNull()
+  })
+
   it('says why a cash-on-delivery parcel can’t be booked in part', async () => {
     api.loadBookableCouriers.mockResolvedValue([{ provider: 'shiprocket', pickupMode: 'on_request' }])
     api.bookLabel.mockRejectedValue(new ApiError('COD_SPLIT', 'no'))

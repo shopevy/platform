@@ -332,6 +332,7 @@ describe('delivery partners', () => {
       fireEvent.click(dialog().getByRole('button', { name: w.login.confirm }))
       await settle()
       expect(dialog().getByRole('alert').textContent).toBe(w.tokenLogin.refused.LOGIN_REFUSED)
+      expect((dialog().getByLabelText(w.tokenLogin.token) as HTMLInputElement).value).toBe('token-for-tests-only')
     })
 
     it('never offers it for pricing, and manages only its tracking emails', async () => {
