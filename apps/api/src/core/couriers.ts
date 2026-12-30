@@ -112,6 +112,11 @@ export interface FollowedParcel extends SentParcel {
   courierName: string | null
   event: TrackingEvent | null
 }
+/** `unasked`: the refs an outage left for the next run. */
+export interface Followed {
+  found: FollowedParcel[]
+  unasked: string[]
+}
 
 /** A tracking hook as it arrived, read once and verified with the account's own secret. */
 export interface CourierHook {
@@ -127,7 +132,7 @@ export interface CourierGateway {
   /** Each booked parcel's latest status, asked of the courier when its hook may not have come; Shiprocket's only. */
   track: (provider: CourierProvider, providerRefs: readonly string[], signal?: AbortSignal) => Promise<TrackingEvent[]>
   /** Each sent order's tracking number once it has one, then its status; Shipping Xpress's only. */
-  follow: (provider: CourierProvider, parcels: readonly SentParcel[], signal?: AbortSignal) => Promise<FollowedParcel[]>
+  follow: (provider: CourierProvider, parcels: readonly SentParcel[], signal?: AbortSignal) => Promise<Followed>
   /** Whether the kept login still works, for a courier with no rate to ask for; Shipping Xpress's only. */
   ping: (provider: CourierProvider, signal?: AbortSignal) => Promise<LoginCheck>
   /** The booked parcels whose cash on delivery the courier has paid out to the store; Shiprocket's only. */

@@ -135,35 +135,37 @@ describe('following sent orders', () => {
 
   it('finds the tracking number once a courier is picked, and nothing before that', async () => {
     const fetchImpl = answering([ok({ order_id: 'A', awb_number: null, shipment_status: 'new' }), ok({ order_id: 'B', awb_number: '570434', courier_name: 'Delhivery-Surface', shipment_status: 'manifested' })])
-    expect(await shippingXpressFollow({ token, fetchImpl }, [{ providerRef: 'A', trackingNumber: null }, { providerRef: 'B', trackingNumber: null }], undefined, now)).toEqual([
-      { providerRef: 'B', trackingNumber: '570434', courierName: 'Delhivery-Surface', event: null },
-    ])
+    expect(await shippingXpressFollow({ token, fetchImpl }, [{ providerRef: 'A', trackingNumber: null }, { providerRef: 'B', trackingNumber: null }], undefined, now)).toEqual({
+      found: [{ providerRef: 'B', trackingNumber: '570434', courierName: 'Delhivery-Surface', event: null }],
+      unasked: [],
+    })
   })
 
   it('reads a parcel’s status at its newest event, in Indian time', async () => {
     const fetchImpl = answering([ok({ status: 'Delivered', history: [{ event_time: '2026-12-07 12:05:10' }, { event_time: '2026-12-06 09:00:00' }] })])
-    const [found] = await shippingXpressFollow({ token, fetchImpl }, [{ providerRef: 'B', trackingNumber: '570434' }], undefined, now)
+    const { found: [found] } = await shippingXpressFollow({ token, fetchImpl }, [{ providerRef: 'B', trackingNumber: '570434' }], undefined, now)
     expect(found?.event).toEqual({ providerRef: 'B', trackingNumber: '570434', status: 'delivered', at: new Date('2026-12-07T06:35:10Z') })
   })
 
   it('logs an order it can’t read or find, and not one still waiting for its courier', async () => {
     const parcels = ['A', 'B', 'C'].map((providerRef) => ({ providerRef, trackingNumber: null }))
     const answers = [ok({ order_id: 'A', awb_number: null, shipment_status: 'New' }), no('Order not found'), ok({ renamed: 'AWB9' })]
-    expect(await shippingXpressFollow({ token, fetchImpl: answering(answers) }, parcels, undefined, now)).toEqual([])
+    expect(await shippingXpressFollow({ token, fetchImpl: answering(answers) }, parcels, undefined, now)).toEqual({ found: [], unasked: [] })
     expect(logged.filter((line) => line.includes('courier_track_unread'))).toHaveLength(2)
     expect(logged.join()).not.toContain('AWB9')
   })
 
   it('ends an order cancelled before it had a courier', async () => {
-    const [found] = await shippingXpressFollow({ token, fetchImpl: answering([ok({ order_id: 'A', awb_number: '', shipment_status: 'Cancelled' })]) }, [{ providerRef: 'A', trackingNumber: null }], undefined, now)
+    const { found: [found] } = await shippingXpressFollow({ token, fetchImpl: answering([ok({ order_id: 'A', awb_number: '', shipment_status: 'Cancelled' })]) }, [{ providerRef: 'A', trackingNumber: null }], undefined, now)
     expect(found?.event).toEqual({ providerRef: 'A', trackingNumber: null, status: 'cancelled', at: now })
   })
 
-  it('leaves a status it doesn’t know, and keeps what it found when the answers stop', async () => {
+  it('leaves a status it doesn’t know, and keeps what it found when the answers stop, naming the parcels never asked about', async () => {
     const known = ok({ status: 'In Transit', history: [{ event_time: '2026-12-07 12:05:10' }] })
-    const parcels = ['1', '2', '3'].map((n) => ({ providerRef: n, trackingNumber: `AWB${n}` }))
-    const found = await shippingXpressFollow({ token, fetchImpl: answering([ok({ status: 'something new', history: [{ event_time: '2026-12-07 12:05:10' }] }), known, 'down', 'down', 'down', 'down', 'down']) }, parcels, undefined, now)
+    const parcels = ['1', '2', '3', '4', '5'].map((n) => ({ providerRef: n, trackingNumber: `AWB${n}` }))
+    const { found, unasked } = await shippingXpressFollow({ token, fetchImpl: answering([ok({ status: 'something new', history: [{ event_time: '2026-12-07 12:05:10' }] }), known, 'down', 'down', 'down', 'down', 'down']) }, parcels, undefined, now)
     expect(found.map((f) => f.providerRef)).toEqual(['2'])
+    expect(unasked).toEqual(['4', '5'])
   }, 20_000)
 })
 

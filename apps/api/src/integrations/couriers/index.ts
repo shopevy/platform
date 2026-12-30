@@ -25,7 +25,7 @@ export const courierGateway = (accounts: StoreCourierAccounts, fetchImpl: typeof
     return accounts.easypost ? easyPostBook({ ...accounts.easypost, fetchImpl }, provider, request, signal) : null
   },
   track: async (provider, refs, signal) => (provider === 'shiprocket' && accounts.shiprocket && refs.length > 0 ? shiprocketTrack({ ...accounts.shiprocket, fetchImpl }, refs, signal) : []),
-  follow: async (provider, parcels, signal) => (provider === 'shippingxpress' && accounts.shippingxpress && parcels.length > 0 ? shippingXpressFollow({ ...accounts.shippingxpress, fetchImpl }, parcels, signal) : []),
+  follow: async (provider, parcels, signal) => (provider === 'shippingxpress' && accounts.shippingxpress && parcels.length > 0 ? shippingXpressFollow({ ...accounts.shippingxpress, fetchImpl }, parcels, signal) : { found: [], unasked: [] }),
   ping: async (provider, signal) => (provider === 'shippingxpress' && accounts.shippingxpress ? shippingXpressCheck({ ...accounts.shippingxpress, fetchImpl }, signal) : 'rejected'),
   remitted: async (provider, refs, signal) => (provider === 'shiprocket' && accounts.shiprocket && refs.length > 0 ? shiprocketRemitted({ ...accounts.shiprocket, fetchImpl }, refs, signal) : []),
   pickup: async (provider, shipment, signal) => {

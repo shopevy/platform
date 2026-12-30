@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CourierRejected, CourierUnavailable, type BookedLabel, type FollowedParcel, type LabelRequest, type LoginCheck, type SentParcel, type TrackingStatus } from '#core/couriers'
+import { CourierRejected, CourierUnavailable, type BookedLabel, type Followed, type FollowedParcel, type LabelRequest, type LoginCheck, type SentParcel, type TrackingStatus } from '#core/couriers'
 import { logEvent } from '#core/log'
 import { toMajor, type Money } from '#core/money'
 import { courierCall, istTime, shapeOf } from './request'
@@ -171,17 +171,17 @@ const follow = async (account: Account, parcel: SentParcel, signal: AbortSignal 
 }
 
 /** Each sent order's tracking number once it has one, then its parcel's status; one not answered is left for the next run. */
-export const shippingXpressFollow = async (account: Account, parcels: readonly SentParcel[], signal?: AbortSignal, now = new Date()): Promise<FollowedParcel[]> => {
-  const followed: FollowedParcel[] = []
-  for (const parcel of parcels) {
+export const shippingXpressFollow = async (account: Account, parcels: readonly SentParcel[], signal?: AbortSignal, now = new Date()): Promise<Followed> => {
+  const found: FollowedParcel[] = []
+  for (const [i, parcel] of parcels.entries()) {
     try {
       const one = await follow(account, parcel, signal, now)
-      if (one) followed.push(one)
+      if (one) found.push(one)
     } catch (error) {
-      // No answer at all: what was found is kept, and the rest is asked next run.
-      if (error instanceof CourierUnavailable) break
+      // The parcel that got no answer counts as asked, so it can't hold up the others every run.
+      if (error instanceof CourierUnavailable) return { found, unasked: parcels.slice(i + 1).map((p) => p.providerRef) }
       throw error
     }
   }
-  return followed
+  return { found, unasked: [] }
 }

@@ -56,9 +56,11 @@ export const courierTrackDeliverer = (sql: postgres.Sql, couriers: CourierDirect
     const { gateway } = await couriers.forStore(storeId)
     const sent = due.filter((d) => d.courier_provider === 'shippingxpress')
     const booked = due.filter((d) => d.courier_provider === 'shiprocket')
+    const unasked = new Set<string>()
     if (sent.length > 0) {
-      const found = await orNull(gateway.follow('shippingxpress', sent.map((d) => ({ providerRef: d.provider_ref, trackingNumber: d.tracking_number })), signal))
-      if (found) await applyFollowed({ sql, activity }, { partnerId, storeId }, 'shippingxpress', found)
+      const followed = await orNull(gateway.follow('shippingxpress', sent.map((d) => ({ providerRef: d.provider_ref, trackingNumber: d.tracking_number })), signal))
+      if (followed) await applyFollowed({ sql, activity }, { partnerId, storeId }, 'shippingxpress', followed.found)
+      for (const ref of followed?.unasked ?? []) unasked.add(ref)
     }
     if (booked.length > 0) {
       const events = await orNull(gateway.track('shiprocket', booked.map((d) => d.provider_ref), signal))
@@ -71,6 +73,6 @@ export const courierTrackDeliverer = (sql: postgres.Sql, couriers: CourierDirect
         await withSystemScope(sql, (tx) => markPaidIn(tx, { storeId, actor: { id: null, partnerId, kind: 'job', label: 'Shiprocket remittance' }, activity, facts: { requestId: null, ip: null, userAgent: null }, now: () => at }, parcel.order_id))
       }
     }
-    await withSystemScope(sql, (tx) => setTrackingPolled(tx, [...due, ...owed].map((d) => d.id), at))
+    await withSystemScope(sql, (tx) => setTrackingPolled(tx, [...booked, ...sent.filter((d) => !unasked.has(d.provider_ref)), ...owed].map((d) => d.id), at))
   },
 })

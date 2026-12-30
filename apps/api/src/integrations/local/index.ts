@@ -145,7 +145,7 @@ export const localCouriers = (): CourierDirectory => ({
       },
       // Local tracking moves only by posting to the hook, below.
       track: async () => [],
-      follow: async (_, parcels) => parcels.filter((p) => !p.trackingNumber).map((p) => ({ providerRef: p.providerRef, trackingNumber: `LOCAL${p.providerRef.slice(-10).toUpperCase()}`, courierName: 'Local surface', event: null })),
+      follow: async (_, parcels) => ({ unasked: [], found: parcels.filter((p) => !p.trackingNumber).map((p) => ({ providerRef: p.providerRef, trackingNumber: `LOCAL${p.providerRef.slice(-10).toUpperCase()}`, courierName: 'Local surface', event: null })) }),
       ping: async () => 'ok',
       remitted: async () => [],
       pickup: async (_, shipment) => ({ ref: `local-pickup-${shipment.providerRef}`, date: null }),

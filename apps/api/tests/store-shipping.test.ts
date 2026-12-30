@@ -63,7 +63,7 @@ const fakeCouriers = (accounts: ('shiprocket' | 'easypost')[]): CourierDirectory
       readHook: async () => null,
       track: async () => [],
       remitted: async () => [],
-      follow: async () => [],
+      follow: async () => ({ found: [], unasked: [] }),
       ping: async () => 'ok',
     },
   }),

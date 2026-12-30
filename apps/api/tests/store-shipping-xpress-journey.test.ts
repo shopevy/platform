@@ -169,6 +169,27 @@ describe('a store connects Shipping Xpress and sends it an order', () => {
     expect(await told()).toEqual(['shipped', 'delivered'])
   })
 
+  it('keeps the parcels an outage left unasked due, and not the one that got no answer', async () => {
+    const refs = ['OUT-1', 'OUT-2', 'OUT-3']
+    for (const ref of refs)
+      await db.sql`insert into fulfilment (order_part_id, order_id, store_id, kind, warehouse_id, courier_name, shipped_at, courier_provider, provider_ref, booked_at)
+        select order_part_id, order_id, store_id, kind, warehouse_id, courier_name, shipped_at, courier_provider, ${ref}, booked_at from fulfilment where id = ${fulfilmentId}`
+    const real = couriers()
+    let asked: string[] = []
+    const directory: CourierDirectory = {
+      ...real,
+      forStore: async (id) => {
+        const store = await real.forStore(id)
+        return { ...store, gateway: { ...store.gateway, follow: async (_, parcels) => ((asked = parcels.map((p) => p.providerRef)), { found: [], unasked: asked.slice(1) }) } }
+      },
+    }
+    await courierTrackDeliverer(db.sql, directory, activityLog, () => now).deliver({ id: crypto.randomUUID(), kind: courierTrackKind, idempotencyKey: crypto.randomUUID(), payload: {}, partnerId: t.partnerA, storeId: t.storeA1, attempt: 0 }, AbortSignal.timeout(20_000))
+    expect([...asked].sort()).toEqual(refs)
+    const due = await db.sql<{ provider_ref: string }[]>`select provider_ref from fulfilment where provider_ref like 'OUT-%' and tracking_polled_at is null order by provider_ref`
+    expect(due.map((d) => d.provider_ref)).toEqual(asked.slice(1).sort())
+    await db.sql`delete from fulfilment where provider_ref like 'OUT-%'`
+  })
+
   describe('beside Shiprocket', () => {
     const roles = async () => Object.fromEntries((await db.sql<{ provider: string; role: string }[]>`select provider, role from store_courier where store_id = ${t.storeA1}`).map((r) => [r.provider, r.role]))
     const courierRate = async () => (await db.sql<{ on: boolean }[]>`select courier_enabled as "on" from store_shipping where store_id = ${t.storeA1}`)[0]?.on

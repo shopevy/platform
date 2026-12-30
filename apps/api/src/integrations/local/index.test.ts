@@ -43,7 +43,7 @@ describe('the local stand-ins', () => {
 
   it('take an order for Shipping Xpress without a label, and give it a tracking number when next asked', async () => {
     const { gateway } = await localCouriers().forStore('s')
-    expect(await gateway.follow('shippingxpress', [{ providerRef: 'KT-1-abcdef0123', trackingNumber: null }, { providerRef: 'KT-2', trackingNumber: 'LOCAL1' }])).toEqual([{ providerRef: 'KT-1-abcdef0123', trackingNumber: 'LOCALABCDEF0123', courierName: 'Local surface', event: null }])
+    expect(await gateway.follow('shippingxpress', [{ providerRef: 'KT-1-abcdef0123', trackingNumber: null }, { providerRef: 'KT-2', trackingNumber: 'LOCAL1' }])).toEqual({ found: [{ providerRef: 'KT-1-abcdef0123', trackingNumber: 'LOCALABCDEF0123', courierName: 'Local surface', event: null }], unasked: [] })
     expect(await gateway.quote('shippingxpress', { from: { country: 'IN', postal: '302001' }, to: { country: 'IN', region: null, postal: '400001' }, weightGrams: 500, value: { amount: 100n, currency: 'INR' } })).toBeNull()
   })
 
