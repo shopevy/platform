@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Order, OrderShipment } from '../../api/order'
+import { takesOrdersOnly } from '../../api/shipping'
 import { fill, formatCount, formatDay, formatList, messages } from '../../messages'
 import { isHttps } from '@dripfunnel/shared/format'
 import { lineName } from './orderDetail'
@@ -29,6 +30,8 @@ const whenText = (s: OrderShipment, timeZone: string) => {
   if (s.kind === 'pickup') return fill(words.pickup, { time })
   return fill(words.shipped, { time, place: s.warehouseName })
 }
+
+const sentOnly = (s: OrderShipment) => s.courier !== null && takesOrdersOnly(s.courier)
 
 /** What has left: each shipment's items and tracking, and adding tracking to one sent without it (`addTracking`). */
 export const OrderShipments = ({ order, timeZone, canTrack, busy, error, onFormChange, onTrack, onPickup, onLabel }: OrderShipmentsProps) => {
@@ -61,8 +64,8 @@ export const OrderShipments = ({ order, timeZone, canTrack, busy, error, onFormC
           ) : (
             s.kind !== 'pickup' && (
               <span className="df-order-sub">
-                {words.noTracking}
-                {canTrack(s) && open !== s.id && (
+                {sentOnly(s) ? words.awaitingTracking : words.noTracking}
+                {s.kind !== 'booked' && canTrack(s) && open !== s.id && (
                   <>
                     {' '}
                     <button type="button" className="df-link-button" onClick={() => setOpen(s.id)}>
@@ -73,7 +76,8 @@ export const OrderShipments = ({ order, timeZone, canTrack, busy, error, onFormC
               </span>
             )
           )}
-          {s.kind === 'booked' && (
+          {/* An order only sent to its courier has no label here, and its pickup is arranged there. */}
+          {s.kind === 'booked' && !sentOnly(s) && (
             <span className="df-order-sub">
               {s.labelDocumentId && (
                 <button type="button" className="df-link-button" onClick={() => onLabel(s)}>
