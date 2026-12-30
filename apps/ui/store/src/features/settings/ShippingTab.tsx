@@ -8,6 +8,7 @@ import {
   replaceDeliveryArea,
   saveCourierOptions,
   saveShipping,
+  takesOrdersOnly,
   testCouriers,
   useCourierForPricing,
   type Courier,
@@ -19,6 +20,7 @@ import {
 import { fill, formatCount, formatTime, locale, messages } from '../../messages'
 import { refusalIn } from '../common/refusal'
 import { OwnDeliveryCard, type OwnDelivery, type OwnDeliveryCardProps } from './OwnDeliveryCard'
+import { ShippingXpressLoginDialog } from './ShippingXpressLoginDialog'
 import { ShiprocketLoginDialog } from './ShiprocketLoginDialog'
 import { inputOfSaved } from './ownDelivery'
 import { maxPostalCodes, readPostalCodes } from './postalCodes'
@@ -69,6 +71,9 @@ const rebase = (draft: Draft, before: Draft, after: Draft): Draft => {
 }
 
 const same = (a: Draft, b: Draft) => draftKeys.every((key) => a[key] === b[key])
+
+/** The couriers connected with a login of the store's own, typed in a form. */
+const takesLogin = (c: Courier) => c.provider === 'shiprocket' || takesOrdersOnly(c.provider)
 
 const nameOf = (provider: string) => (words.couriers as Record<string, string>)[provider] ?? provider
 const labelSizeOf = (size: string) => (words.labelSizes as Record<string, string>)[size] ?? size
@@ -218,27 +223,31 @@ export const ShippingTab = ({ shipping, country, canEdit, onSaved, own = null, g
     setAsk({
       title: nameOf(c.provider),
       target: '',
-      consequence: fill(words.manageBody, { name: nameOf(c.provider) }),
+      consequence: takesOrdersOnly(c.provider) ? words.manageOrdersOnly : fill(words.manageBody, { name: nameOf(c.provider) }),
       confirmLabel: words.save,
       choices: [
-        { key: 'pickup', label: words.pickupsLabel, options: (['scheduled', 'on_request'] as const).map((v) => ({ value: v, label: words.pickupChoices[v] })), initial: c.pickupMode, error: () => null },
-        { key: 'label', label: words.labelLabel, options: server.labelSizes.map((v) => ({ value: v, label: labelSizeOf(v) })), initial: c.labelSize, error: () => null },
+        ...(takesOrdersOnly(c.provider)
+          ? []
+          : [
+              { key: 'pickup', label: words.pickupsLabel, options: (['scheduled', 'on_request'] as const).map((v) => ({ value: v, label: words.pickupChoices[v] })), initial: c.pickupMode, error: () => null },
+              { key: 'label', label: words.labelLabel, options: server.labelSizes.map((v) => ({ value: v, label: labelSizeOf(v) })), initial: c.labelSize, error: () => null },
+            ]),
         { key: 'tracking', label: words.trackingLabel, options: (['on', 'off'] as const).map((v) => ({ value: v, label: words.trackingChoices[v] })), initial: c.trackingEmails ? 'on' : 'off', error: () => null },
       ],
       onConfirm: (_, __, picks) =>
         void run('couriers', async () => {
-          await saveCourierOptions(c.provider, { pickupMode: picks['pickup'] === 'on_request' ? 'on_request' : 'scheduled', labelSize: picks['label'] ?? c.labelSize, trackingEmails: picks['tracking'] !== 'off' })
-          return fill(words.optionsSaved, { name: nameOf(c.provider) })
+          await saveCourierOptions(c.provider, { pickupMode: picks['pickup'] === undefined ? c.pickupMode : picks['pickup'] === 'on_request' ? 'on_request' : 'scheduled', labelSize: picks['label'] ?? c.labelSize, trackingEmails: picks['tracking'] !== 'off' })
+          return fill(takesOrdersOnly(c.provider) ? words.trackingSaved : words.optionsSaved, { name: nameOf(c.provider) })
         }),
     })
 
   const askDisconnect = (c: Courier) => {
-    const others = server.couriers.filter((x) => x.provider !== c.provider && x.status !== 'off')
+    const others = server.couriers.filter((x) => x.provider !== c.provider && x.status !== 'off' && !takesOrdersOnly(x.provider))
     const next = c.status === 'pricing' ? others.find((x) => x.status === 'standby') : undefined
     setAsk({
       title: fill(words.disconnectName, { name: nameOf(c.provider) }) + '?',
       target: nameOf(c.provider),
-      consequence: others.length === 0 ? words.disconnectLast : next ? fill(words.disconnectTakesOver, { next: nameOf(next.provider) }) : words.disconnectStandby,
+      consequence: takesOrdersOnly(c.provider) ? words.disconnectOrdersOnly : others.length === 0 ? words.disconnectLast : next ? fill(words.disconnectTakesOver, { next: nameOf(next.provider) }) : words.disconnectStandby,
       confirmLabel: words.disconnect,
       danger: true,
       onConfirm: () =>
@@ -257,12 +266,13 @@ export const ShippingTab = ({ shipping, country, canEdit, onSaved, own = null, g
       return fill(status === 'pricing' ? words.connectedPricing : words.connectedStandby, { name: nameOf(c.provider) })
     })
 
-  /** Shiprocket takes the store's own login; a refusal is thrown back to the form, which stays open (#1489). */
+  /** Shiprocket and Shipping Xpress take the store's own login; a refusal is thrown back to the form, which stays open (#1489). */
   const connectWithLogin = async (c: Courier, login: CourierLogin) => {
     const status = await connectCourier(c.provider, login)
     setLoginFor(null)
     void run('couriers', async () => {
       setTests(null)
+      if (takesOrdersOnly(c.provider)) return fill(words.connectedOrdersOnly, { name: nameOf(c.provider) })
       return fill(status === 'pricing' ? words.connectedPricing : words.connectedStandby, { name: nameOf(c.provider) })
     })
   }
@@ -313,6 +323,7 @@ export const ShippingTab = ({ shipping, country, canEdit, onSaved, own = null, g
 
   const courierDesc = (c: Courier) => {
     if (c.status === 'off') return c.offered ? '' : words.descNotOffered
+    if (takesOrdersOnly(c.provider)) return c.status === 'failed' ? words.descFailedOrdersOnly : words.descOrdersOnly
     if (c.status === 'failed') return words.descFailed
     if (c.status === 'standby') return words.descStandby
     return fill(words.descPricing, { pickup: words.pickupModes[c.pickupMode], label: labelSizeOf(c.labelSize) })
@@ -321,10 +332,10 @@ export const ShippingTab = ({ shipping, country, canEdit, onSaved, own = null, g
   const courierActions = (c: Courier) => {
     if (!canEdit) return null
     const name = nameOf(c.provider)
-    if (c.status === 'off') return c.offered ? button(words.connect, fill(words.connectName, { name }), () => (c.provider === 'shiprocket' ? setLoginFor(c) : connect(c))) : null
+    if (c.status === 'off') return c.offered ? button(words.connect, fill(words.connectName, { name }), () => (takesLogin(c) ? setLoginFor(c) : connect(c))) : null
     return [
-      ...(c.status === 'failed' && c.provider === 'shiprocket' ? [button(words.fix, fill(words.fixName, { name }), () => setLoginFor(c))] : []),
-      ...(c.status === 'standby' ? [button(words.usePricing, fill(words.usePricingName, { name }), () => usePricing(c))] : []),
+      ...(c.status === 'failed' && takesLogin(c) ? [button(words.fix, fill(words.fixName, { name }), () => setLoginFor(c))] : []),
+      ...(c.status === 'standby' && !takesOrdersOnly(c.provider) ? [button(words.usePricing, fill(words.usePricingName, { name }), () => usePricing(c))] : []),
       button(words.manage, fill(words.manageName, { name }), () => askManage(c)),
       button(words.disconnect, fill(words.disconnectName, { name }), () => askDisconnect(c)),
     ]
@@ -378,7 +389,7 @@ export const ShippingTab = ({ shipping, country, canEdit, onSaved, own = null, g
             <strong>{tests.length === 0 ? words.testNone : failed ? fill(words.testSome, { bad: formatCount(failed), count: formatCount(tests.length) }) : fill(words.testAllOk, { count: formatCount(tests.length) })}</strong>
             <ul className="df-ops-tests">
               {tests.map((t) => (
-                <li key={t.provider}>{fill(words.testResults[t.result], { name: nameOf(t.provider), seconds: new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(t.ms / 1000) })}</li>
+                <li key={t.provider}>{fill(t.result !== 'unserved' && takesOrdersOnly(t.provider) ? words.testOrdersOnly[t.result] : words.testResults[t.result], { name: nameOf(t.provider), seconds: new Intl.NumberFormat(locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(t.ms / 1000) })}</li>
               ))}
             </ul>
           </div>
@@ -398,7 +409,7 @@ export const ShippingTab = ({ shipping, country, canEdit, onSaved, own = null, g
                   {c.status !== 'off' && c.accountEmail && <span>{fill(words.connectedAs, { email: c.accountEmail })}</span>}
                   {c.status !== 'off' && c.lastTestedAt && <span>{fill(words.lastTested, { time: formatTime(c.lastTestedAt) })}</span>}
                 </span>
-                <span className={`df-ops-status df-ops-status--${c.status === 'pricing' ? 'ok' : c.status === 'failed' ? 'warn' : 'off'}`}>{words.status[c.status]}</span>
+                <span className={`df-ops-status df-ops-status--${c.status === 'pricing' ? 'ok' : c.status === 'failed' ? 'warn' : 'off'}`}>{c.status === 'standby' && takesOrdersOnly(c.provider) ? words.statusOrdersOnly : words.status[c.status]}</span>
                 {courierActions(c)}
               </li>
             ))}
@@ -462,7 +473,8 @@ export const ShippingTab = ({ shipping, country, canEdit, onSaved, own = null, g
         )}
       </section>
       {own && goTab && <OwnDeliveryCard server={server} own={own} canEdit={canEdit} save={saveOwn} goTab={goTab} />}
-      {loginFor && <ShiprocketLoginDialog name={nameOf(loginFor.provider)} channelId={loginFor.accountChannelId} onConnect={(login) => connectWithLogin(loginFor, login)} onCancel={() => setLoginFor(null)} />}
+      {loginFor && takesOrdersOnly(loginFor.provider) && <ShippingXpressLoginDialog name={nameOf(loginFor.provider)} onConnect={(login) => connectWithLogin(loginFor, login)} onCancel={() => setLoginFor(null)} />}
+      {loginFor && !takesOrdersOnly(loginFor.provider) && <ShiprocketLoginDialog name={nameOf(loginFor.provider)} channelId={loginFor.accountChannelId} onConnect={(login) => connectWithLogin(loginFor, login)} onCancel={() => setLoginFor(null)} />}
       {ask && <ConfirmDialog key={`${ask.title}|${ask.target}|${ask.confirmLabel}`} {...ask} open cancelLabel={messages.settings.payments.cancel} onCancel={() => setAsk(null)} onConfirm={(...args) => { setAsk(null); ask.onConfirm(...args) }} />}
     </div>
   )

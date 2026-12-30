@@ -4490,6 +4490,7 @@
       "testing": "Testing…",
       "couriers": {
         "shiprocket": "Shiprocket",
+        "shippingxpress": "Shipping Xpress",
         "usps": "USPS",
         "ups": "UPS",
         "fedex": "FedEx"
@@ -4503,6 +4504,9 @@
       "descPricing": "Quotes every order at checkout · pickups {pickup} · labels {label}",
       "descStandby": "Connected, not quoting.",
       "descFailed": "Its login was rejected at the last test. Orders fall back to the next partner.",
+      "statusOrdersOnly": "Connected",
+      "descOrdersOnly": "Send orders to it from the order page. You pick the courier and print the label in Shipping Xpress.",
+      "descFailedOrdersOnly": "Its API token was rejected or is missing, so orders can’t be sent. Connect it again with a new token.",
       "descNotOffered": "This courier isn’t set up on your platform yet. Ask your platform’s support to connect it.",
       "lastTested": "Last tested {time}",
       "pickupModes": {
@@ -4537,6 +4541,19 @@
         "confirm": "Connect",
         "connecting": "Connecting…"
       },
+      "tokenLogin": {
+        "body": "Use your Shipping Xpress API token. Shipping Xpress checks it before it is kept, and it is never shown again.",
+        "link": "Find your API token in Shipping Xpress",
+        "url": "https://shippingxpress.in/ship/api/developer",
+        "token": "API token",
+        "missing": "Enter your API token.",
+        "invalid": "That doesn’t look like an API token. Copy it again from Shipping Xpress.",
+        "refused": {
+          "INVALID_INPUT": "That doesn’t look like an API token. Copy it again from Shipping Xpress.",
+          "LOGIN_REFUSED": "Shipping Xpress didn’t accept that token. Copy it again and retry.",
+          "COURIER_UNAVAILABLE": "Shipping Xpress didn’t answer. Try again in a moment."
+        }
+      },
       "usePricing": "Use for pricing",
       "usePricingName": "Use {name} for pricing",
       "manage": "Manage",
@@ -4545,8 +4562,10 @@
       "disconnectName": "Disconnect {name}",
       "connectedPricing": "{name} connected — it prices orders at checkout",
       "connectedStandby": "{name} connected, on standby",
+      "connectedOrdersOnly": "{name} connected: send orders to it from the order page",
       "nowPricing": "{name} prices orders now — the one before is on standby",
       "manageBody": "How {name} picks up and labels your parcels.",
+      "manageOrdersOnly": "Pickups and labels are set in Shipping Xpress.",
       "pickupsLabel": "Pickups",
       "pickupChoices": {
         "scheduled": "Every working day",
@@ -4560,9 +4579,11 @@
       },
       "save": "Save",
       "optionsSaved": "{name}: pickups, labels and tracking saved",
+      "trackingSaved": "{name}: tracking emails saved",
       "disconnectTakesOver": "{next} takes over pricing orders.",
       "disconnectLast": "No courier is left to quote, so checkout stops offering the courier’s rate.",
       "disconnectStandby": "It stops being the fallback for pricing.",
+      "disconnectOrdersOnly": "You can’t send orders to it, and tracking stops updating on the ones already sent.",
       "disconnected": "{name} disconnected",
       "disconnectedNext": "{name} disconnected — {next} prices orders now",
       "testAllOk": "All {count} answered",
@@ -4573,6 +4594,11 @@
         "rejected": "{name} — login rejected. Ask your platform’s support to check its account.",
         "unavailable": "{name} — didn’t answer. Try again in a minute.",
         "unserved": "{name} — doesn’t deliver to your address."
+      },
+      "testOrdersOnly": {
+        "ok": "{name}: accepted your API token in {seconds} s",
+        "rejected": "{name}: API token rejected. Connect it again with a new token.",
+        "unavailable": "{name}: didn’t answer. Try again in a minute."
       },
       "areaTitle": "Where you deliver",
       "everywhere": "Everywhere my couriers reach",
@@ -5310,10 +5336,16 @@
         },
         "how": "How it ships",
         "bookWith": "Book {courier}",
+        "sendTo": "Send to {courier}",
+        "noteSend": "The order goes to your {courier} account, where you pick the courier and print the label. We add the tracking number and email the shopper once it has one.",
         "own": "I have tracking",
         "noteBookScheduled": "{courier} collects it on its next pickup. We fill in the tracking number and give you the label to print.",
         "noteBookOnRequest": "{courier} collects it when you request a pickup. We fill in the tracking number and give you the label to print.",
         "confirmBook": "Book and ship",
+        "doneSent": {
+          "one": "{count} item sent to {courier}. Pick its courier there.",
+          "other": "{count} items sent to {courier}. Pick their courier there."
+        },
         "doneBooked": {
           "one": "{count} item shipped — {courier} label booked",
           "other": "{count} items shipped — {courier} label booked"
@@ -5329,6 +5361,7 @@
         "trackingOnly": "Tracking {number}",
         "track": "Track",
         "noTracking": "No tracking yet",
+        "awaitingTracking": "Waiting for a tracking number: pick a courier in Shipping Xpress",
         "add": "Add tracking",
         "save": "Save tracking",
         "cancel": "Cancel",

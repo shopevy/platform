@@ -304,6 +304,67 @@ describe('delivery partners', () => {
     })
   })
 
+  describe('Shipping Xpress, on the store’s own API token', () => {
+    const showing = (status: 'off' | 'standby' | 'failed') => ship.loadShipping.mockResolvedValue({ ...us, couriers: [courier({ provider: 'shippingxpress', status })] })
+
+    it('connects with a pasted token, saying it is sent orders and prices nothing', async () => {
+      showing('off')
+      ship.connectCourier.mockResolvedValue('standby')
+      await show()
+      fireEvent.click(screen.getByRole('button', { name: 'Connect Shipping Xpress' }))
+      const field = () => dialog().getByLabelText(w.tokenLogin.token) as HTMLInputElement
+      expect(field().type).toBe('password')
+      fireEvent.change(field(), { target: { value: 'short' } })
+      expect(dialog().getByText(w.tokenLogin.invalid)).toBeTruthy()
+      fireEvent.change(field(), { target: { value: ' token-for-tests-only ' } })
+      fireEvent.click(dialog().getByRole('button', { name: w.login.confirm }))
+      await settle()
+      expect(ship.connectCourier).toHaveBeenCalledWith('shippingxpress', { email: null, password: 'token-for-tests-only', webhookToken: null, channelId: null })
+      expect(screen.getByText('Shipping Xpress connected: send orders to it from the order page')).toBeTruthy()
+    })
+
+    it('says in its own words when the token is refused', async () => {
+      showing('off')
+      ship.connectCourier.mockRejectedValueOnce(new ApiError('LOGIN_REFUSED', 'no'))
+      await show()
+      fireEvent.click(screen.getByRole('button', { name: 'Connect Shipping Xpress' }))
+      fireEvent.change(dialog().getByLabelText(w.tokenLogin.token), { target: { value: 'token-for-tests-only' } })
+      fireEvent.click(dialog().getByRole('button', { name: w.login.confirm }))
+      await settle()
+      expect(dialog().getByRole('alert').textContent).toBe(w.tokenLogin.refused.LOGIN_REFUSED)
+      expect((dialog().getByLabelText(w.tokenLogin.token) as HTMLInputElement).value).toBe('token-for-tests-only')
+    })
+
+    it('never offers it for pricing, and manages only its tracking emails', async () => {
+      ship.loadShipping.mockResolvedValue({ ...us, couriers: [courier({ provider: 'shippingxpress', status: 'standby', pickupMode: 'on_request' })] })
+      await show()
+      expect(screen.getByText(w.statusOrdersOnly)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Use Shipping Xpress for pricing' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Manage Shipping Xpress' }))
+      expect(dialog().getByText(w.trackingLabel)).toBeTruthy()
+      expect(dialog().queryByText(w.labelLabel)).toBeNull()
+      fireEvent.change(dialog().getByLabelText(w.trackingLabel), { target: { value: 'off' } })
+      fireEvent.click(dialog().getByRole('button', { name: w.save }))
+      await settle()
+      expect(ship.saveCourierOptions).toHaveBeenCalledWith('shippingxpress', { pickupMode: 'on_request', labelSize: '4x6', trackingEmails: false })
+    })
+
+    it('says what stops when it is disconnected', async () => {
+      showing('standby')
+      await show()
+      fireEvent.click(screen.getByRole('button', { name: 'Disconnect Shipping Xpress' }))
+      expect(dialog().getByText(w.disconnectOrdersOnly)).toBeTruthy()
+    })
+
+    it('asks for a new token from Fix when the saved one was rejected', async () => {
+      showing('failed')
+      await show()
+      expect(screen.getByText(w.descFailedOrdersOnly)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Fix Shipping Xpress' }))
+      expect(dialog().getByLabelText(w.tokenLogin.token)).toBeTruthy()
+    })
+  })
+
   it('says why a courier change was refused, on the partners card only', async () => {
     ship.useCourierForPricing.mockRejectedValueOnce(new ApiError('NOT_CONNECTED', 'no'))
     await show()

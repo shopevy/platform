@@ -1,5 +1,5 @@
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
-import type { OrderShipment } from '../../api/order'
+import { takesOrdersOnly, type OrderShipment } from '../../api/order'
 import { formatDateTime, formatList, formatNumber } from '@dripfunnel/mobile-shared/format'
 import { locale, t } from '../../messages'
 import { useTheme } from '@dripfunnel/mobile-shared/theme'
@@ -54,11 +54,11 @@ export function OrderShipments({ order, timeZone, canFulfil, supplier = false, b
                 ) : null}
               </>
             ) : shipment.kind !== 'pickup' ? (
-              <Text style={[styles.sub, { color: colors.muted }]}>{t('orders.detail.shipments.noTracking')}</Text>
+              <Text style={[styles.sub, { color: colors.muted }]}>{t(takesOrdersOnly(shipment.courier) ? 'orders.detail.shipments.awaitingTracking' : 'orders.detail.shipments.noTracking')}</Text>
             ) : null}
             {canFulfil && own && shipment.kind === 'manual' && !shipment.trackingNumber ? <Button kind="secondary" saves label={t('orders.detail.shipments.add')} disabled={busy} onPress={() => onAddTracking(shipment)} /> : null}
             {shipment.kind === 'booked' && shipment.pickupRequestedAt !== null ? <Text style={[styles.sub, { color: colors.muted }]}>{t('orders.detail.shipments.pickupAsked')}</Text> : null}
-            {canFulfil && own && onRequestPickup && shipment.kind === 'booked' && shipment.pickupRequestedAt === null ? <Button kind="secondary" saves label={t('orders.detail.shipments.requestPickup')} disabled={busy} onPress={() => onRequestPickup(shipment)} /> : null}
+            {canFulfil && own && onRequestPickup && shipment.kind === 'booked' && !takesOrdersOnly(shipment.courier) && shipment.pickupRequestedAt === null ? <Button kind="secondary" saves label={t('orders.detail.shipments.requestPickup')} disabled={busy} onPress={() => onRequestPickup(shipment)} /> : null}
           </View>
         )
       })}
