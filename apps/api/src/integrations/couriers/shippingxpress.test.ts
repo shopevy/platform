@@ -45,6 +45,15 @@ describe('a Shipping Xpress token', () => {
     expect(seen).toEqual([{ path: '/ship/api/order/details', bearer: `Bearer ${token}`, body: { order_id: 'connection-check' } }])
   })
 
+  it.each([
+    ['a refusal that says nothing of the order', 400, { status: false, message: 'Something went wrong' }],
+    ['a refusal with no message', 422, { status: false }],
+    ['a missing page in another shape', 404, { message: 'The route order/details could not be found.' }],
+    ['an outage that names the order', 500, { status: false, message: 'Order not found' }],
+  ])('is not taken as working on %s', async (_, status, body) => {
+    expect(await shippingXpressCheck({ token, fetchImpl: answering([1, 2, 3, 4, 5].map(() => ({ status, body }))) })).toBe('unavailable')
+  }, 20_000)
+
   it('is rejected by its status or its message, and unavailable when nobody answers', async () => {
     expect(await shippingXpressCheck({ token, fetchImpl: answering([{ status: 401, body: {} }]) })).toBe('rejected')
     expect(await shippingXpressCheck({ token, fetchImpl: answering([no('Invalid API token')]) })).toBe('rejected')

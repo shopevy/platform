@@ -8,6 +8,7 @@ import { createUserSession, storeCookieName } from '#auth/storeSession'
 import type { CourierDirectory } from '#core/couriers'
 import { withSystemScope } from '#db/scoped/index'
 import type { AssetStore } from '#engine/modules/catalog/index'
+import { applyFollowed } from '#engine/modules/orders/index'
 import { storeCourierAccounts } from '#integrations/couriers/accounts'
 import { courierDirectory } from '#integrations/couriers/index'
 import { courierTrackDeliverer, courierTrackKind, queueCourierTracking } from '#jobs/queues/deliverers/courierTrack'
@@ -125,6 +126,30 @@ describe('a store connects Shipping Xpress and sends it an order', () => {
     expect(await shipment()).toEqual({ tracking_number: null, courier_name: 'Shipping Xpress', tracking_status: null })
     expect(await told()).toEqual([])
     expect((await gql(`mutation { requestPickup(shipmentId: "${fulfilmentId}") }`)).code).toBe('NOT_BOOKED')
+  })
+
+  it('changes nothing when another store’s run names this store’s parcel, before and after it has a tracking number', async () => {
+    const [ref] = [...there.orders]
+    const entries = async () => (await db.sql`select 1 from activity_log where target_id = ${orderId} and action in ('order.tracking_added', 'order.delivered')`).length
+    const others = [
+      { partnerId: t.partnerA, storeId: t.storeA2 },
+      { partnerId: t.partnerB, storeId: t.storeB1 },
+      { partnerId: t.partnerB, storeId: t.storeA1 },
+    ]
+    const attempt = async (trackingNumber: string) => {
+      for (const scope of others)
+        for (const providerRef of [ref ?? '', 'someone-else'])
+          await applyFollowed({ sql: db.sql, activity: activityLog }, scope, 'shippingxpress', [{ providerRef, trackingNumber, courierName: 'Other', event: { providerRef, trackingNumber, status: 'delivered', at: now } }])
+    }
+    const before = await shipment()
+    await attempt('STOLEN1')
+    expect(await shipment()).toEqual(before)
+    await db.sql`update fulfilment set tracking_number = '57001' where id = ${fulfilmentId}`
+    await attempt('57001')
+    expect(await shipment()).toEqual({ ...before, tracking_number: '57001' })
+    await db.sql`update fulfilment set tracking_number = null where id = ${fulfilmentId}`
+    expect(await told()).toEqual([])
+    expect(await entries()).toBe(0)
   })
 
   it('brings back the tracking number once there is one, telling the shopper once, then the delivery', async () => {

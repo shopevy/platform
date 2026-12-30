@@ -55,7 +55,9 @@ const detailsOf = async (account: Account, orderId: string, signal: AbortSignal 
 export const shippingXpressCheck = async (account: Account, signal?: AbortSignal): Promise<LoginCheck> => {
   try {
     const answer = await ask(account, 'details', { order_id: 'connection-check' }, signal)
-    if (answer.status < 500 && (answerSchema.safeParse(answer.json).success || answer.status >= 400)) return 'ok'
+    // Only an answer about the order proves the token was read; any other refusal connects nothing.
+    const read = answerSchema.safeParse(answer.json)
+    if (answer.status < 500 && read.success && (read.data.status || /order|record|not found|exist/i.test(read.data.message ?? ''))) return 'ok'
     logEvent({ event: 'courier_login_check', api: 'store', code: `shippingxpress:${answer.status}:${shapeOf(answer.json)}` })
     return 'unavailable'
   } catch (error) {

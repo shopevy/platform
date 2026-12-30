@@ -566,7 +566,8 @@ by asking for an order that can't exist, and sealed in `courier_account` with no
 - **Not covered**: it never prices checkout, and cash it collects is marked paid by hand, as no call says when it is paid out.
 - **To check with one real order**: the answer of `/order/store` isn't documented (its `order_id` is kept when given, ours
   otherwise), nor whether a repeated order id is refused, whether `items[].amount` is per unit (taken so), or how a refused token answers (401, 403 or a
-  message naming the token are read as one). `/order/details` and `/order/tracking` were read from a live account on 2026-12-30.
+  message naming the token are read as one; only an answer about the order counts as a working token, so an unfamiliar
+  "not found" wording would stop a good one connecting). `/order/details` and `/order/tracking` were read from a live account on 2026-12-30.
 
 **Warehouse pins (#815)**: a pinned location's coordinates go to Shiprocket's add-pickup call as `lat` and `long`
 (optional strings; confirmed from a client library and an integration, as its own docs page wouldn't render, so the card's
