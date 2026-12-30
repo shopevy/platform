@@ -41,7 +41,6 @@ const shippingXpress: typeof fetch = async (input, init) => {
   switch (new URL(String(input)).pathname) {
     case '/ship/api/order/store':
       there.sends += 1
-      if (there.orders.has(id)) return Response.json({ status: false, message: 'Order id already exists' })
       there.orders.add(id)
       if (there.loseAnswer) throw new Error('connection reset')
       return Response.json({ status: true, message: 'ok', data: { order_id: id } })
@@ -120,7 +119,7 @@ describe('a store connects Shipping Xpress and sends it an order', () => {
     expect((await send()).code).toBe('COURIER_UNAVAILABLE')
     there.loseAnswer = false
     fulfilmentId = String((await send()).data?.['bookLabel'])
-    expect(there.sends).toBe(2)
+    expect(there.sends).toBe(1)
     expect(there.orders.size).toBe(1)
     expect([...there.orders][0]).toMatch(/^JL-1-[0-9a-f]{10}$/)
     expect(await shipment()).toEqual({ tracking_number: null, courier_name: 'Shipping Xpress', tracking_status: null })

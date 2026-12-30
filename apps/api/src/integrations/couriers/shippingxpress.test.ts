@@ -64,10 +64,10 @@ describe('a Shipping Xpress token', () => {
 describe('an order sent to Shipping Xpress', () => {
   it('goes with national phones, kilograms and rupees, and has no tracking number or label yet', async () => {
     const seen: Sent[] = []
-    expect(await shippingXpressSend({ token, fetchImpl: answering([ok({ order_id: 5512 })], seen) }, order)).toEqual({ providerRef: '5512', trackingNumber: null, trackingUrl: null, courierName: 'Shipping Xpress', label: null, pickup: null })
-    expect(seen).toHaveLength(1)
-    expect(seen[0]?.path).toBe('/ship/api/order/store')
-    expect(seen[0]?.body).toMatchObject({
+    expect(await shippingXpressSend({ token, fetchImpl: answering([no('Order not found'), ok({ order_id: 5512 })], seen) }, order)).toEqual({ providerRef: '5512', trackingNumber: null, trackingUrl: null, courierName: 'Shipping Xpress', label: null, pickup: null })
+    expect(seen.map((s) => s.path)).toEqual(['/ship/api/order/details', '/ship/api/order/store'])
+    expect(seen[0]?.body).toEqual({ order_id: order.reference })
+    expect(seen[1]?.body).toMatchObject({
       customer: { first_name: 'Priya', last_name: 'Shah', mobile: '9800000001', address: '1 MG Road, Flat 2', country: 'India', state: 'Maharashtra', city: 'Pune', zip_code: '411001' },
       pickup_location: { warehouse_name: 'Kesari Threads 7f3c1e', contact: '9811111111', pincode: '302003' },
       order_id: order.reference, order_type: 'prepaid', total_amount: 1499, weight: 0.75,
@@ -77,24 +77,33 @@ describe('an order sent to Shipping Xpress', () => {
 
   it('collects cash on delivery for what is due', async () => {
     const seen: Sent[] = []
-    await shippingXpressSend({ token, fetchImpl: answering([ok({})], seen) }, { ...order, collect: { amount: 159900n, currency: 'INR' } })
-    expect(seen[0]?.body).toMatchObject({ order_type: 'cod', total_amount: 1599 })
+    await shippingXpressSend({ token, fetchImpl: answering([no('Order not found'), ok({})], seen) }, { ...order, collect: { amount: 159900n, currency: 'INR' } })
+    expect(seen[1]?.body).toMatchObject({ order_type: 'cod', total_amount: 1599 })
   })
 
-  it('is never sent twice: a lost answer is not retried, and an id already taken is that same order', async () => {
+  it('is never sent twice: a lost answer is not retried, and an order already there is that same order', async () => {
     const lost: Sent[] = []
-    await expect(shippingXpressSend({ token, fetchImpl: answering(['down'], lost) }, order)).rejects.toBeInstanceOf(CourierUnavailable)
-    expect(lost).toHaveLength(1)
-    const taken = answering([no('Order id already exists'), ok({ order_id: order.reference, awb_number: 'AWB9', courier_name: 'Delhivery' })])
-    expect(await shippingXpressSend({ token, fetchImpl: taken }, order)).toMatchObject({ providerRef: order.reference, trackingNumber: 'AWB9', courierName: 'Delhivery' })
+    const again: Sent[] = []
+    await expect(shippingXpressSend({ token, fetchImpl: answering([no('Order not found'), 'down'], lost) }, order)).rejects.toBeInstanceOf(CourierUnavailable)
+    expect(lost.filter((s) => s.path.endsWith('/store'))).toHaveLength(1)
+    const there = answering([ok({ order_id: order.reference, awb_number: 'AWB9', courier_name: 'Delhivery' })], again)
+    expect(await shippingXpressSend({ token, fetchImpl: there }, order)).toMatchObject({ providerRef: order.reference, trackingNumber: 'AWB9', courierName: 'Delhivery' })
+    expect(again.map((s) => s.path)).toEqual(['/ship/api/order/details'])
   })
+
+  it('is not sent while the lookup can’t say whether it is there already', async () => {
+    const seen: Sent[] = []
+    const down = { status: 500, body: { status: false, message: 'Order not found' } }
+    await expect(shippingXpressSend({ token, fetchImpl: answering([down, down, down], seen) }, order)).rejects.toBeInstanceOf(CourierUnavailable)
+    expect(seen.some((s) => s.path.endsWith('/store'))).toBe(false)
+  }, 20_000)
 
   it('is refused without a usable phone, outside India, or by Shipping Xpress, logging no address or message', async () => {
     const seen: Sent[] = []
     expect(await shippingXpressSend({ token, fetchImpl: answering([], seen) }, { ...order, to: { ...order.to, phone: null } })).toBeNull()
     expect(await shippingXpressSend({ token, fetchImpl: answering([], seen) }, { ...order, to: { ...order.to, country: 'US' } })).toBeNull()
     expect(seen).toEqual([])
-    expect(await shippingXpressSend({ token, fetchImpl: answering([no('Pincode 411001 of Priya Shah is wrong'), no('Order not found')]) }, order)).toBeNull()
+    expect(await shippingXpressSend({ token, fetchImpl: answering([no('Order not found'), no('Pincode 411001 of Priya Shah is wrong')]) }, order)).toBeNull()
     expect(logged.join('\n')).toContain('shippingxpress')
     for (const secret of ['Priya', '411001', '9800000001', token]) expect(logged.join('\n')).not.toContain(secret)
   })

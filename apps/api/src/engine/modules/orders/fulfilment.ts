@@ -304,7 +304,7 @@ export const createFulfilmentService = ({ sql, context, actor, activity, facts, 
           picked.map((p) => ({ lineId: p.line.id, quantity: p.quantity })),
         )
         const { label } = booked
-        const key = `stores/${storeId}/assets/${crypto.randomUUID()}.${label?.mime === 'image/png' ? 'png' : 'pdf'}`
+        const key = `stores/${storeId}/assets/${crypto.randomUUID()}.${label?.mime === 'application/pdf' ? 'pdf' : 'png'}`
         if (label) await insertLabel(tx, { storeId, orderId: order.id, sellerId, fulfilmentId: id, key, mime: label.mime, bytes: label.bytes.byteLength, checksum: await checksumOf(label.bytes), createdBy: actor.id })
         await record(tx, fulfilmentAudit.shipped, order, picked[0]?.line.seller_id ?? null, 'booked')
         // Without a tracking number yet, the shopper hears once it has one (applyFollowed).

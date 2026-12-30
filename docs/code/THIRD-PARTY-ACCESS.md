@@ -557,15 +557,15 @@ by asking for an order that can't exist, and sealed in `courier_account` with no
   store and location, a 10 cm box, surface mode, `cod` for a pending cash-on-delivery order (the amount due). The merchant then
   picks the courier and prints the label **in Shipping Xpress's dashboard**, so the shipment has no label, pickup or tracking
   number here yet, and the shopper isn't told. The order id sent is the order's number and a digest of what is in the parcel,
-  and a send is never retried by itself: sent again after a lost answer it is refused there as taken, and `/order/details`
-  finds that same order.
+  and a send is never retried by itself. `/order/details` is asked for that id before every send, so one tried again after a
+  lost answer finds the order already there and makes no second one.
 - **Track**: `courier.track` asks `/order/details` for each sent order's `awb_number` and `courier_name`, saves them, records
   `order.tracking_added` and tells the shopper; from then on `/order/tracking` gives the status, at its newest
   `history[].event_time` (read as Indian time). Its couriers' words differ, so a status not in the adapter's list is left
   unapplied, never guessed.
 - **Not covered**: it never prices checkout, and cash it collects is marked paid by hand, as no call says when it is paid out.
 - **To check with one real order**: the answer of `/order/store` isn't documented (its `order_id` is kept when given, ours
-  otherwise), nor whether a repeated order id is refused, whether `items[].amount` is per unit (taken so), or how a refused token answers (401, 403 or a
+  otherwise), nor whether `/order/details` finds an order by the id we sent (duplicates are ruled out only if so), whether `items[].amount` is per unit (taken so), or how a refused token answers (401, 403 or a
   message naming the token are read as one; only an answer about the order counts as a working token, so an unfamiliar
   "not found" wording would stop a good one connecting). `/order/details` and `/order/tracking` were read from a live account on 2026-12-30.
 

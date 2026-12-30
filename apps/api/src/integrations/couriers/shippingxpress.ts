@@ -45,19 +45,22 @@ const ask = async ({ token, fetchImpl = fetch }: Account, path: 'store' | 'detai
   return { ok: response.ok && answer.success && answer.data.status, status: response.status, data: answer.success ? answer.data.data : null, json }
 }
 
-const detailsOf = async (account: Account, orderId: string, signal: AbortSignal | undefined) => {
-  const answer = await ask(account, 'details', { order_id: orderId }, signal)
+const readDetails = (answer: Answer) => {
   const read = answer.ok ? detailsSchema.safeParse(answer.data) : null
   return read?.success ? read.data : null
+}
+
+/** Whether an answer is about the order asked for, found or not; any other refusal or an outage says nothing of it. */
+const aboutOrder = (answer: Answer): boolean => {
+  const read = answerSchema.safeParse(answer.json)
+  return answer.status < 500 && read.success && (read.data.status || /order|record|not found|exist/i.test(read.data.message ?? ''))
 }
 
 /** Whether a token works: an order that can't exist is asked for, so nothing is read or made. */
 export const shippingXpressCheck = async (account: Account, signal?: AbortSignal): Promise<LoginCheck> => {
   try {
     const answer = await ask(account, 'details', { order_id: 'connection-check' }, signal)
-    // Only an answer about the order proves the token was read; any other refusal connects nothing.
-    const read = answerSchema.safeParse(answer.json)
-    if (answer.status < 500 && read.success && (read.data.status || /order|record|not found|exist/i.test(read.data.message ?? ''))) return 'ok'
+    if (aboutOrder(answer)) return 'ok'
     logEvent({ event: 'courier_login_check', api: 'store', code: `shippingxpress:${answer.status}:${shapeOf(answer.json)}` })
     return 'unavailable'
   } catch (error) {
@@ -81,6 +84,19 @@ export const shippingXpressSend = async (account: Account, request: LabelRequest
   const contact = indianPhone(from.phone)
   if (!mobile || !contact) return refused(mobile ? 'pickup_phone' : 'phone', 0)
   const [firstName = to.name, ...rest] = to.name.trim().split(/\s+/)
+  const sent = (ref: string, details: { awb_number: string; courier_name: string } | null): BookedLabel => ({
+    providerRef: ref.slice(0, 100),
+    trackingNumber: details?.awb_number.slice(0, 80) || null,
+    trackingUrl: null,
+    courierName: details?.courier_name.slice(0, 80) || 'Shipping Xpress',
+    label: null,
+    pickup: null,
+  })
+  // Asked for first, as a send whose answer was lost may have been made: nothing says a repeated order id is refused.
+  const found = await ask(account, 'details', { order_id: request.reference }, signal)
+  if (!aboutOrder(found)) throw new CourierUnavailable(`shippingxpress: details answered ${found.status}`)
+  const existing = readDetails(found)
+  if (existing) return sent(existing.order_id || request.reference, existing)
   const answer = await ask(account, 'store', {
     customer: { first_name: firstName, last_name: rest.join(' '), email: to.email ?? '', mobile, address: [to.line1, to.line2].filter(Boolean).join(', '), country: 'India', state: to.region ?? '', city: to.city, zip_code: to.postal },
     // Named per location, since two of a store's locations share the store's name.
@@ -95,21 +111,11 @@ export const shippingXpressSend = async (account: Account, request: LabelRequest
     // `product_discription` is their spelling.
     items: request.items.map((i) => ({ product_name: i.name, product_discription: i.sku ?? i.name, amount: Number(toMajor({ amount: i.unitAmount, currency: request.value.currency })), quantity: i.quantity })),
   }, signal)
-  const sent = (ref: string, details: { awb_number: string; courier_name: string } | null): BookedLabel => ({
-    providerRef: ref.slice(0, 100),
-    trackingNumber: details?.awb_number.slice(0, 80) || null,
-    trackingUrl: null,
-    courierName: details?.courier_name.slice(0, 80) || 'Shipping Xpress',
-    label: null,
-    pickup: null,
-  })
   if (answer.ok) {
     const made = detailsSchema.safeParse(answer.data)
     return sent((made.success && made.data.order_id) || request.reference, made.success ? made.data : null)
   }
-  // A send whose answer was lost is tried again under the same order id, which it refuses as taken: that order is this one.
-  const existing = await detailsOf(account, request.reference, signal)
-  return existing ? sent(existing.order_id || request.reference, existing) : refused('order', answer.status, shapeOf(answer.json))
+  return refused('order', answer.status, shapeOf(answer.json))
 }
 
 const words: Record<Exclude<TrackingStatus, 'returned'>, readonly string[]> = {
@@ -133,7 +139,7 @@ const unread = (step: string, answer: Answer) => logEvent({ event: 'courier_trac
 const follow = async (account: Account, parcel: SentParcel, signal: AbortSignal | undefined, now: Date): Promise<FollowedParcel | null> => {
   const { providerRef } = parcel
   if (!parcel.trackingNumber) {
-    const details = await detailsOf(account, providerRef, signal)
+    const details = readDetails(await ask(account, 'details', { order_id: providerRef }, signal))
     if (!details) return null
     if (details.awb_number) return { providerRef, trackingNumber: details.awb_number.slice(0, 80), courierName: details.courier_name.slice(0, 80) || null, event: null }
     // Cancelled before it had a courier: there is no tracking to give the time.
