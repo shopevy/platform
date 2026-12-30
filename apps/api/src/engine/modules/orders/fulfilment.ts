@@ -305,8 +305,7 @@ export const createFulfilmentService = ({ sql, context, actor, activity, facts, 
         const key = `stores/${storeId}/assets/${crypto.randomUUID()}.${label?.mime === 'application/pdf' ? 'pdf' : 'png'}`
         if (label) await insertLabel(tx, { storeId, orderId: order.id, sellerId, fulfilmentId: id, key, mime: label.mime, bytes: label.bytes.byteLength, checksum: await checksumOf(label.bytes), createdBy: actor.id })
         await record(tx, fulfilmentAudit.shipped, order, picked[0]?.line.seller_id ?? null, 'booked')
-        // Without a tracking number yet, there is nothing to tell the shopper.
-        if (booked.trackingNumber) await queueOrderUpdate(tx, storeId, { event: 'shipped', orderId: order.id, fulfilmentId: id }, `shipped:${id}`)
+        await queueOrderUpdate(tx, storeId, { event: 'shipped', orderId: order.id, fulfilmentId: id }, `shipped:${id}`)
         await queueStoreEvent(tx, storeId, 'order.shipped', { object: 'order', id: order.id, number: order.number }, id, shippedAt)
         await settleShippingStates(tx, order.id, shippedAt, sellerId === null)
         // Last, as asset uploads are: a failed write rolls the shipment back.
