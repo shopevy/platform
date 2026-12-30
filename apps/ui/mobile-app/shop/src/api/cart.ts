@@ -81,6 +81,8 @@ export type PaymentStart = {
   amount: Price | null
   /** Cashfree: the payment session. */
   sessionId: string | null
+  /** Razorpay: how long its checkout stays open, the order's own time to pay. */
+  payWithinSeconds?: number
   /** PhonePe: its own order id, and the order token its SDK takes. */
   providerOrderId: string | null
   token: string | null
@@ -264,10 +266,10 @@ export const continueToPayment = async (client: ApiClient): Promise<Cart | null>
   return checkout ? cartOf(checkout) : null
 }
 
-const paymentFields = 'providerRef publicKey accountId clientSecret customerId ephemeralKeySecret redirectUrl mode amount { amount currency } sessionId providerOrderId token'
+const paymentFields = 'providerRef publicKey accountId clientSecret customerId ephemeralKeySecret redirectUrl mode amount { amount currency } sessionId providerOrderId token payWithinSeconds'
 
 const paymentSchema = z
-  .object({ providerRef: text, publicKey: text, accountId: text, clientSecret: text, customerId: text, ephemeralKeySecret: text, redirectUrl: text, mode: text, amount: money, sessionId: text, providerOrderId: text, token: text })
+  .object({ providerRef: text, publicKey: text, accountId: text, clientSecret: text, customerId: text, ephemeralKeySecret: text, redirectUrl: text, mode: text, amount: money, sessionId: text, providerOrderId: text, token: text, payWithinSeconds: z.number().nullable().optional() })
   .nullable()
   .optional()
 
@@ -286,6 +288,7 @@ const paymentOf = (raw: z.infer<typeof paymentSchema>): PaymentStart | null =>
         sessionId: raw.sessionId ?? null,
         providerOrderId: raw.providerOrderId ?? null,
         token: raw.token ?? null,
+        ...(raw.payWithinSeconds ? { payWithinSeconds: raw.payWithinSeconds } : {}),
       }
     : null
 

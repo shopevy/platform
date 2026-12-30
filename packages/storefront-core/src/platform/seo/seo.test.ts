@@ -21,6 +21,15 @@ describe('seoFor', () => {
     expect(seoFor({ store, url: 'u', title: 'Y', preview: false, product: { name: 'Y', price: moneySchema.parse({ amount: '1200', currency: 'JPY' }), available: true } }).jsonLd[0]).toMatchObject({ offers: { price: '1200' } })
   })
 
+  it('names the brand, and one version’s SKU and GTIN, or a range across several, never a price none carries', () => {
+    const usd = (amount: string) => moneySchema.parse({ amount, currency: 'USD' })
+    const one = seoFor({ store, url: 'u', title: 'Tee', preview: false, product: { name: 'Tee', price: usd('2800'), available: true, brand: 'Juniper', variants: [{ sku: 'T-1', gtin: '0012345678905', price: usd('2800'), available: true }] } })
+    expect(one.jsonLd[0]).toMatchObject({ brand: { '@type': 'Brand', name: 'Juniper' }, sku: 'T-1', gtin: '0012345678905', offers: { '@type': 'Offer', price: '28.00' } })
+    const many = seoFor({ store, url: 'u', title: 'Tee', preview: false, product: { name: 'Tee', price: usd('900'), available: true, variants: [{ sku: 'S', gtin: null, price: usd('2800'), available: true }, { sku: 'M', gtin: null, price: usd('900'), available: false }] } })
+    expect(many.jsonLd[0]).toMatchObject({ offers: { '@type': 'AggregateOffer', lowPrice: '9.00', highPrice: '28.00', offerCount: 2 } })
+    expect(many.jsonLd[0]).not.toHaveProperty('sku')
+  })
+
   it('gives a product’s structured data its description as text, without the description’s tags (#1216)', () => {
     const product = { name: 'Tee', price: moneySchema.parse({ amount: '2800', currency: 'USD' }), available: true, description: '<p>Soft <strong>cotton</strong></p><ul><li>Hand wash</li></ul>' }
     expect(seoFor({ store, url: 'u', title: 'Tee', preview: false, product }).jsonLd[0]).toMatchObject({ '@type': 'Product', description: 'Soft cotton Hand wash' })

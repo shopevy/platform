@@ -236,7 +236,7 @@ describe.skipIf(!chrome)('the baseline theme in preview mode', () => {
       await page.getByRole('heading', { level: 1, name: 'Cotton Edit' }).waitFor()
       await expect.poll(() => page.locator('main article').count()).toBe(7)
       state.closed = true
-      await page.getByRole('checkbox', { name: /^Linen/ }).check()
+      await page.getByRole('checkbox', { name: /^Linen/ }).click()
       await page.getByRole('heading', { level: 1, name: 'This preview has closed' }).waitFor()
       const body = await page.evaluate(() => document.body.innerText)
       expect(body).toContain('Open it again from your link or from the portal.')

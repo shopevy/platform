@@ -28,13 +28,13 @@ let stripeAccount = ''
 
 const refunds: { ref: string; amount: bigint }[] = []
 let refundAnswer: 'done' | 'unavailable' = 'done'
-let cancelAnswer: 'closed' | 'processing' = 'closed'
+let cancelAnswer: 'closed' | 'processing' | 'expired' = 'closed'
 const stripe: PaymentGateway = {
   available: () => true,
   start: async () => Promise.reject(new Error('not here')),
-  outcome: async () => ({ state: 'pending' }),
+  outcome: async () => ({ state: cancelAnswer === 'expired' ? 'failed' : 'pending' }),
   cancel: async () => {
-    if (cancelAnswer === 'processing') throw new PaymentRefused('payment_intent_unexpected_state')
+    if (cancelAnswer !== 'closed') throw new PaymentRefused('payment_intent_unexpected_state')
   },
   refund: async (_, ref, request) => {
     if (refundAnswer === 'unavailable') throw new PaymentUnavailable('down')
@@ -174,6 +174,19 @@ describe('cancelling an order', () => {
     expect((await cancel('owner', paying)).code).toBe('PAYMENT_PENDING')
     cancelAnswer = 'closed'
     expect((await cancel('owner', paying)).data?.['cancelOrder']).toBe(true)
+  })
+
+  it('cancels an unpaid order whose payment page expired, though its provider refuses to close it (#2175)', async () => {
+    const before = await held(versions.house, places.main)
+    const id = await order('A-4098', { method: 'stripe', paid: false })
+    cancelAnswer = 'expired'
+    try {
+      expect((await cancel('owner', id)).data?.['cancelOrder']).toBe(true)
+    } finally {
+      cancelAnswer = 'closed'
+    }
+    expect(await stateOf(id)).toMatchObject({ state: 'cancelled' })
+    expect(await held(versions.house, places.main)).toBe(before)
   })
 
   it('never cancels another store’s order: not found, and its state, stock and payment untouched', async () => {

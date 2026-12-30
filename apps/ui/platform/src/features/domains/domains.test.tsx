@@ -110,7 +110,7 @@ describe('the states', () => {
 
 describe('the three steps', () => {
   const step1 = (kind: 'portal' | 'email', error: string | null = null) =>
-    render(<AddressStep addresses={domainsPages.support.partner.addresses} zone="northstar.com" kind={kind} typed="" error={error} busy={false} onKind={noop} onType={noop} onContinue={noop} />)
+    render(<AddressStep addresses={domainsPages.support.partner.addresses} example={exampleFor(kind, 'northstar.com', 'prod')} kind={kind} typed="" error={error} busy={false} onKind={noop} onType={noop} onContinue={noop} />)
 
   it('asks what the address is for, marks the added ones, and has no wildcard field', async () => {
     const html = await step1('email')
@@ -156,8 +156,14 @@ describe('the address rules', () => {
   it('take a hostname from what was typed, and name examples under the partner’s domain', () => {
     expect(hostFrom('  https://Store.Northstar.com/sign-in ')).toBe('store.northstar.com')
     expect(hostFrom('*.mail.northstar.com')).toBe('mail.northstar.com')
-    expect(exampleFor('email', 'northstar.co.uk')).toBe('mail.northstar.co.uk')
-    expect(exampleFor('portal', null)).toBe('store.yourcompany.com')
+    expect(exampleFor('email', 'northstar.co.uk', 'prod')).toBe('mail.northstar.co.uk')
+    expect(exampleFor('portal', null, 'prod')).toBe('store.yourcompany.com')
+  })
+
+  it('end the example’s first part in -dev on dev only', () => {
+    expect(exampleFor('portal', null, 'dev')).toBe('store-dev.yourcompany.com')
+    expect(exampleFor('email', 'northstar.co.uk', 'dev')).toBe('mail-dev.northstar.co.uk')
+    for (const environment of ['feature', 'local'] as const) expect(exampleFor('portal', null, environment)).toBe('store.yourcompany.com')
   })
 
   it('move on after Check now, with a note when the last check was under a minute ago, and stop on any other refusal', () => {

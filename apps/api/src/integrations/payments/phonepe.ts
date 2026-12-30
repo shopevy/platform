@@ -9,8 +9,8 @@ const hosts = {
   live: { auth: 'https://api.phonepe.com/apis/identity-manager', pg: 'https://api.phonepe.com/apis/pg' },
   test: { auth: 'https://api-preprod.phonepe.com/apis/pg-sandbox', pg: 'https://api-preprod.phonepe.com/apis/pg-sandbox' },
 } as const satisfies Record<PaymentMode, { auth: string; pg: string }>
-// How long the shopper has on PhonePe's page, in seconds.
-const expireAfter = 1200
+// How long the shopper has on PhonePe's page, in seconds: 20 minutes, less where the order is due sooner; PhonePe takes 300 at the least.
+const expireAfterOf = (payWithinSeconds: number) => Math.max(300, Math.min(1200, payWithinSeconds))
 
 const tokenSchema = z.object({ access_token: z.string().min(1) }).loose()
 const payment = z.object({ orderId: z.string(), redirectUrl: z.string().url() }).loose()
@@ -27,7 +27,7 @@ export const phonepe = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {}
     return `O-Bearer ${answer.access_token}`
   }
 
-  return {
+  const gateway: PaymentGateway = {
     available: () => true,
     verify: async (account) => {
       await token(account)
@@ -46,7 +46,7 @@ export const phonepe = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {}
           {
             method: 'POST',
             headers: { authorization: await token(account), 'content-type': 'application/json' },
-            body: JSON.stringify({ merchantOrderId: reference, amount: Number(request.amount.amount), expireAfter, metaInfo: { udf1: request.orderId }, paymentFlow: { type: 'PG' } }),
+            body: JSON.stringify({ merchantOrderId: reference, amount: Number(request.amount.amount), expireAfter: expireAfterOf(request.payWithinSeconds), metaInfo: { udf1: request.orderId }, paymentFlow: { type: 'PG' } }),
           },
           sdkOrder,
         )
@@ -61,7 +61,7 @@ export const phonepe = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {}
           body: JSON.stringify({
             merchantOrderId: reference,
             amount: Number(request.amount.amount),
-            expireAfter,
+            expireAfter: expireAfterOf(request.payWithinSeconds),
             metaInfo: { udf1: request.orderId },
             paymentFlow: { type: 'PG_CHECKOUT', merchantUrls: { redirectUrl: request.returnUrl } },
           }),
@@ -107,4 +107,11 @@ export const phonepe = ({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = {}
       return { valid: true, providerRef: event.success ? event.data.payload.merchantOrderId : null }
     },
   }
+  // PhonePe's own page, as the storefront's; it closes after `expireAfter`, well before the order is due (docs/api/AGENTS.md §4).
+  gateway.link = async (account, { attemptId, orderId, amount, customer, returnUrl, payWithinSeconds }) => {
+    const started = await gateway.start(account, { attemptId, orderId, amount, customer, returnUrl, payWithinSeconds })
+    if (!started.redirectUrl) throw new PaymentRefused('no payment page')
+    return { providerRef: started.providerRef, url: started.redirectUrl }
+  }
+  return gateway
 }

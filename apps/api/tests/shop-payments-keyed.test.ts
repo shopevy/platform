@@ -9,11 +9,11 @@ import { resolveStoreStanding, storeHeader } from '#auth/storeCaller'
 import { createUserSession, storeCookieName } from '#auth/storeSession'
 import { withSystemScope } from '#db/scoped/index'
 import type { GatewayAccountRow } from '#db/scoped/payments'
-import type { PaymentWiring } from '#engine/modules/checkout/index'
+import { releaseUnpaidOrders, type PaymentWiring } from '#engine/modules/checkout/index'
 import { openAccount } from '#engine/modules/checkout/providers'
 import { handlePaymentHook, paymentHookOf } from '#hooks/payments'
 import { PaymentRefused, PaymentUnavailable } from '#core/payments'
-import { hmacBase64, hmacHex } from '#integrations/payments/http'
+import { hmacBase64, hmacHex, sha256Hex } from '#integrations/payments/http'
 import { keyedGateways } from '#integrations/payments/index'
 import { activityLog } from '#saas/activity/index'
 import { createTestDatabase, type TestDatabase } from './support/database'
@@ -37,11 +37,15 @@ const cookies: Record<'owner' | 'staff' | 'other', string> = { owner: '', staff:
 const orders = new Map<string, { amount: number; currency: string; paid: boolean; key: string }>()
 // The key id each read of an order's payments was made with, so a test sees which key set settled it.
 const readWith = new Map<string, string>()
-const cashfreeOrders = new Map<string, { amount: string; currency: string; paid: boolean }>()
+const cashfreeOrders = new Map<string, { amount: string; currency: string; paid: boolean; terminated?: boolean }>()
 // A stand-in for PhonePe's PG API: a token, the website's payment page, and the SDK orders the app's sheet takes.
 const phonepeSdkOrders: { merchantOrderId: string; amount: number; paymentFlow: { type: string } }[] = []
+// Payment links by the id each provider knows them by, and what was paid on them, in minor units.
+const links = new Map<string, { amount: number; paid: boolean }>()
 const phonepeApi = (url: string, init?: RequestInit): Response => {
   const path = new URL(url).pathname
+  const status = /\/checkout\/v2\/order\/(df_\w+)\/status$/.exec(path)?.[1]
+  if (status) return Response.json({ state: links.get(status)?.paid ? 'COMPLETED' : 'PENDING', amount: links.get(status)?.amount ?? 0 })
   if (path.endsWith('/oauth/token')) return Response.json({ access_token: 'pp_token' })
   if (path.endsWith('/payments/v2/sdk/order')) {
     phonepeSdkOrders.push(JSON.parse(String(init?.body)) as (typeof phonepeSdkOrders)[number])
@@ -63,10 +67,24 @@ const razorpayApi = async (url: string, init?: RequestInit): Promise<Response> =
     return Response.json({ id, status: 'created' })
   }
   if (path === '/v1/orders') return Response.json({ items: [] })
+  if (path === '/v1/payment_links' && init?.method === 'POST') {
+    const id = `plink_L${links.size + 1}`
+    links.set(id, { amount: (JSON.parse(String(init.body)) as { amount: number }).amount, paid: false })
+    return Response.json({ id, status: 'created', short_url: `https://rzp.io/i/${id}` })
+  }
+  const plink = /^\/v1\/payment_links\/(plink_\w+)$/.exec(path)?.[1]
+  // Razorpay makes the order itself, and names it only once the link is paid.
+  if (plink) return Response.json({ id: plink, status: links.get(plink)?.paid ? 'paid' : 'created', order_id: links.get(plink)?.paid ? plink.replace('plink_', 'order_') : null })
   const payments = /^\/v1\/orders\/(order_\w+)\/payments$/.exec(path)
   const order = orders.get(payments?.[1] ?? '')
   if (order) readWith.set(payments?.[1] ?? '', keyId ?? '')
   if (order) return Response.json({ items: order.paid ? [{ id: 'pay_1', status: 'captured', amount: order.amount, currency: order.currency }] : [] })
+  if (url.includes('cashfree.com') && path.startsWith('/pg/links')) {
+    const id = init?.method === 'POST' ? (JSON.parse(String(init.body)) as { link_id: string }).link_id : (path.split('/').pop() ?? '')
+    if (init?.method === 'POST') links.set(id, { amount: Math.round(Number(/"link_amount":([0-9.]+)/.exec(String(init.body))?.[1]) * 100), paid: false })
+    const link = links.get(id)
+    return Response.json({ link_id: id, link_url: `https://payments.cashfree.com/links/${id}`, link_status: link?.paid ? 'PAID' : 'ACTIVE', link_amount_paid: link?.paid ? link.amount / 100 : null, link_currency: 'INR' })
+  }
   if (url.includes('cashfree.com')) {
     // A stand-in for Cashfree's orders: made with the shopper's number, read back by their own id.
     if (init?.method === 'POST') {
@@ -77,7 +95,8 @@ const razorpayApi = async (url: string, init?: RequestInit): Promise<Response> =
     const order = cashfreeOrders.get(new URL(url).pathname.split('/').pop() ?? '')
     if (new URL(url).pathname.endsWith('/payments')) return Response.json(cashfreeOrders.get(new URL(url).pathname.split('/').at(-2) ?? '')?.paid ? [{ payment_status: 'SUCCESS', cf_payment_id: 5123456 }] : [])
     if (!order) return Response.json({ message: 'order not found' }, { status: 404 })
-    return Response.json({ order_status: order.paid ? 'PAID' : 'ACTIVE', order_amount: order.amount, order_currency: order.currency })
+    if (init?.method === 'PATCH' && !order.paid) order.terminated = true
+    return Response.json({ order_status: order.paid ? 'PAID' : order.terminated ? 'TERMINATED' : 'ACTIVE', order_amount: order.amount, order_currency: order.currency })
   }
   return Response.json({}, { status: 404 })
 }
@@ -102,7 +121,7 @@ beforeAll(async () => {
   const [p] = await db.sql<{ id: string }[]>`insert into product (store_id, name, slug, visibility) values (${stores.india}, 'Kurta', 'kurta', 'visible') returning id`
   kurta = (await db.sql<{ id: string }[]>`insert into product_version (store_id, product_id, sku, position, track_stock) values (${stores.india}, ${p?.id ?? ''}, 'K1', 0, true) returning id`)[0]?.id ?? ''
   await db.sql`insert into version_price (version_id, store_id, currency, amount) values (${kurta}, ${stores.india}, 'INR', 100000)`
-  await db.sql`insert into stock_level (version_id, warehouse_id, store_id, on_hand) select ${kurta}, w.id, ${stores.india}, 10 from warehouse w where w.store_id = ${stores.india} and w.is_default`
+  await db.sql`insert into stock_level (version_id, warehouse_id, store_id, on_hand) select ${kurta}, w.id, ${stores.india}, 100 from warehouse w where w.store_id = ${stores.india} and w.is_default`
   await db.sql`insert into store_shipping (store_id, flat_enabled, flat_amount, pickup_enabled, pickup_hours, currency, area_mode, saved_at, revision)
     values (${stores.india}, true, 5000, false, null, 'INR', 'everywhere', now(), 1)
     on conflict (store_id) do update set flat_enabled = excluded.flat_enabled, flat_amount = excluded.flat_amount, pickup_enabled = excluded.pickup_enabled, pickup_hours = excluded.pickup_hours, currency = excluded.currency, area_mode = excluded.area_mode, saved_at = excluded.saved_at, revision = excluded.revision`
@@ -317,7 +336,28 @@ describe('Paying through Razorpay', () => {
     const placed = (await shop('mutation { placeOrder(provider: "cashfree") { orderId payment { providerRef } } }', token)).data?.['placeOrder'] as { orderId: string; payment: { providerRef: string } }
     const again = await shop(`mutation { payOrder(orderId: "${placed.orderId}") { providerRef sessionId } }`, token)
     expect(again.code).toBeUndefined()
-    expect((again.data?.['payOrder'] as { providerRef: string }).providerRef).not.toBe(placed.payment.providerRef)
+    const second = (again.data?.['payOrder'] as { providerRef: string }).providerRef
+    expect(second).not.toBe(placed.payment.providerRef)
+    // The attempt it replaces is terminated at Cashfree, so only the new one can be paid.
+    expect(cashfreeOrders.get(placed.payment.providerRef)?.terminated).toBe(true)
+    expect(cashfreeOrders.get(second)?.terminated).toBeUndefined()
+
+    // Left unpaid, the order goes only once Cashfree can no longer take the money for it.
+    const due = new Date(Date.now() + 31 * 60_000)
+    await releaseUnpaidOrders({ sql: db.sql, activity: activityLog, gateways: wiring().gateways, secrets, now: () => due }, due)
+    expect(cashfreeOrders.get(second)?.terminated).toBe(true)
+    expect((await db.sql`select state, cancel_reason from "order" where id = ${placed.orderId}`)[0]).toEqual({ state: 'cancelled', cancel_reason: 'unpaid' })
+  })
+
+  it('tells checkout how long is left to pay: 30 minutes at first, and only the rest on a retry', async () => {
+    const token = await readyCart('phone: "+919845022113"')
+    const placed = (await shop('mutation { placeOrder(provider: "razorpay") { orderId payment { payWithinSeconds } } }', token)).data?.['placeOrder'] as { orderId: string; payment: { payWithinSeconds: number } }
+    expect(placed.payment.payWithinSeconds).toBeGreaterThan(1740)
+    expect(placed.payment.payWithinSeconds).toBeLessThanOrEqual(1800)
+    await db.sql`update "order" set payment_due_by = now() + interval '10 minutes' where id = ${placed.orderId}`
+    const again = (await shop(`mutation { payOrder(orderId: "${placed.orderId}") { payWithinSeconds } }`, token)).data?.['payOrder'] as { payWithinSeconds: number }
+    expect(again.payWithinSeconds).toBeGreaterThan(540)
+    expect(again.payWithinSeconds).toBeLessThanOrEqual(600)
   })
 
   it('asks for a mobile number before Cashfree, which needs one', async () => {
@@ -416,5 +456,86 @@ describe('Paying through Razorpay', () => {
     expect(offered.every((o) => o.mode === 'test')).toBe(true)
     const token = await readyCart('phone: "+919845022113"', preview)
     expect((await shop('mutation { placeOrder(provider: "cashfree") { orderId } }', token, preview)).code).toBe('METHOD_UNAVAILABLE')
+  })
+})
+
+describe('a payment link an agent hands on, by each provider (docs/api/AGENTS.md §4)', () => {
+  const accountOf = async (provider: string) => (await db.sql<{ id: string }[]>`select id from payment_provider_account where store_id = ${stores.india} and provider = ${provider} and mode = 'live'`)[0]?.id ?? ''
+  const placeLink = async (provider: string) => {
+    const token = await readyCart('phone: "+919845022113"')
+    return (await shop(`mutation { placeOrder(provider: "${provider}", paymentLink: true) { orderId payment { providerRef paymentUrl } } }`, token)).data?.['placeOrder'] as { orderId: string; payment: { providerRef: string; paymentUrl: string } }
+  }
+  const post = async (provider: 'razorpay' | 'cashfree' | 'phonepe', body: string, headers: Record<string, string>) => {
+    const path = `/payments/${provider}/${await accountOf(provider)}`
+    const found = paymentHookOf(path)
+    if (!found) throw new Error('no hook')
+    return (await handlePaymentHook(new Request(`https://hooks.acme.example${path}`, { method: 'POST', body, headers }), found, { sql: db.sql, activity: activityLog, gateways: wiring().gateways, secrets, now: () => new Date() }, async () => true)).status
+  }
+  const paymentState = async (id: string) => (await db.sql<{ payment_state: string }[]>`select payment_state from "order" where id = ${id}`)[0]?.payment_state
+  const attemptOf = async (id: string) => (await db.sql<{ id: string }[]>`select id from payment where order_id = ${id}`)[0]?.id ?? ''
+  const pay = (ref: string) => links.set(ref, { amount: links.get(ref)?.amount ?? 0, paid: true })
+
+  beforeAll(async () => {
+    await db.sql`update stock_level set on_hand = on_hand + 20 where version_id = ${kurta}`
+    for (const [provider, keys] of [
+      ['razorpay', 'keyId: "rzp_live_abcdef", keySecret: "s1", webhookSecret: "livehook"'],
+      ['cashfree', 'appId: "app1", secretKey: "cfs"'],
+      ['phonepe', 'clientId: "cid", clientSecret: "pp_client_secret", clientVersion: "1", webhookUsername: "user", webhookPassword: "pp_hook_pass"'],
+    ]) expect((await merchant(`mutation { connectGateway(provider: "${provider}", mode: LIVE, keys: { ${keys} }) }`, 'owner')).data?.['connectGateway']).toBe(true)
+  })
+
+  it('settles a paid Razorpay link from the ordinary payment event, which names an order we never made', async () => {
+    for (const event of ['payment.captured', 'order.paid', 'payment_link.paid']) {
+      const placed = await placeLink('razorpay')
+      const ref = placed.payment.providerRef
+      expect(placed.payment.paymentUrl).toBe(`https://rzp.io/i/${ref}`)
+      const attempt = await attemptOf(placed.orderId)
+      const theirs = ref.replace('plink_', 'order_')
+      const payment = { entity: { id: 'pay_1', order_id: theirs, notes: { df_order_id: placed.orderId, df_payment_id: attempt } } }
+      const order = { entity: { id: theirs, receipt: `df_${attempt.replaceAll('-', '')}` } }
+      const body = JSON.stringify({ event, payload: event === 'payment.captured' ? { payment } : event === 'order.paid' ? { order, payment } : { payment_link: { entity: { id: ref } }, order, payment } })
+      const signature = await hmacHex('livehook', body)
+      // The event only says where to look: until Razorpay itself says paid, nothing changes.
+      expect(await post('razorpay', body, { 'x-razorpay-signature': signature })).toBe(200)
+      expect({ event, state: await paymentState(placed.orderId) }).toEqual({ event, state: 'pending' })
+      pay(ref)
+      orders.set(theirs, { amount: links.get(ref)?.amount ?? 0, currency: 'INR', paid: true, key: 'rzp_live_abcdef' })
+      expect(await post('razorpay', body, { 'x-razorpay-signature': signature })).toBe(200)
+      expect({ event, state: await paymentState(placed.orderId) }).toEqual({ event, state: 'paid' })
+    }
+  })
+
+  it('never settles one store’s Razorpay link through another store’s account', async () => {
+    const placed = await placeLink('razorpay')
+    const ref = placed.payment.providerRef
+    const theirs = ref.replace('plink_', 'order_')
+    pay(ref)
+    orders.set(theirs, { amount: links.get(ref)?.amount ?? 0, currency: 'INR', paid: true, key: 'rzp_live_abcdef' })
+    const body = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { order_id: theirs, notes: { df_payment_id: await attemptOf(placed.orderId) } } } } })
+    const other = (await db.sql<{ id: string }[]>`select id from payment_provider_account where store_id = ${stores.other} and provider = 'razorpay'`)[0]?.id ?? ''
+    expect(await hook(`/payments/razorpay/${other}`, body, await hmacHex('surathook', body))).toBe(200)
+    expect(await paymentState(placed.orderId)).toBe('pending')
+  })
+
+  it('settles a paid Cashfree link from its signed link event', async () => {
+    const placed = await placeLink('cashfree')
+    const ref = placed.payment.providerRef
+    expect(placed.payment.paymentUrl).toBe(`https://payments.cashfree.com/links/${ref}`)
+    pay(ref)
+    const body = JSON.stringify({ type: 'PAYMENT_LINK_EVENT', data: { link_id: ref, link_status: 'PAID' } })
+    const timestamp = String(Date.now())
+    expect(await post('cashfree', body, { 'x-webhook-timestamp': timestamp, 'x-webhook-signature': await hmacBase64('cfs', timestamp + body) })).toBe(200)
+    expect(await paymentState(placed.orderId)).toBe('paid')
+  })
+
+  it('settles a paid PhonePe page from its signed event', async () => {
+    const placed = await placeLink('phonepe')
+    const ref = placed.payment.providerRef
+    expect(placed.payment.paymentUrl).toBe('https://mercury.phonepe.com/pay/x')
+    const total = Number((await db.sql<{ total: string }[]>`select total_amount::text as total from "order" where id = ${placed.orderId}`)[0]?.total)
+    links.set(ref, { amount: total, paid: true })
+    const body = JSON.stringify({ event: 'checkout.order.completed', payload: { merchantOrderId: ref, state: 'COMPLETED' } })
+    expect(await post('phonepe', body, { authorization: await sha256Hex('user:pp_hook_pass') })).toBe(200)
+    expect(await paymentState(placed.orderId)).toBe('paid')
   })
 })

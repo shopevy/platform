@@ -281,6 +281,12 @@ const matching = (tx: ScopedSql, storeId: string, q: ShopProductQuery) => tx`
   }
 `
 
+/** A version that can be bought now, as productView counts it: uncounted, sold on, or with some left (docs/api/AGENTS.md §3). */
+const inStockNow = (tx: ScopedSql) => tx`exists (
+  select 1 from product_version v left join lateral shop_stock(array[v.id]) s on true
+  where v.product_id = p.id and (v.continue_selling or (s.version_id is null and v.track_stock is not true) or (s.version_id is not null and (s.available is null or s.available > 0)))
+)`
+
 /** Whether the market sells this product in the cart's currency, as a listing would include it. */
 export const selectShopSellable = async (tx: ScopedSql, storeId: string, q: ShopProductQuery, productId: string): Promise<boolean> =>
   (await tx`select 1 from product p where p.id = ${productId} and ${matching(tx, storeId, q)}`).length > 0
@@ -298,7 +304,7 @@ export interface ShopProductListRow {
  * One page of the query's products in the sort's order; a filter's values are alternatives, filters all apply (CATALOG H4),
  * and a price range keeps a product with any version priced inside it.
  */
-export const selectShopProducts = (tx: ScopedSql, storeId: string, q: ShopProductQuery, sort: ShopSort, window: ShopSortWindow, price: ShopPriceRange): Promise<ShopProductListRow[]> => {
+export const selectShopProducts = (tx: ScopedSql, storeId: string, q: ShopProductQuery, sort: ShopSort, window: ShopSortWindow, price: ShopPriceRange, inStock = false): Promise<ShopProductListRow[]> => {
   const order = shopSortOf(tx, sort, q)
   const backwards = window.before !== null && window.after === null
   const beyond = (key: { value: string; id: string }, forward: boolean) =>
@@ -322,6 +328,7 @@ export const selectShopProducts = (tx: ScopedSql, storeId: string, q: ShopProduc
               )`
         }
         and ${price.min === null && price.max === null ? tx`true` : withinPrice(tx, q, price)}
+        and ${inStock ? inStockNow(tx) : tx`true`}
     )
     select id, sort_value::text as sort_key from listed
     where ${window.after ? beyond(window.after, true) : tx`true`} and ${window.before ? beyond(window.before, false) : tx`true`}
@@ -372,10 +379,15 @@ export const selectShopProductId = async (tx: ScopedSql, storeId: string, langua
     `
   )[0]?.id ?? null
 
+/** By its id, for an agent that kept it (docs/api/AGENTS.md §3); RLS leaves out one shoppers can't see, as by slug. */
+export const selectShopProductById = async (tx: ScopedSql, storeId: string, id: string): Promise<string | null> =>
+  (await tx<{ id: string }[]>`select p.id from product p where p.store_id = ${storeId} and p.id = ${id}`)[0]?.id ?? null
+
 export interface ShopVersionRow {
   id: string
   name: string | null
   sku: string | null
+  barcode: string | null
   weight_grams: number | null
   track_stock: boolean
   continue_selling: boolean
@@ -394,6 +406,8 @@ export interface ShopProductRow {
   seo_description: string | null
   warranty_text: string | null
   returns_text: string | null
+  brand: string | null
+  updated_at: Date
   size_chart_id: string | null
   download_limit: number
   download_days: number
@@ -411,9 +425,9 @@ export const selectShopProductRows = (tx: ScopedSql, storeId: string, ids: reado
     select p.id, ${translated(tx, 'product', tx`p.id`, 'name', tx`p.name`, language)} as name,
       ${translated(tx, 'product', tx`p.id`, 'slug', tx`p.slug`, language)} as slug,
       ${translated(tx, 'product', tx`p.id`, 'description', tx`p.description`, language)} as description,
-      p.product_type, p.created_at, p.seo_title, p.seo_description, p.warranty_text, p.returns_text, p.size_chart_id,
+      p.product_type, p.created_at, p.seo_title, p.seo_description, p.warranty_text, p.returns_text, p.brand, p.updated_at, p.size_chart_id,
       p.download_limit, p.download_days, p.service_duration, p.service_location, p.gift_card_expiry_months,
-      coalesce((select json_agg(json_build_object('id', v.id, 'name', ${translated(tx, 'version', tx`v.id`, 'name', tx`v.name`, language)}, 'sku', v.sku,
+      coalesce((select json_agg(json_build_object('id', v.id, 'name', ${translated(tx, 'version', tx`v.id`, 'name', tx`v.name`, language)}, 'sku', v.sku, 'barcode', v.barcode,
           'weight_grams', v.weight_grams, 'track_stock', v.track_stock, 'continue_selling', v.continue_selling,
           'prices', coalesce((select json_agg(json_build_object('currency', vp.currency, 'amount', vp.amount::text, 'compare_at_amount', vp.compare_at_amount::text)) from version_price vp where vp.version_id = v.id), '[]'::json),
           'choices', coalesce((select json_agg(json_build_object('option_id', ov.option_id, 'value_id', ov.value_id)) from product_version_option_value ov where ov.version_id = v.id), '[]'::json)

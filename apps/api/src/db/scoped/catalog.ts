@@ -264,6 +264,7 @@ export interface ProductRow {
   hidden_by: string | null
   sent_back_reason: string | null
   warranty_text: string | null
+  brand: string | null
   returns_text: string | null
   seo_title: string | null
   seo_description: string | null
@@ -303,7 +304,7 @@ export const selectProduct = async (tx: ScopedSql, storeId: string, productId: s
   const [row] = await tx<ProductRow[]>`
     select p.id, exists (select 1 from product_question q where q.product_id = p.id) as has_questions,
       p.store_id, p.seller_id, s.name as seller_name, s.status as seller_status, p.name, p.slug, p.description,
-      p.product_type, p.category, p.visibility, p.approval_status, p.hidden_by, p.sent_back_reason, p.warranty_text, p.returns_text,
+      p.product_type, p.category, p.visibility, p.approval_status, p.hidden_by, p.sent_back_reason, p.warranty_text, p.returns_text, p.brand,
       p.seo_title, p.seo_description, p.revision, p.created_at, p.updated_at,
       coalesce((
         select json_agg(json_build_object('id', o.id, 'name', o.name, 'position', o.position, 'values', coalesce((
@@ -369,6 +370,8 @@ export interface ProductFields {
   returnsText: string | null
   seoTitle: string | null
   seoDescription: string | null
+  /** Undefined keeps the stored brand. */
+  brand?: string | null | undefined
 }
 
 // A web address unique in the store, suffixed on a clash (CATALOG fact 15); in a savepoint so the transaction lives.
@@ -389,8 +392,8 @@ export const insertProduct = async (tx: ScopedSql, row: { storeId: string; selle
   const f = row.fields
   const { value, slug } = await withFreeSlug(tx, f.slug, async (slug, sp) => {
     const [made] = await sp<{ id: string }[]>`
-      insert into product (store_id, seller_id, name, slug, description, product_type, category, visibility, warranty_text, returns_text, seo_title, seo_description, created_by)
-      values (${row.storeId}, ${row.sellerId}, ${f.name}, ${slug}, ${f.description}, ${f.productType}, ${f.category}, ${f.visibility}, ${f.warrantyText}, ${f.returnsText}, ${f.seoTitle}, ${f.seoDescription}, ${row.createdBy})
+      insert into product (store_id, seller_id, name, slug, description, product_type, category, visibility, warranty_text, returns_text, seo_title, seo_description, brand, created_by)
+      values (${row.storeId}, ${row.sellerId}, ${f.name}, ${slug}, ${f.description}, ${f.productType}, ${f.category}, ${f.visibility}, ${f.warrantyText}, ${f.returnsText}, ${f.seoTitle}, ${f.seoDescription}, ${f.brand ?? null}, ${row.createdBy})
       returning id
     `
     if (!made) throw new Error('catalogue: product insert returned nothing')
@@ -408,6 +411,7 @@ export const updateProduct = async (tx: ScopedSql, row: { storeId: string; id: s
         update product set name = ${f.name}, slug = ${slug}, description = ${f.description}, product_type = ${f.productType}, category = ${f.category},
           ${row.visibilityChange ? sp`visibility = ${f.visibility}, ${shownFromSupplierHide(sp, f.visibility)},` : sp``}
           warranty_text = ${f.warrantyText}, returns_text = ${f.returnsText}, seo_title = ${f.seoTitle}, seo_description = ${f.seoDescription},
+          ${f.brand === undefined ? sp`` : sp`brand = ${f.brand},`}
           updated_at = ${now}, revision = revision + 1
         where id = ${row.id} and store_id = ${row.storeId} and revision = ${row.revision} and deleted_at is null
       `

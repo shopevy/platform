@@ -16,9 +16,9 @@ const words: Record<ShippingRefusal, string> = {
   NO_AREA_LIST: 'Upload your postcode list, or choose “Everywhere”.',
   TOO_MANY: 'That list is longer than a store can have. Keep it to 50,000 codes.',
   COURIER_NOT_OFFERED: 'This courier isn’t set up on your platform yet. Ask your platform’s support to connect it.',
-  LOGIN_REFUSED: 'Shiprocket didn’t accept that login. Check the API user’s email and password.',
+  LOGIN_REFUSED: 'The courier didn’t accept that login. Check what you entered.',
   WEAK_TOKEN: 'The tracking token needs at least 16 characters, so no one can guess it.',
-  COURIER_UNAVAILABLE: 'Shiprocket didn’t answer. Try again in a moment.',
+  COURIER_UNAVAILABLE: 'The courier didn’t answer. Try again in a moment.',
   NOT_CONNECTED: 'Connect this courier first.',
   NOT_FOUND: 'That is no longer here.',
   OWN_DELIVERY_NOT_READY: 'Own delivery needs your plan to include it, an active rider, and a location with its map pin and delivery area.',
@@ -41,12 +41,12 @@ export const registerShipping = (builder: StoreBuilder) => {
 
   const Courier = builder.objectRef<CourierView>('ShippingCourier').implement({
     fields: (t) => ({
-      // shiprocket, usps, ups or fedex.
+      // shiprocket, shippingxpress, usps, ups or fedex.
       provider: t.exposeString('provider'),
       // pricing, standby, failed (its login was refused) or off.
       status: t.exposeString('status'),
       offered: t.exposeBoolean('offered'),
-      // The email of the store's own login (Shiprocket's API user); the password is never returned.
+      // The email of the store's own login (Shiprocket's API user); the password is never returned. Null for Shipping Xpress.
       accountEmail: t.exposeString('accountEmail', { nullable: true }),
       // Shiprocket's sales channel its booked orders land in; null for its default channel.
       accountChannelId: t.exposeString('accountChannelId', { nullable: true }),
@@ -145,13 +145,13 @@ export const registerShipping = (builder: StoreBuilder) => {
     }),
     // Answers the courier's role: pricing when no other courier prices orders, otherwise standby. Shiprocket takes the
     // merchant's own API user (checked with Shiprocket, then sealed, never returned); `webhookToken` is the one set on its webhook,
-    // `channelId` the sales channel its booked orders land in.
+    // `channelId` the sales channel its booked orders land in. Shipping Xpress takes its API token as `password`, alone.
     connectCourier: t.string({
       args: { provider: t.arg.string({ required: true }), email: t.arg.string(), password: t.arg.string(), webhookToken: t.arg.string(), channelId: t.arg.string() },
       extensions: { access: { ...access, audit: shippingAudit.courierConnected } },
       resolve: async (_, args, ctx) => {
         bounded(args.provider, args.email ?? '', args.password ?? '', args.webhookToken ?? '', args.channelId ?? '')
-        const login = args.email != null && args.password != null ? { email: args.email, password: args.password, webhookToken: args.webhookToken, channelId: args.channelId } : null
+        const login = args.password != null ? { email: args.email ?? '', password: args.password, webhookToken: args.webhookToken, channelId: args.channelId } : null
         return answered(await (await service(ctx)).connect(args.provider, login))
       },
     }),

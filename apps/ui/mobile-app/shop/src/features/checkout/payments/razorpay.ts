@@ -10,7 +10,7 @@ const codeOf = (error: unknown): number | null => (typeof error === 'object' && 
 
 /** Razorpay's checkout, opened from the API's order, key and amount (the app holds none); the SDK loads only here, so Expo Go still runs the rest. */
 export const presentRazorpay = async (start: PaymentStart, facts: SheetFacts): Promise<Shown> => {
-  const { providerRef, publicKey, amount } = start
+  const { providerRef, publicKey, amount, payWithinSeconds } = start
   if (!providerRef || !publicKey || !amount) return 'unavailable'
   const { default: RazorpayCheckout } = loadRazorpay()
   try {
@@ -20,6 +20,7 @@ export const presentRazorpay = async (start: PaymentStart, facts: SheetFacts): P
       amount: amount.amount,
       currency: amount.currency,
       name: facts.storeName || facts.build.appName,
+      ...(payWithinSeconds ? { timeout: payWithinSeconds } : {}),
       prefill: { ...(facts.email ? { email: facts.email } : {}), ...(facts.phone ? { contact: facts.phone } : {}) },
     })
     return 'done'

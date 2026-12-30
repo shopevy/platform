@@ -3,7 +3,7 @@ import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
 import { isCountry } from '#core/countries'
 import { failureCode, logEvent } from '#core/log'
 import type { SecretBox } from '#auth/secretBox'
-import { accountKindOf, CourierRejected, couriersFor, type CourierDirectory, type CourierProvider, type Parcel, type StoreCouriers } from '#core/couriers'
+import { accountKindOf, CourierRejected, couriersFor, ordersOnly, type CourierDirectory, type CourierProvider, type Parcel, type StoreCouriers } from '#core/couriers'
 import { isUuid } from '#core/ids'
 import { isCurrency, type Money } from '#core/money'
 import type { TenantContext } from '#core/tenancy'
@@ -75,7 +75,7 @@ export interface ShippingDeps {
   login?: { check: CourierDirectory['check']; secrets: SecretBox | null } | null
 }
 
-/** A merchant's Shiprocket API user, as typed in the form (#1489). */
+/** A merchant's Shiprocket API user, as typed in the form (#1489); Shipping Xpress's API token comes as the password alone. */
 export interface CourierLogin {
   email: string
   password: string
@@ -152,6 +152,9 @@ const testParcelGrams = 500
 // A courier kept on but with no account to go through (a login lost, or one the key no longer opens) needs fixing, not quoting.
 const statusOf = (row: CourierRow | undefined, held = true): CourierStatus => (!row || row.role === 'off' ? 'off' : row.last_test_result === 'rejected' || !held ? 'failed' : row.role)
 
+/** The couriers connected with the store's own login, checked and sealed here. */
+const ownLogin = (provider: CourierProvider) => provider === 'shiprocket' || provider === 'shippingxpress'
+
 export const createShippingService = ({ sql, context, actor, activity, facts, now, couriers, login: loginCheck = null }: ShippingDeps) => {
   const { storeId } = context
   const inScope = <T>(work: (tx: ScopedSql) => Promise<T>) => withScope(sql, context, work)
@@ -220,7 +223,7 @@ export const createShippingService = ({ sql, context, actor, activity, facts, no
         return {
           provider,
           status: statusOf(found, couriers?.accounts.has(accountKindOf(provider)) ?? false),
-          offered: (couriers?.connectable.has(accountKindOf(provider)) && (provider !== 'shiprocket' || loginCheck?.secrets != null)) ?? false,
+          offered: (couriers?.connectable.has(accountKindOf(provider)) && (!ownLogin(provider) || loginCheck?.secrets != null)) ?? false,
           accountEmail: accounts.find((a) => a.provider === provider)?.email ?? null,
           accountChannelId: accounts.find((a) => a.provider === provider)?.channel_id ?? null,
           pickupMode: found?.pickup_mode ?? 'scheduled',
@@ -297,8 +300,13 @@ export const createShippingService = ({ sql, context, actor, activity, facts, no
     position: Math.max(0, couriersFor(country).indexOf(provider)),
   })
 
-  /** What a connect's login may hold; the password is never trimmed, since it is typed as it is. */
-  const cleanLogin = (input: CourierLogin | null): { email: string; password: string; webhookToken: string | null; channelId: string | null } => {
+  /** What a connect's login may hold; the password is never trimmed, since it is typed as it is, but a pasted token is. */
+  const cleanLogin = (provider: CourierProvider, input: CourierLogin | null): { email: string | null; password: string; webhookToken: string | null; channelId: string | null } => {
+    if (provider === 'shippingxpress') {
+      const apiToken = input?.password.trim() ?? ''
+      if (!/^[\x21-\x7e]{16,200}$/.test(apiToken)) throw new Refused('INVALID_INPUT')
+      return { email: null, password: apiToken, webhookToken: null, channelId: null }
+    }
     const email = input?.email.trim() ?? ''
     const token = input?.webhookToken?.trim() ?? ''
     const channel = input?.channelId?.trim() ?? ''
@@ -322,7 +330,7 @@ export const createShippingService = ({ sql, context, actor, activity, facts, no
   }
 
   /**
-   * "Connect": Shiprocket takes the merchant's own API user, checked with Shiprocket before anything is kept; the
+   * "Connect": Shiprocket takes the merchant's own API user and Shipping Xpress its API token, checked before anything is kept; the
    * courier then prices orders when no other courier does, otherwise it is on standby. Connecting again replaces the login.
    */
   const connect = async (provider: string, input: CourierLogin | null = null): Promise<ShippingResult<CourierRow['role']>> => {
@@ -330,20 +338,20 @@ export const createShippingService = ({ sql, context, actor, activity, facts, no
     if (!first.ok) return first
     const kind = accountKindOf(first.value.provider)
     if (!couriers?.connectable.has(kind)) return { ok: false, reason: 'COURIER_NOT_OFFERED' }
-    const own = first.value.provider === 'shiprocket'
+    const own = ownLogin(first.value.provider)
     if (own && !loginCheck?.secrets) return { ok: false, reason: 'COURIER_NOT_OFFERED' }
     let login: ReturnType<typeof cleanLogin> | null = null
     if (own) {
       try {
-        login = cleanLogin(input)
+        login = cleanLogin(first.value.provider, input)
       } catch (error) {
         if (error instanceof Refused) return { ok: false, reason: error.reason }
         throw error
       }
       // A login connected again without a token keeps the one saved, so Fix never stops tracking.
-      if (login.webhookToken === null) login = { ...login, webhookToken: await keptToken() }
+      if (first.value.provider === 'shiprocket' && login.webhookToken === null) login = { ...login, webhookToken: await keptToken() }
       // Asked outside any transaction, so a slow courier never holds a connection; a refused login saves nothing.
-      const checked = await loginCheck?.check(first.value.provider, login).catch((error: unknown) => {
+      const checked = await loginCheck?.check(first.value.provider, { email: login.email ?? '', password: login.password }).catch((error: unknown) => {
         logEvent({ event: 'courier_login_check', api: 'store', storeId, code: failureCode(error) })
         return 'unavailable' as const
       })
@@ -361,7 +369,8 @@ export const createShippingService = ({ sql, context, actor, activity, facts, no
         await activity.record(tx, entry(shippingAudit.courierConnected, { type: 'courier', id: c.provider, label: c.provider }, c.row.role))
         return c.row.role
       }
-      const role = c.rows.some((r) => r.role === 'pricing') ? ('standby' as const) : ('pricing' as const)
+      // One that quotes nothing is never the pricing courier, so it stays on standby.
+      const role = ordersOnly(c.provider) || c.rows.some((r) => r.role === 'pricing') ? ('standby' as const) : ('pricing' as const)
       await saveCourier(tx, storeId, c.provider, { ...defaultsOf(c.provider, c.country, c.row), role }, now())
       if (login) await recordCourierTest(tx, storeId, c.provider, 'ok', now())
       await activity.record(tx, entry(shippingAudit.courierConnected, { type: 'courier', id: c.provider, label: c.provider }, role))
@@ -374,6 +383,7 @@ export const createShippingService = ({ sql, context, actor, activity, facts, no
     run(async (tx) => {
       const c = await courierOf(tx, provider)
       if (!c.row || c.row.role === 'off') throw new Refused('NOT_CONNECTED')
+      if (ordersOnly(c.provider)) throw new Refused('INVALID_INPUT')
       if (c.row.role === 'pricing') return true as const
       for (const other of c.rows.filter((r) => r.role === 'pricing')) {
         await saveCourier(tx, storeId, other.provider, { ...defaultsOf(other.provider, c.country, other), role: 'standby' }, now())
@@ -393,9 +403,9 @@ export const createShippingService = ({ sql, context, actor, activity, facts, no
       if (!c.row || c.row.role === 'off') throw new Refused('NOT_CONNECTED')
       await saveCourier(tx, storeId, c.provider, { ...defaultsOf(c.provider, c.country, c.row), role: 'off' }, now())
       await deleteCourierAccount(tx, storeId, c.provider)
-      const next = c.row.role === 'pricing' ? c.rows.find((r) => r.provider !== c.provider && r.role === 'standby') : undefined
+      const next = c.row.role === 'pricing' ? c.rows.find((r) => r.provider !== c.provider && r.role === 'standby' && !ordersOnly(r.provider)) : undefined
       if (next) await saveCourier(tx, storeId, next.provider, { ...defaultsOf(next.provider, c.country, next), role: 'pricing' }, now())
-      const last = !c.rows.some((r) => r.provider !== c.provider && r.role !== 'off')
+      const last = !ordersOnly(c.provider) && !c.rows.some((r) => r.provider !== c.provider && r.role !== 'off' && !ordersOnly(r.provider))
       const switchedOff = last && (await courierRateOff(tx, storeId, now()))
       const reason = next ? `${next.provider} prices orders` : switchedOff ? 'courier rate off' : null
       await activity.record(tx, entry(shippingAudit.courierDisconnected, { type: 'courier', id: c.provider, label: c.provider }, reason))
@@ -419,6 +429,7 @@ export const createShippingService = ({ sql, context, actor, activity, facts, no
   const ask = async (provider: CourierProvider, parcel: Parcel) => {
     if (!couriers?.accounts.has(accountKindOf(provider))) return { outcome: 'rejected' as Outcome, rate: null }
     try {
+      if (ordersOnly(provider)) return { outcome: (await couriers.gateway.ping(provider)) as Outcome, rate: null }
       const rate = await couriers.gateway.quote(provider, parcel)
       return { outcome: (rate ? 'ok' : 'unserved') as Outcome, rate }
     } catch (error) {
@@ -427,7 +438,7 @@ export const createShippingService = ({ sql, context, actor, activity, facts, no
   }
 
   /**
-   * "Test all": each connected courier quotes a test parcel to the store's own postcode, asked outside any transaction;
+   * "Test all": each connected courier quotes a test parcel to the store's own postcode (Shipping Xpress checks its token), asked outside any transaction;
    * the answers are kept on the couriers still connected.
    */
   const test = async (): Promise<ShippingResult<{ provider: CourierProvider; result: Outcome; ms: number }[]>> => {
@@ -536,7 +547,7 @@ export const createShippingService = ({ sql, context, actor, activity, facts, no
     let courier: Parameters<typeof deliveryOptions>[0]['courier'] = null
     if (!delivering && deliverable && settings.courier_enabled && loaded.store.country && loaded.store.postal && postal) {
       const parcel: Parcel = { from: { country: loaded.store.country, postal: loaded.store.postal }, to: { country, region: request.shipTo.region?.trim() || null, postal }, weightGrams, value: request.subtotal }
-      const order = [...loaded.rows.filter((r) => r.role === 'pricing'), ...loaded.rows.filter((r) => r.role === 'standby')]
+      const order = [...loaded.rows.filter((r) => r.role === 'pricing'), ...loaded.rows.filter((r) => r.role === 'standby' && !ordersOnly(r.provider))]
       // Asked at once and taken in the fallback order, so a courier that times out never delays the next one's rate.
       const answers = await Promise.all(order.map((row) => ask(row.provider, parcel)))
       for (const [i, row] of order.entries()) {

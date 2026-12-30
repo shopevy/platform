@@ -1759,6 +1759,8 @@
       "skuHint": "Your own code to tell products apart.",
       "slug": "Web address",
       "slugHint": "/products/{slug}",
+      "brand": "Brand",
+      "brandHint": "Who makes it. AI agents and shopping feeds use it to match the same product across shops.",
       "slugWarn": "This product is live — anyone with the old link will see “not found”.",
       "units": {
         "metric": {
@@ -3435,6 +3437,7 @@
       "markets": "Markets",
       "catalogue": "Catalogue",
       "customers": "Customer accounts",
+      "agents": "AI agents",
       "developers": "Developers",
       "apps": "Apps",
       "support": "Support access",
@@ -4342,6 +4345,55 @@
         "other": "That didn’t save. Check your connection and try again."
       }
     },
+    "agents": {
+      "title": "AI agents",
+      "sub": "Let assistants such as Claude and ChatGPT search your products, build a cart and prepare checkout for their users. The customer always pays on your payment provider’s own page.",
+      "access": {
+        "title": "Let AI agents shop here",
+        "body": "Agents can read your catalogue, quote delivery and create a cart and a payment link. Turning this off refuses them and disconnects every customer’s assistant; those customers must connect again if you turn it back on."
+      },
+      "connect": {
+        "label": "Your store’s MCP address",
+        "help": "To connect your store to Claude, add this address as a custom connector in Claude’s settings. Other assistants that support MCP take the same address.",
+        "copy": "Copy address",
+        "copied": "Copied.",
+        "copyFailed": "Couldn’t copy. Select the address and copy it yourself."
+      },
+      "cross": {
+        "title": "List my products in cross-store comparison",
+        "body": "Agents comparing prices across stores on this platform can find your products, by barcode or brand, with a link to buy here. Off until you turn it on.",
+        "off": "Your platform doesn’t list its stores in cross-store comparison."
+      },
+      "returns": {
+        "title": "Return policy",
+        "body": "What agents and product feeds tell shoppers about returns. Each product’s own returns text still shows on its page.",
+        "accepted": "Do you take returns?",
+        "unset": "Not stated",
+        "yes": "Yes",
+        "no": "No, all sales final",
+        "days": "Days to return",
+        "daysHelp": "From delivery. Leave empty if you don’t set a limit.",
+        "daysInvalid": "Enter a number of days from 0 to 365.",
+        "paidBy": "Return shipping is paid by",
+        "payers": {
+          "customer": "The customer",
+          "store": "The store"
+        },
+        "refund": "Refunds go back as",
+        "methods": {
+          "original_payment": "The original payment",
+          "store_credit": "Store credit",
+          "exchange": "An exchange"
+        }
+      },
+      "save": "Save",
+      "saved": "AI agent settings saved.",
+      "refused": {
+        "INVALID_INPUT": "Something here isn’t valid. Check the return policy.",
+        "CROSS_STORE_OFF": "Your platform doesn’t list its stores in cross-store comparison.",
+        "other": "That didn’t save. Check your connection and try again."
+      }
+    },
     "customers": {
       "title": "Customer accounts",
       "sub": "How shoppers create an account and sign in on your storefront.",
@@ -4438,6 +4490,7 @@
       "testing": "Testing…",
       "couriers": {
         "shiprocket": "Shiprocket",
+        "shippingxpress": "Shipping Xpress",
         "usps": "USPS",
         "ups": "UPS",
         "fedex": "FedEx"
@@ -4451,6 +4504,9 @@
       "descPricing": "Quotes every order at checkout · pickups {pickup} · labels {label}",
       "descStandby": "Connected, not quoting.",
       "descFailed": "Its login was rejected at the last test. Orders fall back to the next partner.",
+      "statusOrdersOnly": "Connected",
+      "descOrdersOnly": "Send orders to it from the order page. You pick the courier and print the label in Shipping Xpress.",
+      "descFailedOrdersOnly": "Its API token was rejected or is missing, so orders can’t be sent. Connect it again with a new token.",
       "descNotOffered": "This courier isn’t set up on your platform yet. Ask your platform’s support to connect it.",
       "lastTested": "Last tested {time}",
       "pickupModes": {
@@ -4485,6 +4541,19 @@
         "confirm": "Connect",
         "connecting": "Connecting…"
       },
+      "tokenLogin": {
+        "body": "Use your Shipping Xpress API token. Shipping Xpress checks it before it is kept, and it is never shown again.",
+        "link": "Find your API token in Shipping Xpress",
+        "url": "https://shippingxpress.in/ship/api/developer",
+        "token": "API token",
+        "missing": "Enter your API token.",
+        "invalid": "That doesn’t look like an API token. Copy it again from Shipping Xpress.",
+        "refused": {
+          "INVALID_INPUT": "That doesn’t look like an API token. Copy it again from Shipping Xpress.",
+          "LOGIN_REFUSED": "Shipping Xpress didn’t accept that token. Copy it again and retry.",
+          "COURIER_UNAVAILABLE": "Shipping Xpress didn’t answer. Try again in a moment."
+        }
+      },
       "usePricing": "Use for pricing",
       "usePricingName": "Use {name} for pricing",
       "manage": "Manage",
@@ -4493,8 +4562,10 @@
       "disconnectName": "Disconnect {name}",
       "connectedPricing": "{name} connected — it prices orders at checkout",
       "connectedStandby": "{name} connected, on standby",
+      "connectedOrdersOnly": "{name} connected: send orders to it from the order page",
       "nowPricing": "{name} prices orders now — the one before is on standby",
       "manageBody": "How {name} picks up and labels your parcels.",
+      "manageOrdersOnly": "Pickups and labels are set in Shipping Xpress.",
       "pickupsLabel": "Pickups",
       "pickupChoices": {
         "scheduled": "Every working day",
@@ -4508,9 +4579,11 @@
       },
       "save": "Save",
       "optionsSaved": "{name}: pickups, labels and tracking saved",
+      "trackingSaved": "{name}: tracking emails saved",
       "disconnectTakesOver": "{next} takes over pricing orders.",
       "disconnectLast": "No courier is left to quote, so checkout stops offering the courier’s rate.",
       "disconnectStandby": "It stops being the fallback for pricing.",
+      "disconnectOrdersOnly": "You can’t send orders to it, and tracking stops updating on the ones already sent.",
       "disconnected": "{name} disconnected",
       "disconnectedNext": "{name} disconnected — {next} prices orders now",
       "testAllOk": "All {count} answered",
@@ -4521,6 +4594,11 @@
         "rejected": "{name} — login rejected. Ask your platform’s support to check its account.",
         "unavailable": "{name} — didn’t answer. Try again in a minute.",
         "unserved": "{name} — doesn’t deliver to your address."
+      },
+      "testOrdersOnly": {
+        "ok": "{name}: accepted your API token in {seconds} s",
+        "rejected": "{name}: API token rejected. Connect it again with a new token.",
+        "unavailable": "{name}: didn’t answer. Try again in a minute."
       },
       "areaTitle": "Where you deliver",
       "everywhere": "Everywhere my couriers reach",
@@ -5258,10 +5336,16 @@
         },
         "how": "How it ships",
         "bookWith": "Book {courier}",
+        "sendTo": "Send to {courier}",
+        "noteSend": "The order goes to your {courier} account, where you pick the courier and print the label. We add the tracking number and email the shopper once it has one.",
         "own": "I have tracking",
         "noteBookScheduled": "{courier} collects it on its next pickup. We fill in the tracking number and give you the label to print.",
         "noteBookOnRequest": "{courier} collects it when you request a pickup. We fill in the tracking number and give you the label to print.",
         "confirmBook": "Book and ship",
+        "doneSent": {
+          "one": "{count} item sent to {courier}. Pick its courier there.",
+          "other": "{count} items sent to {courier}. Pick their courier there."
+        },
         "doneBooked": {
           "one": "{count} item shipped — {courier} label booked",
           "other": "{count} items shipped — {courier} label booked"
@@ -5277,6 +5361,7 @@
         "trackingOnly": "Tracking {number}",
         "track": "Track",
         "noTracking": "No tracking yet",
+        "awaitingTracking": "Waiting for a tracking number: pick a courier in Shipping Xpress",
         "add": "Add tracking",
         "save": "Save tracking",
         "cancel": "Cancel",
@@ -5449,6 +5534,7 @@
     "history": {
       "withDetail": "{action} · {detail}",
       "by": "{what} · {name}",
+      "byAgent": "{what} · AI agent “{name}”",
       "withTransaction": "{line} · {id}",
       "actions": {
         "order.placed": "Order placed",
@@ -5460,6 +5546,7 @@
         "order.oversold": "Sold more than was in stock",
         "payment.amount_mismatch": "Paid a different amount than the order",
         "order.cancelled": "Cancelled",
+        "order.return_requested": "Return asked for by the shopper",
         "order.note_added": "Note",
         "order.shipped": "Items shipped",
         "order.sent_to_store": "Items sent to the store",
@@ -7760,7 +7847,8 @@
       "support_session": "{partner} support",
       "job": "Automatic",
       "provider": "Outside service",
-      "staff": "Platform staff"
+      "staff": "Platform staff",
+      "agent": "AI agent"
     },
     "system": "The system",
     "someone": "someone",
@@ -7814,6 +7902,7 @@
       "catalog.imported": "imported products",
       "catalog.exported": "exported products",
       "order.placed": "placed order {target}",
+      "order.return_requested": "asked to return items from order {target}",
       "order.paid": "paid for order {target}",
       "order.marked_paid": "marked order {target} paid",
       "order.cancelled": "cancelled order {target}",
@@ -7827,11 +7916,14 @@
       "customer.updated": "changed customer {target}",
       "customer.signed_in": "signed in",
       "customer.signed_out": "signed out",
+      "customer.agent_connected": "connected to a customer’s orders",
+      "customer.agent_disconnected": "disconnected from a customer’s orders",
       "customer.orders_linked": "linked their guest orders to their account",
       "customer.exported": "exported customers",
       "store.info_saved": "saved the store’s details",
       "store.currencies_saved": "saved the currencies",
       "store.languages_saved": "saved the languages",
+      "store.agents_saved": "saved the AI agents settings",
       "store.customer_accounts_saved": "changed how shoppers sign in",
       "store.plan_changed": "changed the plan",
       "store.data_exported": "exported the store’s data",
@@ -8588,10 +8680,10 @@
       "remove": "Remove",
       "removeNamed": "Remove {host}",
       "connectLabel": "Connect a domain you own",
-      "placeholder": "www.yourshop.com",
+      "placeholder": "www{suffix}.yourshop.com",
       "connect": "Connect",
       "connecting": "Connecting…",
-      "hostMissing": "Type your domain, like www.yourshop.com.",
+      "hostMissing": "Type your domain, like {example}.",
       "sslNote": "We set up the secure padlock (SSL) for you, free.",
       "planNote": "Your own domain is on a paid plan.",
       "plans": "See plans",

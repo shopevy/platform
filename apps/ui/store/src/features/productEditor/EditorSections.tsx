@@ -119,6 +119,9 @@ export const EditorSections = ({ draft, update, disabled, problems, taxClasses, 
           <Field label={words.sections.slug} hint={fill(words.sections.slugHint, { slug: draft.slug || '…' })}>
             {(id) => <input id={id} maxLength={120} value={draft.slug} readOnly={disabled} onChange={(e) => update((x) => ({ ...x, slug: e.target.value }))} />}
           </Field>
+          <Field label={words.sections.brand} hint={words.sections.brandHint}>
+            {(id) => <input id={id} maxLength={120} value={draft.brand} readOnly={disabled} onChange={(e) => update((x) => ({ ...x, brand: e.target.value }))} />}
+          </Field>
         </div>
         {isLive && <p className="df-editor-hint">{words.sections.slugWarn}</p>}
         <div className="df-editor-switches">

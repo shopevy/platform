@@ -272,6 +272,20 @@ describe('placing an own-delivery order', () => {
     expect(await db.sql`select delivery_warehouse_id, shipping_amount::text as shipping from "order" where id = ${next.orderId}`).toEqual([{ delivery_warehouse_id: warehouses.north, shipping: '6000' }])
   })
 
+  it('calls the rider off when the shopper cancels the order themselves', async () => {
+    const cart = await ready([[versions.shawl, 1]])
+    const order = ((await place(cart)).data?.['placeOrder'] as { orderId: string }).orderId
+    const [d] = await db.sql<{ id: string }[]>`select id from delivery where order_id = ${order}`
+    const [rider] = await db.sql<{ id: string }[]>`select id from rider where store_id = ${store} limit 1`
+    await db.sql`update delivery set state = 'assigned', rider_id = ${rider?.id ?? ''}, assigned_at = ${now} where id = ${d?.id ?? ''}`
+    expect((await shop(`mutation { cancelMyOrder(orderId: "${order}") }`, cart)).data?.['cancelMyOrder']).toBe(true)
+    expect(await db.sql`select state from delivery where id = ${d?.id ?? ''}`).toEqual([{ state: 'cancelled' }])
+    const pushes = await db.sql<{ payload: { subject: { id: string }; message: string } }[]>`select payload from outbox where kind = 'push' and idempotency_key like ${`%:cancelled:${d?.id ?? ''}`}`
+    expect(pushes.map((row) => [row.payload.subject.id, row.payload.message])).toEqual([[rider?.id, 'rider.cancelled']])
+    // The log says who called it off: this guest, not the store.
+    expect(await db.sql`select actor_kind, api from activity_log where action = 'delivery.cancelled' and target_id = ${d?.id ?? ''}`).toEqual([{ actor_kind: 'anonymous', api: 'shop' }])
+  })
+
   it('refuses SHIPPING_UNAVAILABLE once the pin has moved outside every area', async () => {
     const cart = await ready([[versions.shawl, 1]])
     await db.sql`update "order" set shipping_address = shipping_address || ${db.sql.json({ latitude: pins.delhi[0], longitude: pins.delhi[1] })} where access_token_hash = ${await hashSessionId(cart)}`

@@ -2,6 +2,8 @@ import { GraphQLError } from 'graphql'
 import type { Money } from '#core/money'
 import type { Page } from '#core/paging'
 import type { ProductRequest, ShopChoice, ShopExtraPrice, ShopFacetRow, ShopKindView, ShopProductExtrasRow, ShopProductPage, ShopProductView, ShopQuestion, ShopSort, ShopVersionView } from '#engine/modules/storefront/index'
+import { selectReturnPolicy, type ReturnPolicy as StoreReturnPolicy } from '#db/scoped/agentSettings'
+import { withSystemScope } from '#db/scoped/index'
 import { shopOf, type ShopContext } from './access'
 import type { ShopBuilder } from './builder'
 import { assetUrl, catalogOf, imageOf, plannedCatalogOf } from './catalog'
@@ -39,6 +41,8 @@ export const registerProducts = ({ builder, pageInfo, image, money: MoneyType }:
       id: t.exposeID('id'),
       name: t.exposeString('name', { nullable: true }),
       sku: t.exposeString('sku', { nullable: true }),
+      // EAN, UPC or ISBN, check digit verified when the merchant saved it.
+      gtin: t.exposeString('gtin', { nullable: true }),
       choices: t.field({ type: [Choice], resolve: (v) => v.choices }),
       // Null: not for sale in this currency yet (CATALOG O2).
       price: t.field({ type: MoneyType, nullable: true, resolve: (v) => v.price }),
@@ -222,6 +226,27 @@ export const registerProducts = ({ builder, pageInfo, image, money: MoneyType }:
     }),
   })
 
+  const ReturnPolicy = builder.objectRef<StoreReturnPolicy>('ShopReturnPolicy').implement({
+    fields: (t) => ({
+      accepted: t.exposeBoolean('accepted', { nullable: true }),
+      // Days from delivery; null for no stated limit.
+      windowDays: t.exposeInt('windowDays', { nullable: true }),
+      // customer or store
+      shippingPaidBy: t.exposeString('shippingPaidBy', { nullable: true }),
+      // original_payment, store_credit or exchange
+      refundMethod: t.exposeString('refundMethod', { nullable: true }),
+    }),
+  })
+  // Read once a request: every product in it shares the store's.
+  const policies = new WeakMap<ShopContext, Promise<StoreReturnPolicy | null>>()
+  const returnPolicyOf = (ctx: ShopContext) => {
+    const known = policies.get(ctx)
+    if (known) return known
+    const { sql, shopper } = shopOf(ctx)
+    const read = withSystemScope(sql, (tx) => selectReturnPolicy(tx, shopper.context.storeId))
+    policies.set(ctx, read)
+    return read
+  }
   const Product = builder.objectRef<ShopProductPage>('ShopProduct').implement({
     fields: (t) => ({
       id: t.string({ resolve: (p) => p.product.id }),
@@ -259,6 +284,10 @@ export const registerProducts = ({ builder, pageInfo, image, money: MoneyType }:
       sizeChart: t.field({ type: SizeChart, nullable: true, resolve: (p) => p.extras.size_chart }),
       warranty: t.string({ nullable: true, resolve: (p) => p.product.warranty }),
       returns: t.string({ nullable: true, resolve: (p) => p.product.returns }),
+      brand: t.string({ nullable: true, resolve: (p) => p.product.brand }),
+      // The store's return policy as data (docs/api/AGENTS.md §5); null where the merchant hasn't stated one.
+      returnPolicy: t.field({ type: ReturnPolicy, nullable: true, resolve: (_, __, ctx) => returnPolicyOf(ctx) }),
+      updatedAt: t.string({ resolve: (p) => p.product.updatedAt.toISOString() }),
       storyTemplate: t.string({ nullable: true, resolve: (p) => p.extras.story?.template ?? null }),
       story: t.field({ type: [ModuleType], resolve: (p) => ((p.extras.story?.modules ?? []) as StoryModule[]).map((module) => ({ module, page: p })) }),
     }),
@@ -273,12 +302,14 @@ export const registerProducts = ({ builder, pageInfo, image, money: MoneyType }:
   }
 
   builder.queryFields((t) => ({
+    // The store's return policy as data (docs/api/AGENTS.md §5); null where the merchant hasn't stated one.
+    returnPolicy: t.field({ type: ReturnPolicy, nullable: true, extensions: { access }, resolve: (_, __, ctx) => returnPolicyOf(ctx) }),
     products: t.field({
       type: ProductPage,
-      args: { first: t.arg.int(), after: t.arg.string(), before: t.arg.string(), collection: t.arg.string(), filters: t.arg.idList(), search: t.arg.string(), sort: t.arg({ type: SortType }), minPrice: t.arg.string(), maxPrice: t.arg.string() },
+      args: { first: t.arg.int(), after: t.arg.string(), before: t.arg.string(), collection: t.arg.string(), filters: t.arg.idList(), search: t.arg.string(), sort: t.arg({ type: SortType }), minPrice: t.arg.string(), maxPrice: t.arg.string(), inStock: t.arg.boolean() },
       extensions: { access },
       resolve: (_, args, ctx) =>
-        listed(ctx, { first: args.first, after: args.after, before: args.before, collection: args.collection, filters: args.filters?.map(String), search: args.search, sort: args.sort ? sorts[args.sort] : null, minPrice: args.minPrice, maxPrice: args.maxPrice }),
+        listed(ctx, { first: args.first, after: args.after, before: args.before, collection: args.collection, filters: args.filters?.map(String), search: args.search, sort: args.sort ? sorts[args.sort] : null, minPrice: args.minPrice, maxPrice: args.maxPrice, inStock: args.inStock }),
     }),
     // The storefront's search box: products matching the words, in the shopper's language or the main one.
     search: t.field({
@@ -291,7 +322,17 @@ export const registerProducts = ({ builder, pageInfo, image, money: MoneyType }:
         return listed(ctx, { first: args.first, after: args.after, before: args.before, search: args.query })
       },
     }),
-    product: t.field({ type: Product, nullable: true, args: { slug: t.arg.string({ required: true }) }, extensions: { access }, resolve: async (_, args, ctx) => (await plannedCatalogOf(ctx)).product(args.slug) }),
+    // By its web address, or by the id an agent kept (docs/api/AGENTS.md §3); exactly one of the two.
+    product: t.field({
+      type: Product,
+      nullable: true,
+      args: { slug: t.arg.string(), id: t.arg.id() },
+      extensions: { access },
+      resolve: async (_, args, ctx) => {
+        if ((args.slug == null) === (args.id == null)) throw refused('INVALID_INPUT')
+        return (await plannedCatalogOf(ctx)).product(args.slug ?? { id: String(args.id) })
+      },
+    }),
   }))
 
   return { Summary }

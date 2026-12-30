@@ -69,5 +69,16 @@ export type CourierFailure = 'COURIER_REJECTED' | 'COURIER_UNAVAILABLE'
 export const courierFailureOf = (error: unknown): CourierFailure | null =>
   error instanceof CourierRejected ? 'COURIER_REJECTED' : error instanceof CourierUnavailable || (error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError')) ? 'COURIER_UNAVAILABLE' : null
 
+/**
+ * The order id a courier only sent orders knows a parcel by: the order's number, readable on its dashboard, and what is in
+ * the parcel, so a send tried again after a lost answer is the same order there and never a second one.
+ */
+export const sendReference = async (storeId: string, order: { id: string; number: string }, all: readonly { id: string; fulfilled_quantity: number }[], picked: readonly { lineId: string; quantity: number }[]): Promise<string> => {
+  const gone = all.map((l) => `${l.id}:${l.fulfilled_quantity}`).sort()
+  const taken = picked.map((p) => `${p.lineId}:${p.quantity}`).sort()
+  const digest = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([storeId, order.id, gone, taken]))))
+  return `${order.number.replace(/[^A-Za-z0-9-]/g, '').slice(0, 30)}-${digest.slice(0, 10)}`
+}
+
 const hex = (buffer: ArrayBuffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('')
 export const checksumOf = async (bytes: Uint8Array<ArrayBuffer>) => hex(await crypto.subtle.digest('SHA-256', bytes))

@@ -19,6 +19,9 @@ const courierSchema = z.object({
 })
 export type Courier = z.infer<typeof courierSchema>
 
+/** Sent orders only: no checkout rate, label or pickup from here (THIRD-PARTY-ACCESS §3.2). */
+export const takesOrdersOnly = (provider: string): boolean => provider === 'shippingxpress'
+
 export const dispatchTimes = ['placed', 'ready'] as const
 
 const settingsSchema = z.object({
@@ -73,9 +76,9 @@ export const saveShipping = async (revision: number, input: ShippingInput): Prom
 export const replaceDeliveryArea = async (fileName: string, codes: readonly string[]): Promise<number> =>
   (await query('mutation A($f: String!, $c: [String!]!) { replaceDeliveryArea(fileName: $f, codes: $c) }', z.object({ replaceDeliveryArea: z.number().int() }), { f: fileName, c: codes })).replaceDeliveryArea
 
-/** Shiprocket's API user as typed in the form; the password is sent once and never read back (#1489). */
+/** Shiprocket's API user as typed in the form; the password is sent once and never read back (#1489). Shipping Xpress has only its API token, as the password. */
 export interface CourierLogin {
-  email: string
+  email: string | null
   password: string
   webhookToken: string | null
   /** Shiprocket's sales channel its booked orders land in; null for its default channel. */

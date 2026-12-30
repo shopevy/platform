@@ -16,12 +16,12 @@ const rateSchema = z.object({ carrier: z.string(), service: z.string(), rate: z.
 const shipmentSchema = z.object({ rates: z.array(rateSchema) }).loose()
 
 // EasyPost's carrier names: USPS; UPS or UPSDAP; FedEx or FedExDefault.
-const carrierOf: Record<Exclude<CourierProvider, 'shiprocket'>, string> = { usps: 'USPS', ups: 'UPS', fedex: 'FEDEX' }
+const carrierOf: Record<Exclude<CourierProvider, 'shiprocket' | 'shippingxpress'>, string> = { usps: 'USPS', ups: 'UPS', fedex: 'FEDEX' }
 
 const ounces = (grams: number) => Math.max(0.1, Math.round((grams / 28.349523125) * 10) / 10)
 
 export const easyPostQuote = async ({ apiKey, fetchImpl = fetch }: EasyPostCredentials & { fetchImpl?: typeof fetch }, provider: CourierProvider, parcel: Parcel, signal?: AbortSignal): Promise<CourierRate | null> => {
-  if (provider === 'shiprocket') return null
+  if (provider === 'shiprocket' || provider === 'shippingxpress') return null
   const timeout = AbortSignal.timeout(courierTimeoutMs)
   let response: Response
   try {
@@ -106,7 +106,7 @@ const httpsOrNull = (raw: string | null | undefined) => {
 }
 
 export const easyPostBook = async ({ apiKey, fetchImpl = fetch }: EasyPostCredentials & { fetchImpl?: typeof fetch }, provider: CourierProvider, request: LabelRequest, signal?: AbortSignal): Promise<BookedLabel | null> => {
-  if (provider === 'shiprocket') return null
+  if (provider === 'shiprocket' || provider === 'shippingxpress') return null
   const created = await send(apiKey, fetchImpl, '/shipments', {
     shipment: {
       reference: request.reference,

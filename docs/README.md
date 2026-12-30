@@ -155,6 +155,7 @@ run it, then the guide for the part you'll touch.
 | Partners, plans, billing, provisioning, domains, publishing, fleet | [api/SAAS.md](api/SAAS.md), and `designs/DF Store Pricing.dc.html` for what each plan includes |
 | Activity log, who did what, technical logs | [api/LOGGING.md](api/LOGGING.md) |
 | Own delivery, riders, dispatch, delivery tracking | [api/DELIVERY.md](api/DELIVERY.md) |
+| AI agents: MCP servers, OAuth for agents, payment links, feeds, UCP, cross-store comparison | [api/AGENTS.md](api/AGENTS.md) |
 | The shop or delivery app | [mobile-app/README.md](mobile-app/README.md), then [mobile-app/shop/](mobile-app/shop/FIRST-RELEASE.md) or [mobile-app/delivery/](mobile-app/delivery/FIRST-RELEASE.md) |
 | Any SPA code | [ui/README.md](ui/README.md), then the app's guide, then the screen in its prototype ([../designs/design.md](../designs/design.md)) |
 | Merchant portal screens | [ui/store/](ui/store/README.md), [FIRST-RELEASE](ui/store/FIRST-RELEASE.md) (build this first), [DESIGN-BRIEF](ui/store/DESIGN-BRIEF.md), [CATALOG-DESIGN](ui/store/CATALOG-DESIGN.md), [OFFERS-DESIGN](ui/store/OFFERS-DESIGN.md), and `designs/DF Store Prototype.dc.html` |

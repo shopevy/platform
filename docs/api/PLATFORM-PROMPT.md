@@ -5,7 +5,7 @@ model, build order and product design. It replaces the first platform's plan, wh
 built on a third-party commerce framework (removed from the workspace 2026-09-28; what still
 held is ported into this repo).
 
-Last updated: 2026-12-16 (#2041: a live storefront's pictures load at stored sizes). Before: 2026-12-04 (#1903: other answers for a version in the cart are a line of their own, §5.4). Before: 2026-11-20 (#1521: a switched-on flat rate is the cart's delivery price before an address, §5.4; decided 2026-11-16, built today). Before: 2026-11-16 (#1504: WhatsApp reminders go through Meta's Cloud API). Before: 2026-11-11 (#1347: a cart or order line names its version by its choices when it has no name, §5.4). Before: 2026-11-09 (#1369: uploads built, `UPLOAD_IN_USE`, §5.4). Before: 2026-11-09 (#1368: product customisation built, the webhooks' payload unchanged, §5.4). Before: 2026-11-09 (#1367: product customisation, how the engine prices and checks a line's answers, §5.4). Before: 2026-11-02 (#1008: 2-factor optional for everyone, the people pool). Before: 2026-11-01 (#1086: Postgres is on PlanetScale). Before: 2026-10-22 (the rider as a fifth caller, proposed: DELIVERY.md). Before: 2026-10-18 (#790: the one secret a store repo reads is the org's `GHCR_PULL_TOKEN`, for the build image's pull). Before: 2026-10-09 (§5.6: storefronts in R2 behind one edge Worker, built on GitHub Actions).
+Last updated: 2026-12-30 (#2179: Shipping Xpress in India). Before: 2026-12-16 (#2041: a live storefront's pictures load at stored sizes). Before: 2026-12-04 (#1903: other answers for a version in the cart are a line of their own, §5.4). Before: 2026-11-20 (#1521: a switched-on flat rate is the cart's delivery price before an address, §5.4; decided 2026-11-16, built today). Before: 2026-11-16 (#1504: WhatsApp reminders go through Meta's Cloud API). Before: 2026-11-11 (#1347: a cart or order line names its version by its choices when it has no name, §5.4). Before: 2026-11-09 (#1369: uploads built, `UPLOAD_IN_USE`, §5.4). Before: 2026-11-09 (#1368: product customisation built, the webhooks' payload unchanged, §5.4). Before: 2026-11-09 (#1367: product customisation, how the engine prices and checks a line's answers, §5.4). Before: 2026-11-02 (#1008: 2-factor optional for everyone, the people pool). Before: 2026-11-01 (#1086: Postgres is on PlanetScale). Before: 2026-10-22 (the rider as a fifth caller, proposed: DELIVERY.md). Before: 2026-10-18 (#790: the one secret a store repo reads is the org's `GHCR_PULL_TOKEN`, for the build image's pull). Before: 2026-10-09 (§5.6: storefronts in R2 behind one edge Worker, built on GitHub Actions).
 
 **The change, in one line:** Shopevy no longer runs on a third-party commerce framework.
 **We build our own headless commerce engine, architected like established headless engines**
@@ -407,9 +407,13 @@ Design each module's responsibilities, tables, public API, events and invariants
   collections, order and shipping, combination rules, deterministic application order,
   per-currency amounts, bulk codes, usage counting that survives concurrency.
 - **Cart and checkout**: pricing is computed server-side, always. Carts expire; prices and
-  offers are re-evaluated on change; **stock is reserved when the order is paid** ("reserved" is
-  sold and not yet shipped, Inventory above) and checkout re-checks availability at payment
-  (decided 2026-10-04 on #184). **Orders paid later** (cash on delivery, bank transfer; decided
+  offers are re-evaluated on change; **stock is reserved when the order is placed**, whatever
+  pays it ("reserved" is sold and not yet shipped, Inventory above). A card order unpaid
+  **30 minutes** after placing is cancelled and its stock, codes and gift card go back (decided
+  2026-12-29 on #2163, replacing "reserved at payment", 2026-10-04 on #184, and "a card order
+  unpaid for a day", #309). Placing is refused as `CART_CHANGED` if a catalogue change made
+  since the cart was priced alters what it costs or holds, checked under the cart's lock; an edit
+  to anything else lets it through (decided 2026-12-29). **Orders paid later** (cash on delivery, bank transfer; decided
   2026-10-05 on #284): the order is accepted when placed, so it reserves then, after the same
   re-check; cancelling it releases the stock, and so does a bank transfer left unpaid for **3
   days**, a system cancellation logged with the system as actor (LOGGING §3); "Mark as paid"
@@ -793,14 +797,14 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
   and checkout; orders with supplier parts, returns and refunds; customers with groups and
   consent; abandoned carts; import and export (CSV and Shopify); reports with a custom
   builder; the AI storefront and the merchant's own; API keys, webhooks and apps.
-- **Stock reservation**: at payment; cash on delivery and bank transfer at placement (a transfer
+- **Stock reservation**: at placement for every order, a card order released after 30 minutes unpaid (#2163); cash on delivery and bank transfer at placement too (a transfer
   unpaid after 3 days is cancelled; decided 2026-10-05)
   (§5.4 Cart and checkout).
-- **Regions**: **India and the US**.
+- **Regions**: **India, the US and the UAE** (the UAE since 2026-12-29, #2165: Stripe and bank transfer).
 - **Payment providers**: Stripe, PayPal (US); Razorpay, Cashfree, PhonePe, cash on delivery
-  (India); bank transfer (both). **US sales tax**: Stripe Tax, on the merchant's own Stripe account
+  (India); Stripe (UAE, #2165); bank transfer (all three). **US sales tax**: Stripe Tax, on the merchant's own Stripe account
   through Connect (decided 2026-10-05 on #284).
-- **Couriers**: Shiprocket (India); USPS, UPS and FedEx through one aggregator, **EasyPost**
+- **Couriers**: none in the UAE yet (#2165: a flat rate, collection and the store's own tracking numbers); Shiprocket and Shipping Xpress (India); USPS, UPS and FedEx through one aggregator, **EasyPost**
   (decided 2026-10-05 on #337).
 - **Email**: Amazon SES for shopper and portal email, abandoned-cart reminders included.
 - **WhatsApp reminders** ship with email in India (decided 2026-10-05 on #337), through the partner's own account on Meta's Cloud API (#1504; MSG91 until then).
@@ -858,7 +862,8 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
 
 **Commerce scope for the first release**
 - ~~Which regions at launch? Which payment providers and couriers?~~ ~~US sales tax?~~ **Decided
-  2026-10-04 on #184** (§8): India and the US, the providers and couriers listed there, Stripe Tax.
+  2026-10-04 on #184** (§8): India and the US, the providers and couriers listed there, Stripe Tax;
+  the UAE added on 2026-12-29 (#2165).
 - ~~Vendor payouts: does Shopevy or the merchant pay vendors (Stripe Connect, Razorpay
   Route), or is it outside the platform?~~ **Settled 2026-10-02**: outside, from a per-store
   supplier ledger (§5.4 Payments); in-platform payouts later.
@@ -867,7 +872,7 @@ release is everything the Store prototype draws plus the designed-but-undrawn pa
 - ~~Digital products, services, gift cards: first release or later?~~ ~~Which "needs backend" items
   from the catalogue and offers prompts are first release?~~ **All of them** (decided 2026-10-04
   on #184, §8; ui/store/FIRST-RELEASE.md §1).
-- ~~When is stock reserved: added to cart, checkout started, or payment?~~ **At payment** (decided
+- ~~When is stock reserved: added to cart, checkout started, or payment?~~ **At placement**, a card order's for 30 minutes until paid (decided 2026-12-29, #2163). Before: **at payment** (decided
   2026-10-04 on #184, §5.4 and §8).
 
 **Brand and billing**

@@ -1,6 +1,6 @@
 // Ready to sell per market (CATALOG T2; FIRST-RELEASE §11's "ready to sell" column), as the prototype's
 // marketStatus reckons it: a price the market can charge, and for a physical product the details its
-// countries require (CATALOG fact 45, India and the US at launch, decided on #184).
+// countries require (CATALOG fact 45, India and the US; the UAE's labelling isn't checked, #2165).
 
 /** What each launch country requires of a physical product: fibre content, origin and care (FTC); origin and MRP. */
 export const countryNeeds: Readonly<Record<string, readonly ReadinessNeed[]>> = {
