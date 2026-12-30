@@ -169,6 +169,39 @@ describe('a store connects Shipping Xpress and sends it an order', () => {
     expect(await told()).toEqual(['shipped', 'delivered'])
   })
 
+  describe('beside Shiprocket', () => {
+    const roles = async () => Object.fromEntries((await db.sql<{ provider: string; role: string }[]>`select provider, role from store_courier where store_id = ${t.storeA1}`).map((r) => [r.provider, r.role]))
+    const courierRate = async () => (await db.sql<{ on: boolean }[]>`select courier_enabled as "on" from store_shipping where store_id = ${t.storeA1}`)[0]?.on
+    const disconnect = async (provider: string) => (await gql(`mutation { disconnectCourier(provider: "${provider}") }`)).data
+    // Shiprocket pricing orders with its rate on, and Shipping Xpress connected on standby.
+    const both = async () => {
+      await db.sql`insert into store_courier (store_id, provider, role, label_size) values (${t.storeA1}, 'shiprocket', 'pricing', 'a6') on conflict (store_id, provider) do update set role = 'pricing'`
+      await db.sql`insert into store_shipping (store_id, courier_enabled, currency) values (${t.storeA1}, true, 'INR') on conflict (store_id) do update set courier_enabled = true`
+      expect((await connect(token)).data?.['connectCourier']).toBe('standby')
+    }
+
+    it('keeps what Test all found, asking Shipping Xpress for no rate', async () => {
+      await db.sql`update store_courier set last_test_result = null where store_id = ${t.storeA1}`
+      expect((await gql('mutation { testCouriers { provider result } }')).data?.['testCouriers']).toEqual([{ provider: 'shippingxpress', result: 'ok' }])
+      expect(await db.sql`select last_test_result from store_courier where store_id = ${t.storeA1} and provider = 'shippingxpress'`).toEqual([{ last_test_result: 'ok' }])
+    })
+
+    it('is never made the pricing courier when Shiprocket goes, whose rate is switched off', async () => {
+      await both()
+      expect(await disconnect('shiprocket')).toEqual({ disconnectCourier: null })
+      expect(await roles()).toEqual({ shiprocket: 'off', shippingxpress: 'standby' })
+      expect(await courierRate()).toBe(false)
+    })
+
+    it('leaves Shiprocket pricing and its rate on when it goes itself', async () => {
+      await both()
+      expect(await disconnect('shippingxpress')).toEqual({ disconnectCourier: null })
+      expect(await roles()).toEqual({ shiprocket: 'pricing', shippingxpress: 'off' })
+      expect(await courierRate()).toBe(true)
+      expect(await db.sql`select 1 from courier_account where store_id = ${t.storeA1}`).toHaveLength(0)
+    })
+  })
+
   it('records it all in the activity log, never the token', async () => {
     const all = JSON.stringify(await db.sql`select * from activity_log where store_id = ${t.storeA1}`)
     for (const action of ['courier.connected', 'order.tracking_added', 'order.delivered']) expect(all).toContain(action)
