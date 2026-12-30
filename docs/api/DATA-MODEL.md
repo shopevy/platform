@@ -1185,7 +1185,7 @@ delivery_area       (store_id PK, mode ('everywhere'|'list'), postal_codes text[
                     -- is market.delivery_amount in its currency, dropped when its currency moves.
                     -- A new store starts with flat_enabled, flat_amount 0 and saved_at set (0394).
                     -- #841 (0363): own_delivery_enabled, dispatch_when and offer_minutes (§7.12)
-courier_account     (id, store_id, provider ('shiprocket'|'usps'|'ups'|'fedex'|'dhl'|'dpd'|'hermes'|…),
+courier_account     (id, store_id, provider ('shiprocket'|'shippingxpress'|'usps'|'ups'|'fedex'|'dhl'|'dpd'|'hermes'|…),
                      credentials_enc, role ('pricing'|'standby'|'off'), paused_by_plan boolean,
                      pickup_mode ('scheduled'|'on_request'), pickup_window text,
                      label_size ('a6'|'a4'|'4x6'|'letter'), tracking_emails boolean,
@@ -1195,7 +1195,8 @@ courier_account     (id, store_id, provider ('shiprocket'|'usps'|'ups'|'fedex'|'
                     -- paused_by_plan per §7.1 (PortalKeep)
                     -- Built on #305 as store_courier (store_id, provider), credentials_enc gone, so a
                     -- store's row is only its role, pickups, label size, tracking emails and last test result
-                    -- (ok | rejected | unavailable | unserved); providers shiprocket, usps, ups, fedex;
+                    -- (ok | rejected | unavailable | unserved); providers shiprocket, shippingxpress, usps, ups,
+                    -- fedex;
                     -- with position and updated_at, and no pickup_window or paused_by_plan yet
                     -- Shiprocket's login is the store's own (#1489, 0409): courier_account (store_id,
                     -- provider 'shiprocket', email, credentials_sealed (the password and the tracking
