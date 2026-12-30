@@ -279,7 +279,7 @@ export const registerOrders = (builder: StoreBuilder) => {
       trackingNumber: t.exposeString('tracking_number', { nullable: true }),
       trackingUrl: t.exposeString('tracking_url', { nullable: true }),
       shippedAt: t.string({ resolve: (f) => new Date(f.shipped_at).toISOString() }),
-      // A booked label's courier (shiprocket, usps, ups or fedex) and its file, read at /api/documents/{id}.
+      // A booked label's courier (shiprocket, shippingxpress, usps, ups or fedex) and its file, read at /api/documents/{id}.
       courier: t.exposeString('courier_provider', { nullable: true }),
       labelDocumentId: t.exposeID('label_document_id', { nullable: true }),
       pickupRequestedAt: t.string({ nullable: true, resolve: (f) => (f.pickup_requested_at ? new Date(f.pickup_requested_at).toISOString() : null) }),
@@ -578,7 +578,7 @@ export const registerOrders = (builder: StoreBuilder) => {
           }),
         ),
     }),
-    // One part's lines in one parcel, its label bought through the store's courier; answers the shipment.
+    // One part's lines in one parcel, its label bought through the store's courier, or the order sent to Shipping Xpress; answers the shipment.
     bookLabel: t.id({
       args: { orderId: t.arg.id({ required: true }), warehouseId: t.arg.id({ required: true }), lines: t.arg({ type: [ShipLine], required: true }), courier: t.arg.string({ required: true }) },
       extensions: { access: { ...fulfil, audit: fulfilmentAudit.shipped } },

@@ -1,19 +1,22 @@
 import type { Money } from './money'
 import type { Pin } from './pin'
 
-// The one contract every courier adapter keeps (THIRD-PARTY-ACCESS §3.2): Shiprocket in India, and USPS, UPS and
-// FedEx through EasyPost in the US. Shiprocket goes through the store's own login (#1489, in place of the partner's, #272);
+// The one contract every courier adapter keeps (THIRD-PARTY-ACCESS §3.2): Shiprocket and Shipping Xpress in India, and USPS,
+// UPS and FedEx through EasyPost in the US. Shiprocket goes through the store's own login (#1489, in place of the partner's, #272);
 // EasyPost's account is not connectable yet.
 
-export const courierProviders = ['shiprocket', 'usps', 'ups', 'fedex'] as const
+export const courierProviders = ['shiprocket', 'shippingxpress', 'usps', 'ups', 'fedex'] as const
 export type CourierProvider = (typeof courierProviders)[number]
 
-/** The account a courier goes through: Shiprocket is its own, the US carriers are EasyPost's. */
-export type CourierAccountKind = 'shiprocket' | 'easypost'
-export const accountKindOf = (provider: CourierProvider): CourierAccountKind => (provider === 'shiprocket' ? 'shiprocket' : 'easypost')
+/** The account a courier goes through: Shiprocket and Shipping Xpress are their own, the US carriers are EasyPost's. */
+export type CourierAccountKind = 'shiprocket' | 'shippingxpress' | 'easypost'
+export const accountKindOf = (provider: CourierProvider): CourierAccountKind => (provider === 'shiprocket' || provider === 'shippingxpress' ? provider : 'easypost')
+
+/** A courier that is only sent orders: no rates, label or pickup, and its tracking number comes later (THIRD-PARTY-ACCESS §3.2). */
+export const ordersOnly = (provider: CourierProvider): boolean => provider === 'shippingxpress'
 
 /** The couriers a store in this country may use; the EU's wait with the EU region (THIRD-PARTY-ACCESS §3.2). */
-export const couriersFor = (country: string | null): readonly CourierProvider[] => (country === 'IN' ? ['shiprocket'] : country === 'US' ? ['usps', 'ups', 'fedex'] : [])
+export const couriersFor = (country: string | null): readonly CourierProvider[] => (country === 'IN' ? ['shiprocket', 'shippingxpress'] : country === 'US' ? ['usps', 'ups', 'fedex'] : [])
 
 export interface Parcel {
   from: { country: string; postal: string }
@@ -76,7 +79,8 @@ export interface LabelFile {
 export interface BookedLabel {
   /** The courier's own id for the shipment, which its tracking and pickups name. */
   providerRef: string
-  trackingNumber: string
+  /** Null from a courier only sent the order: `follow` finds it later. */
+  trackingNumber: string | null
   trackingUrl: string | null
   /** The carrier and service as the shopper sees them, e.g. "Delhivery Surface" or "USPS Priority". */
   courierName: string
@@ -98,6 +102,22 @@ export interface TrackingEvent {
   at: Date
 }
 
+/** An order sent to a courier (`ordersOnly`), and what asking after it found. */
+export interface SentParcel {
+  providerRef: string
+  trackingNumber: string | null
+}
+export interface FollowedParcel extends SentParcel {
+  /** The carrier the merchant picked, when this ask found it. */
+  courierName: string | null
+  event: TrackingEvent | null
+}
+/** `unasked`: the refs an outage left for the next run. */
+export interface Followed {
+  found: FollowedParcel[]
+  unasked: string[]
+}
+
 /** A tracking hook as it arrived, read once and verified with the account's own secret. */
 export interface CourierHook {
   body: string
@@ -111,6 +131,10 @@ export interface CourierGateway {
   book: (provider: CourierProvider, request: LabelRequest, signal?: AbortSignal) => Promise<BookedLabel | null>
   /** Each booked parcel's latest status, asked of the courier when its hook may not have come; Shiprocket's only. */
   track: (provider: CourierProvider, providerRefs: readonly string[], signal?: AbortSignal) => Promise<TrackingEvent[]>
+  /** Each sent order's tracking number once it has one, then its status; Shipping Xpress's only. */
+  follow: (provider: CourierProvider, parcels: readonly SentParcel[], signal?: AbortSignal) => Promise<Followed>
+  /** Whether the kept login still works, for a courier with no rate to ask for; Shipping Xpress's only. */
+  ping: (provider: CourierProvider, signal?: AbortSignal) => Promise<LoginCheck>
   /** The booked parcels whose cash on delivery the courier has paid out to the store; Shiprocket's only. */
   remitted: (provider: CourierProvider, providerRefs: readonly string[], signal?: AbortSignal) => Promise<string[]>
   /** Asks the courier to collect a booked parcel from where it left. */
@@ -146,7 +170,7 @@ export const maxLabelBytes = 2 * 1024 * 1024
 /** A store's couriers: the accounts it goes through (its own Shiprocket login once connected, #1489), and a gateway quoting through them. */
 export interface StoreCouriers {
   accounts: ReadonlySet<CourierAccountKind>
-  /** The accounts a merchant can connect itself: Shiprocket's. */
+  /** The accounts a merchant can connect itself: Shiprocket's and Shipping Xpress's. */
   connectable: ReadonlySet<CourierAccountKind>
   gateway: CourierGateway
 }
@@ -156,5 +180,6 @@ export type LoginCheck = 'ok' | 'rejected' | 'unavailable'
 
 export interface CourierDirectory {
   forStore: (storeId: string) => Promise<StoreCouriers>
+  /** Shipping Xpress's API token arrives as the password, with no email. */
   check: (provider: CourierProvider, login: { email: string; password: string }, signal?: AbortSignal) => Promise<LoginCheck>
 }

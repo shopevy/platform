@@ -1,16 +1,16 @@
 import type postgres from 'postgres'
 import type { ActivityEntry, ActivityLog } from '#auth/activity'
-import type { CourierAccountKind, CourierProvider, TrackingEvent } from '#core/couriers'
+import type { CourierAccountKind, CourierProvider, FollowedParcel, TrackingEvent } from '#core/couriers'
 import { withSystemScope } from '#db/scoped/index'
 import { queueOrderUpdate } from '#db/scoped/orderUpdates'
-import { lockTrackedShipment, setTrackingStatus, type TrackedShipmentRow } from '#db/scoped/tracking'
+import { fillTracking, lockTrackedShipment, setTrackingStatus, type TrackedShipmentRow } from '#db/scoped/tracking'
 
 // Tracking sync (SAPI 12; FIRST-RELEASE §19): a courier's verified hook moves its booked parcel on. Each event applies
 // only after the one it holds, so a hook sent twice, or one arriving late, changes nothing (AGENTS.md Reliability).
 
-export const trackingAudit = { delivered: 'order.delivered' } as const
+export const trackingAudit = { delivered: 'order.delivered', numbered: 'order.tracking_added' } as const
 
-const providersOf: Record<CourierAccountKind, readonly CourierProvider[]> = { shiprocket: ['shiprocket'], easypost: ['usps', 'ups', 'fedex'] }
+const providersOf: Record<CourierAccountKind, readonly CourierProvider[]> = { shiprocket: ['shiprocket'], shippingxpress: ['shippingxpress'], easypost: ['usps', 'ups', 'fedex'] }
 
 export interface TrackingDeps {
   sql: postgres.Sql
@@ -37,6 +37,20 @@ const entriesOf = (action: string, partnerId: string, shipment: TrackedShipmentR
     userAgent: null,
   }
   return shipment.seller_id ? [entry, { ...entry, sellerId: shipment.seller_id }] : [entry]
+}
+
+/** What asking after sent orders found: a parcel's first tracking number, which the shopper then hears of, and its status. */
+export const applyFollowed = async (deps: TrackingDeps, scope: { partnerId: string; storeId: string }, account: CourierAccountKind, found: readonly FollowedParcel[]): Promise<void> => {
+  for (const { providerRef, trackingNumber, courierName } of found) {
+    if (!trackingNumber) continue
+    await withSystemScope(deps.sql, async (tx) => {
+      const shipment = await lockTrackedShipment(tx, scope, providersOf[account], { providerRef, trackingNumber: null })
+      if (!shipment || !(await fillTracking(tx, shipment.id, { trackingNumber, courierName }))) return
+      await deps.activity.recordAll(tx, entriesOf(trackingAudit.numbered, scope.partnerId, shipment))
+      if (!shipment.quiet) await queueOrderUpdate(tx, shipment.store_id, { event: 'shipped', orderId: shipment.order_id, fulfilmentId: shipment.id }, `shipped:${shipment.id}`)
+    })
+  }
+  await applyTracking(deps, scope, account, found.flatMap((f) => (f.event ? [f.event] : [])))
 }
 
 /** Applies a store's courier events to that store's own parcels only; answers how many moved a parcel on. */

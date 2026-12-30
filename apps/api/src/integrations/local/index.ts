@@ -1,5 +1,5 @@
 import type postgres from 'postgres'
-import type { BookedLabel, CourierDirectory, CourierProvider } from '#core/couriers'
+import { couriersFor, type BookedLabel, type CourierDirectory, type CourierProvider } from '#core/couriers'
 import { easyPostHook } from '../couriers/easypost'
 import { shiprocketHook } from '../couriers/shiprocket'
 import type { SmsAccountCheck, SmsSender } from '#core/sms'
@@ -80,7 +80,7 @@ export const localCloudflare = (client: CloudflareApi): CloudflareApi => ({
 })
 
 // What the stand-in charges: a base and a step per started 500 g, in the store's own currency.
-const localTariff: Record<CourierProvider, { currency: string; base: bigint; step: bigint; service: string; days: [number, number] }> = {
+const localTariff: Record<Exclude<CourierProvider, 'shippingxpress'>, { currency: string; base: bigint; step: bigint; service: string; days: [number, number] }> = {
   shiprocket: { currency: 'INR', base: 4000n, step: 2000n, service: 'Local surface', days: [3, 5] },
   usps: { currency: 'USD', base: 550n, step: 110n, service: 'Local ground', days: [3, 5] },
   ups: { currency: 'USD', base: 750n, step: 130n, service: 'Local ground', days: [2, 4] },
@@ -90,7 +90,7 @@ const localTariff: Record<CourierProvider, { currency: string; base: bigint; ste
 /** Both local accounts' webhook secret (setup/local.md §6.1): Shiprocket's `x-api-key`, and EasyPost's signing key. */
 export const localCourierHookSecret = 'local-courier-hook'
 
-const servesRoute = (provider: CourierProvider, from: string, to: string) => from === to && from === (provider === 'shiprocket' ? 'IN' : 'US')
+const servesRoute = (provider: CourierProvider, from: string, to: string) => from === to && from === (couriersFor('IN').includes(provider) ? 'IN' : 'US')
 
 /** A one-page PDF naming the parcel, which the portal prints as the courier's label would be. */
 const localLabelPdf = (lines: readonly string[]): Uint8Array<ArrayBuffer> => {
@@ -111,17 +111,19 @@ const localLabelPdf = (lines: readonly string[]): Uint8Array<ArrayBuffer> => {
 export const localRefusedPassword = 'wrong-password'
 
 /**
- * Every store has both accounts, quoting a fixed tariff within the courier's own country and booking labels with a
+ * Every store has every account, quoting a fixed tariff within the courier's own country and booking labels with a
  * made-up tracking number, so checkout, Settings › Shipping and Ship items work locally without Shiprocket or EasyPost.
- * Connecting Shiprocket checks the login against `localRefusedPassword` only.
+ * Connecting checks the login against `localRefusedPassword` only. An order sent to Shipping Xpress is given its tracking
+ * number at the next tracking run.
  */
 export const localCouriers = (): CourierDirectory => ({
   check: async (_, login) => (login.password === localRefusedPassword ? 'rejected' : 'ok'),
   forStore: async () => ({
-    accounts: new Set(['shiprocket', 'easypost'] as const),
-    connectable: new Set(['shiprocket', 'easypost'] as const),
+    accounts: new Set(['shiprocket', 'shippingxpress', 'easypost'] as const),
+    connectable: new Set(['shiprocket', 'shippingxpress', 'easypost'] as const),
     gateway: {
       quote: async (provider, parcel) => {
+        if (provider === 'shippingxpress') return null
         const tariff = localTariff[provider]
         if (!servesRoute(provider, parcel.from.country, parcel.to.country)) return null
         const steps = BigInt(Math.max(1, Math.ceil(parcel.weightGrams / 500)))
@@ -129,6 +131,7 @@ export const localCouriers = (): CourierDirectory => ({
       },
       book: async (provider, request): Promise<BookedLabel | null> => {
         if (!servesRoute(provider, request.from.country, request.to.country)) return null
+        if (provider === 'shippingxpress') return { providerRef: request.reference, trackingNumber: null, trackingUrl: null, courierName: 'Shipping Xpress', label: null, pickup: null }
         const trackingNumber = `LOCAL${request.reference.replaceAll('-', '').slice(0, 12).toUpperCase()}`
         const courierName = `Local ${provider.toUpperCase()}`
         return {
@@ -142,6 +145,8 @@ export const localCouriers = (): CourierDirectory => ({
       },
       // Local tracking moves only by posting to the hook, below.
       track: async () => [],
+      follow: async (_, parcels) => ({ unasked: [], found: parcels.filter((p) => !p.trackingNumber).map((p) => ({ providerRef: p.providerRef, trackingNumber: `LOCAL${p.providerRef.slice(-10).toUpperCase()}`, courierName: 'Local surface', event: null })) }),
+      ping: async () => 'ok',
       remitted: async () => [],
       pickup: async (_, shipment) => ({ ref: `local-pickup-${shipment.providerRef}`, date: null }),
       // Read as the real hooks are, under one known secret, so a local label can be tracked by posting to the hook.

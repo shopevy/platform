@@ -63,6 +63,8 @@ const fakeCouriers = (accounts: ('shiprocket' | 'easypost')[]): CourierDirectory
       readHook: async () => null,
       track: async () => [],
       remitted: async () => [],
+      follow: async () => ({ found: [], unasked: [] }),
+      ping: async () => 'ok',
     },
   }),
 })
@@ -163,7 +165,7 @@ describe('an Indian store', () => {
     const s = await settings('india')
     expect(s.savedAt).not.toBeNull()
     expect(s).toMatchObject({ revision: 1, flatRate: true, flatAmount: '0', courierRate: false, pickup: false, currency: 'INR', freeMode: 'never', areaMode: 'everywhere', pickupAddress: '12 MI Road, Jaipur', labelSizes: ['a6', 'a4'] })
-    expect(s.couriers).toEqual([{ provider: 'shiprocket', status: 'off', offered: true, pickupMode: 'scheduled', labelSize: 'a6', trackingEmails: true, lastTestResult: null }])
+    expect(s.couriers).toEqual([{ provider: 'shiprocket', status: 'off', offered: true, pickupMode: 'scheduled', labelSize: 'a6', trackingEmails: true, lastTestResult: null }, { provider: 'shippingxpress', status: 'off', offered: false, pickupMode: 'scheduled', labelSize: 'a6', trackingEmails: true, lastTestResult: null }])
     const v = await versionOf(stores.india, 400)
     expect(await options(stores.india, { lines: [{ versionId: v, quantity: 1 }] })).toEqual({ deliverable: true, options: [['flat', 0n, 'INR', null]] })
   })
@@ -193,7 +195,7 @@ describe('an Indian store', () => {
     loginAnswer.now = 'rejected'
     const refused = await courier('india', 'connectCourier', 'shiprocket', login)
     expect(refused.code).toBe('LOGIN_REFUSED')
-    expect(refused.errors?.[0]?.message).toBe('Shiprocket didn’t accept that login. Check the API user’s email and password.')
+    expect(refused.errors?.[0]?.message).toBe('The courier didn’t accept that login. Check what you entered.')
     loginAnswer.now = 'unavailable'
     expect((await courier('india', 'connectCourier', 'shiprocket', login)).code).toBe('COURIER_UNAVAILABLE')
     loginAnswer.now = 'ok'
@@ -210,7 +212,7 @@ describe('an Indian store', () => {
     expect((await courier('india', 'connectCourier', 'shiprocket', login)).data?.['connectCourier']).toBe('pricing')
     expect(checked).toEqual([{ provider: 'shiprocket', email: login.email, password: login.password }])
     const shown = await gql('{ shippingSettings { couriers { provider status offered accountEmail } } }', 'india')
-    expect((shown.data?.['shippingSettings'] as { couriers: unknown[] }).couriers).toEqual([{ provider: 'shiprocket', status: 'pricing', offered: true, accountEmail: login.email }])
+    expect((shown.data?.['shippingSettings'] as { couriers: unknown[] }).couriers).toEqual([{ provider: 'shiprocket', status: 'pricing', offered: true, accountEmail: login.email }, { provider: 'shippingxpress', status: 'off', offered: false, accountEmail: null }])
     expect(JSON.stringify(shown.data)).not.toContain(login.password)
     const [row] = await accountRows()
     expect(row?.email).toBe(login.email)
@@ -228,7 +230,7 @@ describe('an Indian store', () => {
     expect((await courier('india', 'connectCourier', 'shiprocket', login)).data?.['connectCourier']).toBe('pricing')
     // The sales channel is no secret: the store reads it back.
     expect((await courier('india', 'connectCourier', 'shiprocket', { ...login, channelId: ' 4321 ' })).data?.['connectCourier']).toBe('pricing')
-    expect(((await gql('{ shippingSettings { couriers { accountChannelId } } }', 'india')).data?.['shippingSettings'] as { couriers: unknown[] }).couriers).toEqual([{ accountChannelId: '4321' }])
+    expect(((await gql('{ shippingSettings { couriers { accountChannelId } } }', 'india')).data?.['shippingSettings'] as { couriers: unknown[] }).couriers).toEqual([{ accountChannelId: '4321' }, { accountChannelId: null }])
   })
 
   it('prices the cart’s weight from the store’s postcode, and keeps the connected courier through a plain save', async () => {

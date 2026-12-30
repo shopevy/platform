@@ -59,6 +59,8 @@ const couriers: CourierDirectory = {
       readHook: async () => null,
       track: async () => [],
       remitted: async () => [],
+      follow: async () => ({ found: [], unasked: [] }),
+      ping: async () => 'ok',
     },
   }),
 }

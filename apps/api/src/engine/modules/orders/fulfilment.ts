@@ -1,6 +1,6 @@
 import type postgres from 'postgres'
 import type { ActivityEntry, ActivityLog, RequestFacts } from '#auth/activity'
-import { accountKindOf, bookingDeadlineMs, CourierBoughtUnfinished, courierProviders, couriersFor, type BookedLabel, type CourierProvider, type StoreCouriers } from '#core/couriers'
+import { accountKindOf, bookingDeadlineMs, CourierBoughtUnfinished, courierProviders, couriersFor, ordersOnly, type BookedLabel, type CourierProvider, type StoreCouriers } from '#core/couriers'
 import { isUuid } from '#core/ids'
 import { logEvent } from '#core/log'
 import type { TenantContext } from '#core/tenancy'
@@ -9,7 +9,7 @@ import { insertLabel, lockShipmentToCollect, selectBookingLines, selectCodDue, s
 import { queueOrderUpdate } from '#db/scoped/orderUpdates'
 import { queueStoreEvent } from '#db/scoped/storeEvents'
 import type { AssetStore } from '#engine/modules/catalog/index'
-import { checksumOf, courierFailureOf, fromAddressOf, parcelOf, toAddressOf } from './labels'
+import { checksumOf, courierFailureOf, fromAddressOf, parcelOf, sendReference, toAddressOf } from './labels'
 import {
   insertFulfilment,
   lockFulfilmentForTracking,
@@ -244,7 +244,8 @@ export const createFulfilmentService = ({ sql, context, actor, activity, facts, 
   /**
    * A label bought through the store's courier on its partner's account for one part's lines, to the shopper (FIRST-RELEASE
    * §6). The courier is asked inside the shipment's transaction, as refunds ask their provider: a refusal or no answer
-   * writes nothing, and a second booking of the same units waits on the order's lock and finds them gone.
+   * writes nothing, and a second booking of the same units waits on the order's lock and finds them gone. Shipping Xpress is
+   * only sent the order: its label is printed there, and its tracking number comes later (THIRD-PARTY-ACCESS §3.2).
    */
   // Bought at the courier but not kept here: its id, so support can cancel it there (LOGGING §9: an id, no person).
   const unkept = (provider: CourierProvider, ref: string, event = 'label_not_kept') => logEvent({ event, api: 'store', storeId, code: `${provider}:${ref}` })
@@ -281,9 +282,10 @@ export const createFulfilmentService = ({ sql, context, actor, activity, facts, 
 
         await takeStock(tx, planned.value, input.warehouseId)
         const id = crypto.randomUUID()
+        const reference = ordersOnly(provider) ? await sendReference(storeId, order, planned.value.all, picked.map((p) => ({ lineId: p.line.id, quantity: p.quantity }))) : id
         const { amount, ...parcel } = parcelOf(await selectBookingLines(tx, order.id), picked.map((p) => ({ lineId: p.line.id, quantity: p.quantity })))
         try {
-          booked = await couriers.gateway.book(provider, { reference: id, from, to, ...parcel, value: { amount, currency: orderRow.currency }, collect: due === null ? null : { amount: due, currency: orderRow.currency }, labelSize: place.courier.label_size, pickup: place.courier.pickup_mode }, AbortSignal.timeout(bookingDeadlineMs))
+          booked = await couriers.gateway.book(provider, { reference, from, to, ...parcel, value: { amount, currency: orderRow.currency }, collect: due === null ? null : { amount: due, currency: orderRow.currency }, labelSize: place.courier.label_size, pickup: place.courier.pickup_mode }, AbortSignal.timeout(bookingDeadlineMs))
         } catch (error) {
           if (error instanceof CourierBoughtUnfinished) unkept(provider, error.providerRef)
           const failure = courierFailureOf(error)
@@ -305,7 +307,8 @@ export const createFulfilmentService = ({ sql, context, actor, activity, facts, 
         const key = `stores/${storeId}/assets/${crypto.randomUUID()}.${label?.mime === 'application/pdf' ? 'pdf' : 'png'}`
         if (label) await insertLabel(tx, { storeId, orderId: order.id, sellerId, fulfilmentId: id, key, mime: label.mime, bytes: label.bytes.byteLength, checksum: await checksumOf(label.bytes), createdBy: actor.id })
         await record(tx, fulfilmentAudit.shipped, order, picked[0]?.line.seller_id ?? null, 'booked')
-        await queueOrderUpdate(tx, storeId, { event: 'shipped', orderId: order.id, fulfilmentId: id }, `shipped:${id}`)
+        // Without a tracking number yet, the shopper hears once it has one (applyFollowed).
+        if (booked.trackingNumber) await queueOrderUpdate(tx, storeId, { event: 'shipped', orderId: order.id, fulfilmentId: id }, `shipped:${id}`)
         await queueStoreEvent(tx, storeId, 'order.shipped', { object: 'order', id: order.id, number: order.number }, id, shippedAt)
         await settleShippingStates(tx, order.id, shippedAt, sellerId === null)
         // Last, as asset uploads are: a failed write rolls the shipment back.
@@ -330,7 +333,7 @@ export const createFulfilmentService = ({ sql, context, actor, activity, facts, 
         const found = await lockShipmentToCollect(tx, storeId, sellerId, fulfilmentId)
         if (!found) return { ok: false, reason: 'NOT_FOUND' }
         const provider = found.courier_provider
-        if (found.kind !== 'booked' || !provider || !found.provider_ref) return { ok: false, reason: 'NOT_BOOKED' }
+        if (found.kind !== 'booked' || !provider || !found.provider_ref || ordersOnly(provider)) return { ok: false, reason: 'NOT_BOOKED' }
         if (found.pickup_requested_at) return { ok: false, reason: 'PICKUP_ASKED' }
         const place = await selectBookingPlace(tx, storeId, found.warehouse_id, provider, sellerId)
         // As for booking: a courier the store has switched off is asked for nothing, a pickup costing money at some.

@@ -110,5 +110,7 @@ describe('who changes a store’s courier login', () => {
   it('refuses a provider the table does not hold, and an email that is not one', async () => {
     await expect(db.sql`insert into courier_account (store_id, provider, email, credentials_sealed, connected_by) values (${t.storeA1}, 'usps', 'a@example.com', 'v1.x', ${by})`).rejects.toThrow()
     await expect(db.sql`insert into courier_account (store_id, provider, email, credentials_sealed, connected_by) values (${t.storeA1}, 'shiprocket', 'a', 'v1.x', ${by})`).rejects.toThrow()
+    // Only Shipping Xpress has no login name (migration 0463).
+    await expect(db.sql`insert into courier_account (store_id, provider, email, credentials_sealed, connected_by) values (${t.storeA2}, 'shiprocket', null, 'v1.x', ${by})`).rejects.toThrow()
   })
 })
